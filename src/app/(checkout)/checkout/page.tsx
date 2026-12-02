@@ -1,6 +1,7 @@
 import React from 'react';
 import { getCustomerActor } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { getResolvedPaymentSecrets } from '@/lib/secrets';
 import { getActiveCoupons, getStorefrontContext } from '@/modules/storefront/queries';
 import { CheckoutForm } from '@/components/storefront/CheckoutForm';
 
@@ -21,6 +22,8 @@ export default async function CheckoutPage({
     getCustomerActor(),
     getActiveCoupons(),
   ]);
+
+  const paymentSecrets = await getResolvedPaymentSecrets(ctx.store.id);
 
   let customerDefaults: { name: string; email: string; phone: string } | null = null;
   if (customerActor) {
@@ -55,16 +58,15 @@ export default async function CheckoutPage({
         initialCouponCode={params.coupon ?? ''}
         customerDefaults={customerDefaults}
         hasLiveStripe={Boolean(
-          process.env.STRIPE_SECRET_KEY && process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+          paymentSecrets.stripeSecretKey && paymentSecrets.stripePublishableKey
         )}
-        stripePublishableKey={process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? ''}
+        stripePublishableKey={paymentSecrets.stripePublishableKey}
         hasLivePayPal={Boolean(
-          (process.env.PAYPAL_CLIENT_ID || process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID) &&
-            process.env.PAYPAL_CLIENT_SECRET
+          paymentSecrets.paypalClientId && paymentSecrets.paypalClientSecret
         )}
-        paypalClientId={
-          process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || process.env.PAYPAL_CLIENT_ID || ''
-        }
+        paypalClientId={paymentSecrets.paypalClientId}
+        checkoutPromoPopup={ctx.featureConfig.checkoutPromoPopup}
+        showGstNote={ctx.featureConfig.siteFormat.showGstNote}
         activeCoupons={activeCoupons.map((c) => ({
           id: c.id,
           code: c.code,

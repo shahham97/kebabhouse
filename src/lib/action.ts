@@ -33,7 +33,7 @@ export function defineAction<S extends z.ZodTypeAny, R>(def: ActionDef<S, R>) {
       const run = (tx: Tx) => def.handler(input, { actor, db: tx });
       const data = def.tx ? await db.$transaction(run) : await run(db);
       if (def.audit ?? actor.type === 'staff') {
-        await writeAudit(actor, def.name, { after: { ok: true } });
+        await writeAudit(actor, def.name, { after: data });
       }
       return { ok: true, data };
     } catch (err) {

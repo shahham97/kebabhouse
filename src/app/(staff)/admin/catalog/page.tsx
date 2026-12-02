@@ -23,6 +23,14 @@ export default async function AdminCatalogPage() {
         </p>
       </div>
 
+      {!data.inventoryTrackingEnabled && (
+        <div className="rounded-2xl border border-herb/30 bg-herb/10 px-4 py-3 text-xs font-semibold text-herb">
+          Simple Stock Mode Active — Ingredient tracking &amp; auto-deduction are disabled. Use the
+          In Stock / Out of Stock toggles directly on single-variant products and each variant of
+          multi-variant products.
+        </div>
+      )}
+
       <CatalogManager data={data} />
     </div>
   );

@@ -1,9 +1,11 @@
 import 'server-only';
+import { getResolvedPaymentSecrets } from '@/lib/secrets';
 
-export function getPayPalConfig() {
-  const clientId = process.env.PAYPAL_CLIENT_ID || process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || '';
-  const clientSecret = process.env.PAYPAL_CLIENT_SECRET || '';
-  const envMode = process.env.PAYPAL_ENV === 'live' ? 'live' : 'sandbox';
+export async function getPayPalConfig(storeId?: string) {
+  const secrets = await getResolvedPaymentSecrets(storeId);
+  const clientId = secrets.paypalClientId;
+  const clientSecret = secrets.paypalClientSecret;
+  const envMode = secrets.paypalEnv;
   const baseUrl =
     envMode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
 
@@ -17,7 +19,7 @@ export function getPayPalConfig() {
 }
 
 export async function getPayPalAccessToken(): Promise<string> {
-  const { clientId, clientSecret, baseUrl, isConfigured } = getPayPalConfig();
+  const { clientId, clientSecret, baseUrl, isConfigured } = await getPayPalConfig();
   if (!isConfigured) {
     throw new Error('PayPal is not configured');
   }
@@ -51,7 +53,7 @@ export async function createPayPalOrder(args: {
   referenceId: string;
   description: string;
 }): Promise<{ paypalOrderId: string; status: string }> {
-  const { baseUrl } = getPayPalConfig();
+  const { baseUrl } = await getPayPalConfig();
   const accessToken = await getPayPalAccessToken();
   const value = (args.amountCents / 100).toFixed(2);
 
@@ -98,7 +100,7 @@ export async function capturePayPalOrder(paypalOrderId: string): Promise<{
   captureId: string | null;
   raw: unknown;
 }> {
-  const { baseUrl } = getPayPalConfig();
+  const { baseUrl } = await getPayPalConfig();
   const accessToken = await getPayPalAccessToken();
 
   const res = await fetch(

@@ -17,6 +17,10 @@ import {
 } from './state';
 import { releaseStockForOrder, reserveStockForOrder } from '@/modules/inventory/service';
 import { computeVariantAvailability } from '@/modules/catalog/availability';
+import {
+  getActiveRuntimeAutoPromo,
+  parseStoreFeatureConfig,
+} from '@/lib/store-config';
 import type { Permission } from '@/config/permissions';
 
 export interface CreateOrderItemInput {
@@ -66,7 +70,8 @@ async function resolveAndPriceItems(
   tx: Tx,
   storeId: string,
   defaultStationId: string | null,
-  rawItems: CreateOrderItemInput[]
+  rawItems: CreateOrderItemInput[],
+  inventoryTrackingEnabled = true
 ): Promise<{
   pricedInputs: PricingLineInput[];
   maxPrepMinutes: number;
@@ -107,10 +112,12 @@ async function resolveAndPriceItems(
       active: v.active,
       soldOut: v.soldOut || v.product.soldOut,
       comingSoon: v.comingSoon,
-      recipeLines: v.recipeLines.map((rl) => ({
-        quantity: Number(rl.quantity),
-        onHand: Number(rl.inventoryItem.onHand),
-      })),
+      recipeLines: inventoryTrackingEnabled
+        ? v.recipeLines.map((rl) => ({
+            quantity: Number(rl.quantity),
+            onHand: Number(rl.inventoryItem.onHand),
+          }))
+        : [],
     });
     if (!avail.isOrderable) {
       throw new ValidationError(
@@ -236,12 +243,20 @@ export async function createOrder(input: CreateOrderInput) {
       travelMinutes = matched.travelMinutes;
     }
 
+    const featureConfig = parseStoreFeatureConfig(store.brandingJson);
+    const inventoryTrackingEnabled = featureConfig.inventoryTrackingEnabled;
+    const runtimeAutoPromo =
+      input.channel === 'WEB'
+        ? getActiveRuntimeAutoPromo(featureConfig.checkoutPromoPopup)
+        : null;
+
     // Resolve items & server-side pricing
     const { pricedInputs, maxPrepMinutes, stockItems } = await resolveAndPriceItems(
       tx,
       store.id,
       store.defaultStationId,
-      input.items
+      input.items,
+      inventoryTrackingEnabled
     );
 
     // Coupon check
@@ -271,6 +286,7 @@ export async function createOrder(input: CreateOrderInput) {
             minSpendCents: couponRecord.minSpendCents,
           }
         : null,
+      autoPromo: runtimeAutoPromo,
       manualDiscountPct: input.manualDiscountPct,
       cardSurchargeBps: input.channel === 'WEB' && !isCashOnDelivery ? store.cardSurchargeBps : 0,
       paymentMode: input.paymentMode,
@@ -421,9 +437,11 @@ export async function createOrder(input: CreateOrderInput) {
       });
     }
 
-    // Immediate non-web orders: reserve stock + create station tickets now
+    // Immediate non-web orders: reserve stock (only if inventory tracking is enabled) + create station tickets now
     if (!isWebPending) {
-      await reserveStockForOrder(tx, order.id, stockItems, input.createdById);
+      if (inventoryTrackingEnabled) {
+        await reserveStockForOrder(tx, order.id, stockItems, input.createdById);
+      }
       await createRoundTickets(tx, order.id, 1, releaseAt);
 
       // If all tickets auto-completed (e.g. drinks only), move straight to READY
@@ -445,9 +463,16 @@ export async function createOrder(input: CreateOrderInput) {
   });
 
   if (created.status !== 'PENDING_PAYMENT') {
+    const itemCount = created.items.reduce((sum, i) => sum + i.quantity, 0);
     await publishRealtime(`store:${created.storeId}:till`, 'order.created', {
       orderId: created.id,
+      orderNumber: created.number,
       status: created.status,
+      fulfilment: created.fulfilment,
+      channel: created.channel,
+      totalCents: created.totalCents,
+      itemCount,
+      customerName: created.customerName,
     });
     await notifyOrder(created.status === 'SCHEDULED' ? 'SCHEDULED' : 'RECEIVED', created);
   }
@@ -540,14 +565,20 @@ export async function confirmWebOrderPayment(args: {
         },
       });
 
-      const stockItems = order.items.map((i) => ({
-        variantId: i.variantId,
-        quantity: i.quantity,
-        modifierOptionIds: Array.isArray(i.modifiersJson)
-          ? (i.modifiersJson as Array<{ optionId?: string }>).map((m) => m.optionId).filter((x): x is string => !!x)
-          : [],
-      }));
-      await reserveStockForOrder(tx, order.id, stockItems, null);
+      const storeRow = await tx.store.findUnique({
+        where: { id: order.storeId },
+        select: { brandingJson: true },
+      });
+      if (parseStoreFeatureConfig(storeRow?.brandingJson).inventoryTrackingEnabled) {
+        const stockItems = order.items.map((i) => ({
+          variantId: i.variantId,
+          quantity: i.quantity,
+          modifierOptionIds: Array.isArray(i.modifiersJson)
+            ? (i.modifiersJson as Array<{ optionId?: string }>).map((m) => m.optionId).filter((x): x is string => !!x)
+            : [],
+        }));
+        await reserveStockForOrder(tx, order.id, stockItems, null);
+      }
       await createRoundTickets(tx, order.id, 1, order.releaseAt);
 
       const openTickets = await tx.stationTicket.count({
@@ -563,7 +594,12 @@ export async function confirmWebOrderPayment(args: {
 
   await publishRealtime(`store:${result.storeId}:till`, 'order.paid', {
     orderId: result.id,
+    orderNumber: result.number,
     status: result.status,
+    fulfilment: result.fulfilment,
+    channel: result.channel,
+    totalCents: result.totalCents,
+    customerName: result.customerName,
   });
   await publishRealtime(`order:${result.publicId}`, 'order.status', {
     orderId: result.id,
@@ -980,11 +1016,13 @@ export async function addDineInRound(args: {
     }
 
     const store = await tx.store.findUniqueOrThrow({ where: { id: order.storeId } });
+    const invEnabled = parseStoreFeatureConfig(store.brandingJson).inventoryTrackingEnabled;
     const { pricedInputs, stockItems } = await resolveAndPriceItems(
       tx,
       store.id,
       store.defaultStationId,
-      args.items
+      args.items,
+      invEnabled
     );
 
     const nextRound = order.currentRound + 1;
@@ -1032,7 +1070,9 @@ export async function addDineInRound(args: {
       },
     });
 
-    await reserveStockForOrder(tx, `${order.id}:r${nextRound}`, stockItems, args.actorId);
+    if (invEnabled) {
+      await reserveStockForOrder(tx, `${order.id}:r${nextRound}`, stockItems, args.actorId);
+    }
     await createRoundTickets(tx, order.id, nextRound, now);
 
     await tx.orderStatusHistory.create({
@@ -1078,7 +1118,13 @@ export async function cancelOrder(args: {
       data: { status: 'CANCELLED', cancelledAt: now, cancelReason: args.reason },
     });
 
-    await releaseStockForOrder(tx, order.id, args.actorId);
+    const storeRow = await tx.store.findUnique({
+      where: { id: order.storeId },
+      select: { brandingJson: true },
+    });
+    if (parseStoreFeatureConfig(storeRow?.brandingJson).inventoryTrackingEnabled) {
+      await releaseStockForOrder(tx, order.id, args.actorId);
+    }
 
     await tx.orderStatusHistory.create({
       data: {

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getStaffActor } from '@/lib/auth';
 import { getKitchenScreenData } from '@/modules/kitchen/queries';
 import { StationKdsBoard } from '@/components/kitchen/StationKdsBoard';
+import { StaffOrderNotifier } from '@/components/staff/StaffOrderNotifier';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,15 +55,22 @@ export default async function KitchenStationPage({
   const data = await getKitchenScreenData(actor.storeId, code);
 
   return (
-    <StationKdsBoard
-      data={data}
-      staff={{
-        name: actor.name,
-        roleName: actor.roleName,
-        canPrepare: actor.isSuperAdmin || actor.permissions.has('kitchen.prepare'),
-        canRecall: actor.isSuperAdmin || actor.permissions.has('kitchen.recall'),
-        canUseTill: actor.isSuperAdmin || actor.permissions.has('till.use'),
-      }}
-    />
+    <>
+      <StaffOrderNotifier
+        storeId={actor.storeId}
+        roleName={actor.roleName}
+        ordersHref={`/station/${code}`}
+      />
+      <StationKdsBoard
+        data={data}
+        staff={{
+          name: actor.name,
+          roleName: actor.roleName,
+          canPrepare: actor.isSuperAdmin || actor.permissions.has('kitchen.prepare'),
+          canRecall: actor.isSuperAdmin || actor.permissions.has('kitchen.recall'),
+          canUseTill: actor.isSuperAdmin || actor.permissions.has('till.use'),
+        }}
+      />
+    </>
   );
 }

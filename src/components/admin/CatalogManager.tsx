@@ -17,6 +17,7 @@ import {
 import { formatAUD } from '@/lib/money';
 
 interface CatalogData {
+  inventoryTrackingEnabled?: boolean;
   categories: Array<{
     id: string;
     name: string;
@@ -72,6 +73,7 @@ const IMAGE_PRESETS = [
 
 export function CatalogManager({ data }: { data: CatalogData }) {
   const router = useRouter();
+  const inventoryTrackingEnabled = data.inventoryTrackingEnabled ?? true;
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('ALL');
@@ -554,11 +556,19 @@ export function CatalogManager({ data }: { data: CatalogData }) {
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                         atomicVar.soldOut
                           ? 'bg-chilli text-cream hover:bg-chilli/90'
-                          : 'border border-border-warm bg-cream text-char hover:bg-cream-deep'
+                          : !inventoryTrackingEnabled
+                            ? 'bg-herb/15 text-herb border border-herb/30 hover:bg-herb/25'
+                            : 'border border-border-warm bg-cream text-char hover:bg-cream-deep'
                       }`}
                     >
                       <Flame className="h-3.5 w-3.5" />
-                      {atomicVar.soldOut ? 'Stock Out: ON' : 'Stock Out'}
+                      {!inventoryTrackingEnabled
+                        ? atomicVar.soldOut
+                          ? 'Out of Stock (Tap to Stock In)'
+                          : 'In Stock (Tap to Stock Out)'
+                        : atomicVar.soldOut
+                          ? 'Stock Out: ON'
+                          : 'Stock Out'}
                     </button>
 
                     <button
@@ -729,22 +739,34 @@ export function CatalogManager({ data }: { data: CatalogData }) {
                         )}
                       </div>
                       <div className="font-mono text-[11px] text-smoke mt-0.5">
-                        {v.sku} · {v.prepMinutes}m ·{' '}
-                        <span
-                          className={
-                            v.maxServings === null
-                              ? 'text-smoke'
-                              : v.maxServings <= 0
-                                ? 'font-bold text-chilli'
-                                : v.maxServings <= 5
-                                  ? 'font-bold text-ember'
-                                  : 'font-bold text-herb'
-                          }
-                        >
-                          {v.maxServings === null
-                            ? 'Stock: Unlimited'
-                            : `Stock: ${v.maxServings} left`}
-                        </span>
+                        {v.sku} · {v.prepMinutes}m
+                        {inventoryTrackingEnabled ? (
+                          <>
+                            {' · '}
+                            <span
+                              className={
+                                v.maxServings === null
+                                  ? 'text-smoke'
+                                  : v.maxServings <= 0
+                                    ? 'font-bold text-chilli'
+                                    : v.maxServings <= 5
+                                      ? 'font-bold text-ember'
+                                      : 'font-bold text-herb'
+                              }
+                            >
+                              {v.maxServings === null
+                                ? 'Stock: Unlimited'
+                                : `Stock: ${v.maxServings} left`}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            {' · '}
+                            <span className={v.soldOut ? 'font-bold text-chilli' : 'font-bold text-herb'}>
+                              {v.soldOut ? 'Out of Stock' : 'In Stock'}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                     <span className="font-mono font-bold text-char tabular-nums">
@@ -833,10 +855,18 @@ export function CatalogManager({ data }: { data: CatalogData }) {
                       className={`rounded-lg px-2 py-1 font-mono text-[10px] font-bold cursor-pointer ${
                         v.soldOut
                           ? 'bg-chilli text-cream'
-                          : 'bg-cream-deep text-smoke hover:text-char'
+                          : !inventoryTrackingEnabled
+                            ? 'bg-herb/15 text-herb hover:bg-herb/25'
+                            : 'bg-cream-deep text-smoke hover:text-char'
                       }`}
                     >
-                      {v.soldOut ? 'Stock Out: ON' : 'Stock Out'}
+                      {!inventoryTrackingEnabled
+                        ? v.soldOut
+                          ? 'Out of Stock'
+                          : 'In Stock'
+                        : v.soldOut
+                          ? 'Stock Out: ON'
+                          : 'Stock Out'}
                     </button>
 
                     <button

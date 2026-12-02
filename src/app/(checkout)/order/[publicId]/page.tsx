@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Stripe from 'stripe';
 import { AlertCircle } from 'lucide-react';
 import { getOrderForTracking } from '@/modules/storefront/queries';
+import { getResolvedPaymentSecrets } from '@/lib/secrets';
 import { confirmWebOrderPayment } from '@/modules/orders/service';
 import { extractStripePaymentLabel } from '@/modules/orders/payment-helpers';
 import { LiveOrderTracker } from '@/components/storefront/LiveOrderTracker';
@@ -29,31 +30,33 @@ export default async function OrderTrackingPage({
     order &&
     order.status === 'PENDING_PAYMENT' &&
     paymentIntentId &&
-    redirectStatus === 'succeeded' &&
-    process.env.STRIPE_SECRET_KEY
+    redirectStatus === 'succeeded'
   ) {
     try {
-      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-      const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
-        expand: ['latest_charge'],
-      });
-      if (pi.status === 'succeeded' && pi.metadata?.orderId === order.id) {
-        const latestCharge =
-          pi.latest_charge && typeof pi.latest_charge !== 'string' ? pi.latest_charge : null;
-        const { brand, last4 } = extractStripePaymentLabel(
-          latestCharge?.payment_method_details as Parameters<typeof extractStripePaymentLabel>[0]
-        );
-        await confirmWebOrderPayment({
-          orderId: order.id,
-          amountCents: pi.amount_received || pi.amount || order.totalCents,
-          method: 'CARD_ONLINE',
-          stripePiId: pi.id,
-          cardBrand: brand,
-          cardLast4: last4,
-          actorName: 'Stripe Redirect Return',
-          idempotencyKey: `stripe:${pi.id}`,
+      const secrets = await getResolvedPaymentSecrets(order.store.id);
+      if (secrets.stripeSecretKey) {
+        const stripe = new Stripe(secrets.stripeSecretKey);
+        const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
+          expand: ['latest_charge'],
         });
-        order = await getOrderForTracking(publicId, t);
+        if (pi.status === 'succeeded' && pi.metadata?.orderId === order.id) {
+          const latestCharge =
+            pi.latest_charge && typeof pi.latest_charge !== 'string' ? pi.latest_charge : null;
+          const { brand, last4 } = extractStripePaymentLabel(
+            latestCharge?.payment_method_details as Parameters<typeof extractStripePaymentLabel>[0]
+          );
+          await confirmWebOrderPayment({
+            orderId: order.id,
+            amountCents: pi.amount_received || pi.amount || order.totalCents,
+            method: 'CARD_ONLINE',
+            stripePiId: pi.id,
+            cardBrand: brand,
+            cardLast4: last4,
+            actorName: 'Stripe Redirect Return',
+            idempotencyKey: `stripe:${pi.id}`,
+          });
+          order = await getOrderForTracking(publicId, t);
+        }
       }
     } catch {
       // Webhook will still confirm asynchronously if redirect check fails

@@ -55,6 +55,7 @@ export function StoreFooter({ store, openingHours, footerNav }: StoreFooterProps
                 alt={`${store.name} logo`}
                 width={138}
                 height={90}
+                sizes="138px"
                 className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)] transition-transform duration-300 group-hover:scale-105"
               />
             </Link>

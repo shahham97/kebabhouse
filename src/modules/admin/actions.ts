@@ -6,9 +6,29 @@ import { redirect } from 'next/navigation';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { defineAction } from '@/lib/action';
-import { destroyStaffSession, hashSecret, invalidateStaffSessionCache, type StaffActor } from '@/lib/auth';
+import {
+  destroyStaffSession,
+  getStaffActor,
+  hashSecret,
+  invalidateStaffSessionCache,
+  verifySecret,
+  type StaffActor,
+} from '@/lib/auth';
+import { writeAudit } from '@/lib/audit';
 import { CACHE_TAGS, safeRevalidateTag } from '@/lib/cache';
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '@/lib/errors';
+import {
+  deletePaymentSecret,
+  PAYMENT_SECRET_KEYS,
+  upsertPaymentSecret,
+} from '@/lib/secrets';
+import { mergeStoreFeatureConfig } from '@/lib/store-config';
 import { receivePurchaseOrderGoods } from '@/modules/inventory/service';
 import { normalizeVariantFlags } from '@/modules/catalog/availability';
 
@@ -33,6 +53,14 @@ function slugify(input: string): string {
 // ============================================================
 
 export async function adminLogoutAction(): Promise<void> {
+  const actor = await getStaffActor();
+  if (actor) {
+    await writeAudit(actor, 'admin.logout', {
+      entity: 'auth',
+      entityId: actor.id,
+      after: { name: actor.name },
+    });
+  }
   await destroyStaffSession();
   redirect('/admin/login');
 }
@@ -1107,6 +1135,180 @@ export const updateStoreSettingsAction = defineAction({
     safeRevalidateTag(CACHE_TAGS.cms);
     revalidatePath('/admin/settings');
     return { id: updated.id };
+  },
+});
+
+const savePaymentSettingsSchema = z.object({
+  adminPassword: z.string().min(1, 'Admin password is required to change payment settings'),
+  stripePublishableKey: z.string().trim().max(300).optional().default(''),
+  stripeSecretKey: z.string().trim().max(300).optional().default(''),
+  stripeWebhookSecret: z.string().trim().max(300).optional().default(''),
+  clearStripeSecretKey: z.boolean().optional().default(false),
+  clearStripeWebhookSecret: z.boolean().optional().default(false),
+  paypalClientId: z.string().trim().max(300).optional().default(''),
+  paypalClientSecret: z.string().trim().max(300).optional().default(''),
+  clearPayPalClientSecret: z.boolean().optional().default(false),
+  paypalEnv: z.enum(['sandbox', 'live']).default('sandbox'),
+  cardSurchargeBps: z.number().int().min(0).max(1000).optional(),
+});
+
+export const savePaymentSettingsAction = defineAction({
+  name: 'admin.settings.savePaymentSettings',
+  permission: 'settings.manage',
+  schema: savePaymentSettingsSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+
+    const staffRecord = await db.staffUser.findUnique({
+      where: { id: staff.id },
+      select: { id: true, passwordHash: true, active: true },
+    });
+    if (!staffRecord || !staffRecord.active) {
+      throw new UnauthorizedError('Admin account is not active');
+    }
+
+    const passwordValid = await verifySecret(input.adminPassword, staffRecord.passwordHash);
+    if (!passwordValid) {
+      throw new UnauthorizedError(
+        'Incorrect admin password. Payment settings were not modified.'
+      );
+    }
+
+    if (input.stripePublishableKey) {
+      await upsertPaymentSecret(
+        staff.storeId,
+        PAYMENT_SECRET_KEYS.STRIPE_PUBLISHABLE_KEY,
+        input.stripePublishableKey
+      );
+    }
+
+    if (input.clearStripeSecretKey) {
+      await deletePaymentSecret(staff.storeId, PAYMENT_SECRET_KEYS.STRIPE_SECRET_KEY);
+    } else if (input.stripeSecretKey) {
+      await upsertPaymentSecret(
+        staff.storeId,
+        PAYMENT_SECRET_KEYS.STRIPE_SECRET_KEY,
+        input.stripeSecretKey
+      );
+    }
+
+    if (input.clearStripeWebhookSecret) {
+      await deletePaymentSecret(staff.storeId, PAYMENT_SECRET_KEYS.STRIPE_WEBHOOK_SECRET);
+    } else if (input.stripeWebhookSecret) {
+      await upsertPaymentSecret(
+        staff.storeId,
+        PAYMENT_SECRET_KEYS.STRIPE_WEBHOOK_SECRET,
+        input.stripeWebhookSecret
+      );
+    }
+
+    if (input.paypalClientId) {
+      await upsertPaymentSecret(
+        staff.storeId,
+        PAYMENT_SECRET_KEYS.PAYPAL_CLIENT_ID,
+        input.paypalClientId
+      );
+    }
+
+    if (input.clearPayPalClientSecret) {
+      await deletePaymentSecret(staff.storeId, PAYMENT_SECRET_KEYS.PAYPAL_CLIENT_SECRET);
+    } else if (input.paypalClientSecret) {
+      await upsertPaymentSecret(
+        staff.storeId,
+        PAYMENT_SECRET_KEYS.PAYPAL_CLIENT_SECRET,
+        input.paypalClientSecret
+      );
+    }
+
+    await upsertPaymentSecret(staff.storeId, PAYMENT_SECRET_KEYS.PAYPAL_ENV, input.paypalEnv);
+
+    if (typeof input.cardSurchargeBps === 'number') {
+      await db.store.update({
+        where: { id: staff.storeId },
+        data: { cardSurchargeBps: input.cardSurchargeBps },
+      });
+    }
+
+    safeRevalidateTag(CACHE_TAGS.settings);
+    revalidatePath('/admin/settings');
+    revalidatePath('/checkout');
+    return { saved: true };
+  },
+});
+
+const updateFeatureConfigSchema = z.object({
+  inventoryTrackingEnabled: z.boolean().optional(),
+  checkoutPromoPopup: z
+    .object({
+      enabled: z.boolean(),
+      badgeText: z.string().trim().min(1).max(60),
+      title: z.string().trim().min(1).max(140),
+      subtitle: z.string().trim().max(400),
+      ctaLabel: z.string().trim().min(1).max(80),
+      discountType: z.enum(['NONE', 'PERCENT', 'FIXED']),
+      discountValue: z.number().int().min(0).max(100000),
+      minSpendCents: z.number().int().min(0).max(10000000),
+      couponCode: z.string().trim().max(40).default(''),
+    })
+    .optional(),
+  siteFormat: z
+    .object({
+      showGstNote: z.boolean(),
+      showHalalBadge: z.boolean(),
+      showSpicyBadges: z.boolean(),
+      timeFormat: z.enum(['12h', '24h']),
+      heroEyebrow: z.string().trim().min(1).max(140),
+      menuLayout: z.enum(['grid', 'compact']),
+    })
+    .optional(),
+});
+
+export const updateFeatureConfigAction = defineAction({
+  name: 'admin.settings.updateFeatureConfig',
+  permission: 'settings.manage',
+  schema: updateFeatureConfigSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+
+    const store = await db.store.findUniqueOrThrow({
+      where: { id: staff.storeId },
+      select: { id: true, brandingJson: true },
+    });
+
+    if (
+      input.checkoutPromoPopup &&
+      input.checkoutPromoPopup.discountType === 'PERCENT' &&
+      input.checkoutPromoPopup.discountValue > 90
+    ) {
+      throw new ValidationError('Percentage discount cannot exceed 90%');
+    }
+
+    const nextBranding = mergeStoreFeatureConfig(store.brandingJson, {
+      ...(typeof input.inventoryTrackingEnabled === 'boolean'
+        ? { inventoryTrackingEnabled: input.inventoryTrackingEnabled }
+        : {}),
+      ...(input.checkoutPromoPopup ? { checkoutPromoPopup: input.checkoutPromoPopup } : {}),
+      ...(input.siteFormat ? { siteFormat: input.siteFormat } : {}),
+    });
+
+    await db.store.update({
+      where: { id: staff.storeId },
+      data: { brandingJson: nextBranding as unknown as Prisma.InputJsonValue },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.settings);
+    safeRevalidateTag(CACHE_TAGS.menu);
+    safeRevalidateTag(CACHE_TAGS.cms);
+    safeRevalidateTag(CACHE_TAGS.deals);
+    revalidatePath('/admin', 'layout');
+    revalidatePath('/admin/settings');
+    revalidatePath('/admin/catalog');
+    revalidatePath('/admin/inventory');
+    revalidatePath('/');
+    revalidatePath('/menu');
+    revalidatePath('/checkout');
+
+    return { saved: true };
   },
 });
 

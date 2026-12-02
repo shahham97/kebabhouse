@@ -25,6 +25,7 @@ export interface PricingLineInput {
 export interface PricingContext {
   deliveryFeeCents: number;
   coupon?: { kind: 'PERCENT' | 'FIXED'; value: number; minSpendCents: number } | null;
+  autoPromo?: { kind: 'PERCENT' | 'FIXED'; value: number; minSpendCents: number; label?: string } | null;
   manualDiscountPct?: number;
   loyaltyRedeemCents?: number;
   cardSurchargeBps?: number;
@@ -77,6 +78,14 @@ export function calculateOrderPricing(
       discountCents += Math.round((subtotalCents * ctx.coupon.value) / 100);
     } else {
       discountCents += ctx.coupon.value;
+    }
+  }
+
+  if (ctx.autoPromo && subtotalCents >= ctx.autoPromo.minSpendCents && ctx.autoPromo.value > 0) {
+    if (ctx.autoPromo.kind === 'PERCENT') {
+      discountCents += Math.round((subtotalCents * ctx.autoPromo.value) / 100);
+    } else {
+      discountCents += ctx.autoPromo.value;
     }
   }
 

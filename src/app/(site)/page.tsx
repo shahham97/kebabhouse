@@ -18,7 +18,7 @@ import {
   getActiveCoupons,
   getActiveDeals,
   getBestSellers,
-  getPublicMenu,
+  getFeaturedCategories,
   getStorefrontContext,
 } from '@/modules/storefront/queries';
 import { BestSellerGrid } from '@/components/storefront/MenuBrowser';
@@ -61,32 +61,31 @@ const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default async function HomePage() {
-  const [ctx, deals, coupons, bestSellers, menuCategories] = await Promise.all([
+  const [ctx, deals, coupons, bestSellers, featuredCategories] = await Promise.all([
     getStorefrontContext(),
     getActiveDeals(),
     getActiveCoupons(),
     getBestSellers(),
-    getPublicMenu(),
+    getFeaturedCategories(),
   ]);
 
-  const featuredCategories = menuCategories.slice(0, 4);
   const websiteJsonLd = buildWebSiteJsonLd();
   const restaurantJsonLd = buildRestaurantJsonLd(ctx.store, ctx.openingHours);
   const faqJsonLd = buildFaqJsonLd();
 
-  const heroFloatingCard = (
+  const renderHeroFloatingCard = (isPriority: boolean) => (
     <div className="hero-card-float relative mx-auto max-w-md lg:max-w-none">
       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-3xl border border-saffron/35 bg-char-soft shadow-2xl shadow-black/60">
         <Image
           src={ctx.store.heroImageUrl || '/images/hero-grill.jpg'}
           alt="Star Kebab signature charcoal grill spread"
           fill
-          priority
+          priority={isPriority}
           className="object-cover object-center"
-          sizes="(max-width: 1024px) 100vw, 42vw"
+          sizes="(max-width: 1024px) 92vw, 42vw"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-char/70 via-transparent to-transparent" />
-        <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-2 rounded-2xl border border-cream/15 bg-char/80 px-4 py-2.5 backdrop-blur-md">
+        <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-2 rounded-2xl border border-cream/15 bg-char/90 px-4 py-2.5">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-widest text-saffron">
               Fresh Off The Spit
@@ -127,7 +126,7 @@ export default async function HomePage() {
             alt="Star Kebab charcoal kebab skewers and seared steak grill"
             fill
             priority
-            className="hero-bg-float object-cover object-center opacity-55"
+            className="object-cover object-center scale-[1.03] opacity-55"
             sizes="100vw"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-char via-char/88 to-char/50" />
@@ -137,13 +136,13 @@ export default async function HomePage() {
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 py-16 sm:py-24 lg:py-28">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-12">
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-saffron/40 bg-char/70 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-saffron backdrop-blur-xs">
+              <div className="inline-flex items-center gap-2 rounded-full border border-saffron/40 bg-char/85 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-saffron">
                 <Flame className="h-3.5 w-3.5 text-ember" />
                 100% Halal · Ironbark Charcoal · Newtown
               </div>
 
               {/* Smaller screens: floating showcase card right below eyebrow */}
-              <div className="lg:hidden pt-1">{heroFloatingCard}</div>
+              <div className="lg:hidden pt-1">{renderHeroFloatingCard(false)}</div>
 
               <h1 className="font-display text-5xl sm:text-7xl lg:text-8xl font-extrabold uppercase leading-[0.95] tracking-tight text-cream drop-shadow-lg">
                 CARVED OFF THE{' '}
@@ -167,7 +166,7 @@ export default async function HomePage() {
                 </Link>
                 <Link
                   href="/menu?mode=delivery"
-                  className="btn-glow inline-flex items-center gap-2.5 rounded-full border-2 border-saffron/70 bg-char/70 px-7 py-4 font-display text-xl font-bold uppercase tracking-wide text-saffron backdrop-blur-xs hover:bg-saffron hover:text-char"
+                  className="btn-glow inline-flex items-center gap-2.5 rounded-full border-2 border-saffron/70 bg-char/85 px-7 py-4 font-display text-xl font-bold uppercase tracking-wide text-saffron hover:bg-saffron hover:text-char"
                 >
                   <Truck className="h-5 w-5" />
                   Order Delivery
@@ -188,7 +187,7 @@ export default async function HomePage() {
 
               {/* Dynamic Hero Promo Strip (Announcements & Active Coupons from Admin CMS/Deals) */}
               {(ctx.announcements.length > 0 || coupons.length > 0) && (
-                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-saffron/30 bg-char-soft/80 px-4 py-3 backdrop-blur-xs">
+                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-saffron/30 bg-char-soft/90 px-4 py-3">
                   {ctx.announcements[0] && (
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream">
                       <Tag className="h-3.5 w-3.5 text-saffron shrink-0" />
@@ -221,7 +220,7 @@ export default async function HomePage() {
             </div>
 
             {/* Subtle Slowly Floating Hero Visual Showcase (desktop lg+) */}
-            <div className="hidden lg:block lg:col-span-5">{heroFloatingCard}</div>
+            <div className="hidden lg:block lg:col-span-5">{renderHeroFloatingCard(true)}</div>
           </div>
         </div>
       </section>
@@ -229,7 +228,7 @@ export default async function HomePage() {
       {/* ACTIVE DEALS CAROUSEL DIRECTLY UNDER HERO */}
       {deals.length > 0 && (
         <section className="relative -mt-6 z-10 mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="rounded-3xl border border-border-warm bg-cream-deep/95 p-5 sm:p-7 shadow-xl backdrop-blur-xs">
+          <div className="rounded-3xl border border-border-warm bg-cream-deep p-5 sm:p-7 shadow-xl">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-ember">
@@ -312,7 +311,7 @@ export default async function HomePage() {
               const img =
                 cat.imageUrl ||
                 CATEGORY_FALLBACK_IMAGES[cat.slug] ||
-                cat.products[0]?.imageUrl ||
+                cat.fallbackProductImageUrl ||
                 '/images/kebab-wrap.jpg';
               return (
                 <RevealOnScroll key={cat.id} delayMs={idx * 80}>
@@ -330,7 +329,7 @@ export default async function HomePage() {
                   <div className="absolute inset-0 bg-gradient-to-t from-char via-char/30 to-transparent" />
                   <div className="absolute bottom-5 left-5 right-5 text-cream">
                     <span className="text-xs font-semibold uppercase tracking-widest text-saffron">
-                      {cat.products.length} items
+                      {cat.productCount} items
                     </span>
                     <h3 className="mt-0.5 font-display text-3xl font-extrabold uppercase tracking-wide leading-none">
                       {cat.name}
@@ -376,8 +375,20 @@ export default async function HomePage() {
       {/* STAR REWARDS LOYALTY PROMO BAND */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 py-16">
         <div className="relative overflow-hidden rounded-3xl bg-char px-6 py-12 sm:px-12 sm:py-14 text-cream shadow-2xl">
-          <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-saffron/15 blur-3xl" />
-          <div className="absolute -bottom-20 -left-16 h-64 w-64 rounded-full bg-ember/25 blur-3xl" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-16 h-72 w-72 rounded-full"
+            style={{
+              background: 'radial-gradient(circle, rgba(244,166,42,0.22) 0%, rgba(244,166,42,0) 70%)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-20 -left-16 h-72 w-72 rounded-full"
+            style={{
+              background: 'radial-gradient(circle, rgba(200,64,30,0.32) 0%, rgba(200,64,30,0) 70%)',
+            }}
+          />
 
           <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
             <div className="max-w-xl space-y-3">

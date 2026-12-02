@@ -1,0 +1,180 @@
+export interface CheckoutPromoPopupConfig {
+  enabled: boolean;
+  badgeText: string;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  discountType: 'NONE' | 'PERCENT' | 'FIXED';
+  /** Percentage (e.g. 5 = 5%) or fixed AUD cents (e.g. 500 = $5.00) */
+  discountValue: number;
+  /** Minimum cart subtotal in AUD cents (e.g. 10000 = $100.00) */
+  minSpendCents: number;
+  /** Optional linked coupon code to apply on click */
+  couponCode: string;
+}
+
+export interface SiteFormatConfig {
+  showGstNote: boolean;
+  showHalalBadge: boolean;
+  showSpicyBadges: boolean;
+  timeFormat: '12h' | '24h';
+  heroEyebrow: string;
+  menuLayout: 'grid' | 'compact';
+}
+
+export interface StoreFeatureConfig {
+  /**
+   * When false, isolates & disables the Ingredients/Inventory module, skips all
+   * recipe auto-deductions, and switches products/variants to manual Stock In/Out toggles.
+   */
+  inventoryTrackingEnabled: boolean;
+  checkoutPromoPopup: CheckoutPromoPopupConfig;
+  siteFormat: SiteFormatConfig;
+}
+
+export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
+  inventoryTrackingEnabled: true,
+  checkoutPromoPopup: {
+    enabled: false,
+    badgeText: 'SPECIAL OFFER',
+    title: 'Spend $100+ & Save 5%',
+    subtitle: 'Enjoy an instant 5% discount automatically applied on orders over $100.',
+    ctaLabel: 'Got It — Continue to Checkout',
+    discountType: 'PERCENT',
+    discountValue: 5,
+    minSpendCents: 10000,
+    couponCode: '',
+  },
+  siteFormat: {
+    showGstNote: true,
+    showHalalBadge: true,
+    showSpicyBadges: true,
+    timeFormat: '12h',
+    heroEyebrow: '100% Halal · Ironbark Charcoal · Newtown',
+    menuLayout: 'grid',
+  },
+};
+
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+/**
+ * Safely parses `Store.brandingJson` into a typed StoreFeatureConfig with defaults,
+ * preserving any other unrelated keys that may exist in `brandingJson`.
+ */
+export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConfig {
+  const root = isRecord(brandingJson) ? brandingJson : {};
+  const rawPopup = isRecord(root.checkoutPromoPopup) ? root.checkoutPromoPopup : {};
+  const rawFormat = isRecord(root.siteFormat) ? root.siteFormat : {};
+
+  const discountType =
+    rawPopup.discountType === 'PERCENT' ||
+    rawPopup.discountType === 'FIXED' ||
+    rawPopup.discountType === 'NONE'
+      ? rawPopup.discountType
+      : DEFAULT_STORE_FEATURE_CONFIG.checkoutPromoPopup.discountType;
+
+  return {
+    inventoryTrackingEnabled:
+      typeof root.inventoryTrackingEnabled === 'boolean'
+        ? root.inventoryTrackingEnabled
+        : DEFAULT_STORE_FEATURE_CONFIG.inventoryTrackingEnabled,
+    checkoutPromoPopup: {
+      enabled:
+        typeof rawPopup.enabled === 'boolean'
+          ? rawPopup.enabled
+          : DEFAULT_STORE_FEATURE_CONFIG.checkoutPromoPopup.enabled,
+      badgeText:
+        typeof rawPopup.badgeText === 'string' && rawPopup.badgeText.trim()
+          ? rawPopup.badgeText.trim()
+          : DEFAULT_STORE_FEATURE_CONFIG.checkoutPromoPopup.badgeText,
+      title:
+        typeof rawPopup.title === 'string' && rawPopup.title.trim()
+          ? rawPopup.title.trim()
+          : DEFAULT_STORE_FEATURE_CONFIG.checkoutPromoPopup.title,
+      subtitle:
+        typeof rawPopup.subtitle === 'string'
+          ? rawPopup.subtitle.trim()
+          : DEFAULT_STORE_FEATURE_CONFIG.checkoutPromoPopup.subtitle,
+      ctaLabel:
+        typeof rawPopup.ctaLabel === 'string' && rawPopup.ctaLabel.trim()
+          ? rawPopup.ctaLabel.trim()
+          : DEFAULT_STORE_FEATURE_CONFIG.checkoutPromoPopup.ctaLabel,
+      discountType,
+      discountValue:
+        typeof rawPopup.discountValue === 'number' && Number.isFinite(rawPopup.discountValue)
+          ? Math.max(0, Math.round(rawPopup.discountValue))
+          : DEFAULT_STORE_FEATURE_CONFIG.checkoutPromoPopup.discountValue,
+      minSpendCents:
+        typeof rawPopup.minSpendCents === 'number' && Number.isFinite(rawPopup.minSpendCents)
+          ? Math.max(0, Math.round(rawPopup.minSpendCents))
+          : DEFAULT_STORE_FEATURE_CONFIG.checkoutPromoPopup.minSpendCents,
+      couponCode:
+        typeof rawPopup.couponCode === 'string' ? rawPopup.couponCode.trim().toUpperCase() : '',
+    },
+    siteFormat: {
+      showGstNote:
+        typeof rawFormat.showGstNote === 'boolean'
+          ? rawFormat.showGstNote
+          : DEFAULT_STORE_FEATURE_CONFIG.siteFormat.showGstNote,
+      showHalalBadge:
+        typeof rawFormat.showHalalBadge === 'boolean'
+          ? rawFormat.showHalalBadge
+          : DEFAULT_STORE_FEATURE_CONFIG.siteFormat.showHalalBadge,
+      showSpicyBadges:
+        typeof rawFormat.showSpicyBadges === 'boolean'
+          ? rawFormat.showSpicyBadges
+          : DEFAULT_STORE_FEATURE_CONFIG.siteFormat.showSpicyBadges,
+      timeFormat: rawFormat.timeFormat === '24h' ? '24h' : '12h',
+      heroEyebrow:
+        typeof rawFormat.heroEyebrow === 'string' && rawFormat.heroEyebrow.trim()
+          ? rawFormat.heroEyebrow.trim()
+          : DEFAULT_STORE_FEATURE_CONFIG.siteFormat.heroEyebrow,
+      menuLayout: rawFormat.menuLayout === 'compact' ? 'compact' : 'grid',
+    },
+  };
+}
+
+/**
+ * Merges updated feature config back into existing `brandingJson` without losing unrelated keys.
+ */
+export function mergeStoreFeatureConfig(
+  existingBrandingJson: unknown,
+  patch: Partial<StoreFeatureConfig>
+): Record<string, unknown> {
+  const base = isRecord(existingBrandingJson) ? { ...existingBrandingJson } : {};
+  const current = parseStoreFeatureConfig(existingBrandingJson);
+  return {
+    ...base,
+    inventoryTrackingEnabled:
+      patch.inventoryTrackingEnabled ?? current.inventoryTrackingEnabled,
+    checkoutPromoPopup: patch.checkoutPromoPopup ?? current.checkoutPromoPopup,
+    siteFormat: patch.siteFormat ?? current.siteFormat,
+  };
+}
+
+/**
+ * Helper to derive the active runtime auto-promo discount rule from the checkout popup config.
+ */
+export function getActiveRuntimeAutoPromo(
+  popup: CheckoutPromoPopupConfig
+): { kind: 'PERCENT' | 'FIXED'; value: number; minSpendCents: number; label: string } | null {
+  if (!popup.enabled || popup.discountType === 'NONE' || popup.discountValue <= 0) {
+    return null;
+  }
+  const valueLabel =
+    popup.discountType === 'PERCENT'
+      ? `${popup.discountValue}% off`
+      : `$${(popup.discountValue / 100).toFixed(2)} off`;
+  const thresholdLabel =
+    popup.minSpendCents > 0
+      ? ` orders over $${(popup.minSpendCents / 100).toFixed(0)}`
+      : '';
+  return {
+    kind: popup.discountType,
+    value: popup.discountValue,
+    minSpendCents: popup.minSpendCents,
+    label: `${valueLabel}${thresholdLabel}`,
+  };
+}

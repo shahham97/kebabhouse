@@ -43,7 +43,13 @@ export default async function DealsPage() {
       />
       {/* Header */}
       <div className="rounded-3xl bg-char px-6 py-10 sm:px-10 text-cream relative overflow-hidden">
-        <div className="absolute -right-12 -top-12 h-56 w-56 rounded-full bg-saffron/15 blur-3xl" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full"
+          style={{
+            background: 'radial-gradient(circle, rgba(244,166,42,0.22) 0%, rgba(244,166,42,0) 70%)',
+          }}
+        />
         <div className="relative max-w-2xl space-y-3">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron/20 px-3 py-1 text-xs font-bold uppercase tracking-widest text-saffron">
             <Flame className="h-3.5 w-3.5" /> Sydney Charcoal Value

@@ -1,13 +1,14 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { db } from '@/lib/db';
-import { CACHE_TAGS } from '@/lib/cache';
+import { CACHE_TAGS, withMemoryCache } from '@/lib/cache';
 import { getCustomerActor, getStaffActor, signTrackingToken } from '@/lib/auth';
 import {
   computeVariantAvailability,
   toCustomerVariantView,
   type CustomerAvailabilityStatus,
 } from '@/modules/catalog/availability';
+import { parseStoreFeatureConfig } from '@/lib/store-config';
 
 export const STORE_SLUG = 'star-kebab';
 
@@ -117,7 +118,8 @@ function mapProduct(
       };
     }>;
   },
-  fallbackCategoryName = ''
+  fallbackCategoryName = '',
+  inventoryTrackingEnabled = true
 ): PublicProduct {
   return {
     id: p.id,
@@ -138,10 +140,12 @@ function mapProduct(
         active: v.active,
         soldOut: v.soldOut || p.soldOut,
         comingSoon: v.comingSoon,
-        recipeLines: (v.recipeLines ?? []).map((rl) => ({
-          quantity: Number(rl.quantity),
-          onHand: Number(rl.inventoryItem.onHand),
-        })),
+        recipeLines: inventoryTrackingEnabled
+          ? (v.recipeLines ?? []).map((rl) => ({
+              quantity: Number(rl.quantity),
+              onHand: Number(rl.inventoryItem.onHand),
+            }))
+          : [],
       });
       const customerView = toCustomerVariantView(avail);
       return {
@@ -172,7 +176,42 @@ function mapProduct(
   };
 }
 
+export interface PublicFeaturedCategory {
+  id: string;
+  name: string;
+  slug: string;
+  imageUrl: string | null;
+  productCount: number;
+  fallbackProductImageUrl: string | null;
+}
+
+const L1_STOREFRONT_TTL_MS = 120_000;
+
+async function getStoreMeta(): Promise<{ id: string; inventoryTrackingEnabled: boolean } | null> {
+  return withMemoryCache(
+    `store-meta:${STORE_SLUG}`,
+    { ttlMs: 600_000, tags: [CACHE_TAGS.settings] },
+    async () => {
+      const store = await db.store.findUnique({
+        where: { slug: STORE_SLUG },
+        select: { id: true, brandingJson: true },
+      });
+      if (!store) return null;
+      return {
+        id: store.id,
+        inventoryTrackingEnabled: parseStoreFeatureConfig(store.brandingJson).inventoryTrackingEnabled,
+      };
+    }
+  );
+}
+
+async function getStoreId(): Promise<string | null> {
+  const meta = await getStoreMeta();
+  return meta?.id ?? null;
+}
+
 async function fetchStorefrontContext() {
+  const now = new Date();
   const store = await db.store.findUnique({
     where: { slug: STORE_SLUG },
     include: {
@@ -180,25 +219,22 @@ async function fetchStorefrontContext() {
       deliveryZones: { where: { active: true }, orderBy: { feeCents: 'asc' } },
       timeSlotRules: true,
       cmsNavItems: { where: { visible: true }, orderBy: { sortOrder: 'asc' } },
+      announcements: {
+        where: {
+          active: true,
+          AND: [
+            { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+            { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+      },
     },
   });
 
   if (!store) {
     throw new Error(`Store "${STORE_SLUG}" not found. Run database seed first.`);
   }
-
-  const now = new Date();
-  const announcements = await db.announcement.findMany({
-    where: {
-      storeId: store.id,
-      active: true,
-      AND: [
-        { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-        { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
-      ],
-    },
-    orderBy: { createdAt: 'desc' },
-  });
 
   const headerNav = store.cmsNavItems.filter((n) => n.location === 'HEADER');
   const footerNav = store.cmsNavItems.filter((n) => n.location === 'FOOTER');
@@ -222,7 +258,8 @@ async function fetchStorefrontContext() {
       pauseResumeAt: store.pauseResumeAt,
       heroImageUrl: store.heroImageUrl,
     },
-    announcements,
+    featureConfig: parseStoreFeatureConfig(store.brandingJson),
+    announcements: store.announcements,
     headerNav,
     footerNav,
     openingHours: store.openingHours,
@@ -231,21 +268,28 @@ async function fetchStorefrontContext() {
   };
 }
 
-export const getStorefrontContext = unstable_cache(
+const getStorefrontContextL2 = unstable_cache(
   fetchStorefrontContext,
   ['storefront-context'],
   { revalidate: 300, tags: [CACHE_TAGS.settings, CACHE_TAGS.cms] }
 );
 
+export function getStorefrontContext() {
+  return withMemoryCache(
+    'storefront-context',
+    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.settings, CACHE_TAGS.cms] },
+    getStorefrontContextL2
+  );
+}
+
 async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
-  const store = await db.store.findUnique({
-    where: { slug: STORE_SLUG },
-    select: { id: true },
-  });
+  const store = await getStoreMeta();
   if (!store) return [];
+  const storeId = store.id;
+  const inventoryTrackingEnabled = store.inventoryTrackingEnabled;
 
   const categories = await db.category.findMany({
-    where: { storeId: store.id, showInMenu: true },
+    where: { storeId, showInMenu: true },
     orderBy: { sortOrder: 'asc' },
     select: {
       id: true,
@@ -330,28 +374,85 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
       imageUrl: cat.imageUrl,
       products: cat.products
         .filter((p) => p.variants.length > 0)
-        .map((p) => mapProduct(p, cat.name)),
+        .map((p) => mapProduct(p, cat.name, inventoryTrackingEnabled)),
     }))
     .filter((cat) => cat.products.length > 0);
 }
 
-export const getPublicMenu = unstable_cache(
+const getPublicMenuL2 = unstable_cache(
   fetchPublicMenu,
   ['storefront-public-menu'],
   { revalidate: 300, tags: [CACHE_TAGS.menu] }
 );
 
-async function fetchActiveDeals() {
-  const store = await db.store.findUnique({
-    where: { slug: STORE_SLUG },
-    select: { id: true },
+export function getPublicMenu(): Promise<PublicMenuCategory[]> {
+  return withMemoryCache(
+    'storefront-public-menu',
+    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.menu] },
+    getPublicMenuL2
+  );
+}
+
+async function fetchFeaturedCategories(): Promise<PublicFeaturedCategory[]> {
+  const storeId = await getStoreId();
+  if (!storeId) return [];
+
+  const categories = await db.category.findMany({
+    where: { storeId, showInMenu: true },
+    orderBy: { sortOrder: 'asc' },
+    take: 6,
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      imageUrl: true,
+      products: {
+        where: {
+          active: true,
+          visibility: { in: ['WEB', 'BOTH'] },
+          variants: { some: {} },
+        },
+        orderBy: { sortOrder: 'asc' },
+        select: { imageUrl: true },
+      },
+    },
   });
-  if (!store) return [];
+
+  return categories
+    .filter((cat) => cat.products.length > 0)
+    .slice(0, 4)
+    .map((cat) => ({
+      id: cat.id,
+      name: cat.name,
+      slug: cat.slug,
+      imageUrl: cat.imageUrl,
+      productCount: cat.products.length,
+      fallbackProductImageUrl: cat.products[0]?.imageUrl ?? null,
+    }));
+}
+
+const getFeaturedCategoriesL2 = unstable_cache(
+  fetchFeaturedCategories,
+  ['storefront-featured-categories'],
+  { revalidate: 300, tags: [CACHE_TAGS.menu] }
+);
+
+export function getFeaturedCategories(): Promise<PublicFeaturedCategory[]> {
+  return withMemoryCache(
+    'storefront-featured-categories',
+    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.menu] },
+    getFeaturedCategoriesL2
+  );
+}
+
+async function fetchActiveDeals() {
+  const storeId = await getStoreId();
+  if (!storeId) return [];
 
   const now = new Date();
   return db.deal.findMany({
     where: {
-      storeId: store.id,
+      storeId,
       active: true,
       channels: { in: ['WEB', 'BOTH'] },
       AND: [
@@ -374,23 +475,28 @@ async function fetchActiveDeals() {
   });
 }
 
-export const getActiveDeals = unstable_cache(
+const getActiveDealsL2 = unstable_cache(
   fetchActiveDeals,
   ['storefront-active-deals'],
   { revalidate: 300, tags: [CACHE_TAGS.deals] }
 );
 
+export function getActiveDeals() {
+  return withMemoryCache(
+    'storefront-active-deals',
+    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.deals] },
+    getActiveDealsL2
+  );
+}
+
 async function fetchActiveCoupons() {
-  const store = await db.store.findUnique({
-    where: { slug: STORE_SLUG },
-    select: { id: true },
-  });
-  if (!store) return [];
+  const storeId = await getStoreId();
+  if (!storeId) return [];
 
   const now = new Date();
   return db.coupon.findMany({
     where: {
-      storeId: store.id,
+      storeId,
       active: true,
       AND: [
         { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
@@ -401,22 +507,29 @@ async function fetchActiveCoupons() {
   });
 }
 
-export const getActiveCoupons = unstable_cache(
+const getActiveCouponsL2 = unstable_cache(
   fetchActiveCoupons,
   ['storefront-active-coupons'],
   { revalidate: 300, tags: [CACHE_TAGS.deals] }
 );
 
+export function getActiveCoupons() {
+  return withMemoryCache(
+    'storefront-active-coupons',
+    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.deals] },
+    getActiveCouponsL2
+  );
+}
+
 async function fetchBestSellers(): Promise<PublicProduct[]> {
-  const store = await db.store.findUnique({
-    where: { slug: STORE_SLUG },
-    select: { id: true },
-  });
+  const store = await getStoreMeta();
   if (!store) return [];
+  const storeId = store.id;
+  const inventoryTrackingEnabled = store.inventoryTrackingEnabled;
 
   const products = await db.product.findMany({
     where: {
-      storeId: store.id,
+      storeId,
       active: true,
       isBestSeller: true,
       visibility: { in: ['WEB', 'BOTH'] },
@@ -484,14 +597,24 @@ async function fetchBestSellers(): Promise<PublicProduct[]> {
     },
   });
 
-  return products.filter((p) => p.variants.length > 0).map((p) => mapProduct(p));
+  return products
+    .filter((p) => p.variants.length > 0)
+    .map((p) => mapProduct(p, '', inventoryTrackingEnabled));
 }
 
-export const getBestSellers = unstable_cache(
+const getBestSellersL2 = unstable_cache(
   fetchBestSellers,
   ['storefront-best-sellers'],
   { revalidate: 300, tags: [CACHE_TAGS.menu] }
 );
+
+export function getBestSellers(): Promise<PublicProduct[]> {
+  return withMemoryCache(
+    'storefront-best-sellers',
+    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.menu] },
+    getBestSellersL2
+  );
+}
 
 export async function getOrderForTracking(publicId: string, token?: string | null) {
   const order = await db.order.findUnique({

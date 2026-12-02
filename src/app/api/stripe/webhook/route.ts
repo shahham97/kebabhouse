@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
+import { getResolvedPaymentSecrets } from '@/lib/secrets';
 import { confirmWebOrderPayment } from '@/modules/orders/service';
 import {
   extractStripePaymentLabel,
@@ -33,8 +34,9 @@ interface ParsedStripeEvent {
 
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
+  const secrets = await getResolvedPaymentSecrets();
+  const webhookSecret = secrets.stripeWebhookSecret;
+  const stripeKey = secrets.stripeSecretKey;
 
   let event: ParsedStripeEvent;
 

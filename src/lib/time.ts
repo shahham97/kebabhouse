@@ -23,6 +23,27 @@ export function formatStoreTime(date: Date | string, tz = DEFAULT_TZ): string {
   }).format(d);
 }
 
+export function formatStoreDate(date: Date | string, tz = DEFAULT_TZ): string {
+  const d = typeof date === 'string' ? new Date(date) : date;
+  return new Intl.DateTimeFormat('en-AU', {
+    timeZone: tz,
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(d);
+}
+
+export function formatStoreTimeWithSeconds(date: Date | string, tz = DEFAULT_TZ): string {
+  const d = typeof date === 'string' ? new Date(date) : date;
+  return new Intl.DateTimeFormat('en-AU', {
+    timeZone: tz,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  }).format(d);
+}
+
 /** YYYYMMDD key in store timezone for daily order counters. */
 export function getStoreDateKey(date = new Date(), tz = DEFAULT_TZ): string {
   const parts = new Intl.DateTimeFormat('en-CA', {

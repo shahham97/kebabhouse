@@ -11,6 +11,7 @@ import {
 } from '@/lib/auth';
 import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '@/lib/errors';
 import { confirmWebOrderPayment, createOrder } from '@/modules/orders/service';
+import { getResolvedPaymentSecrets } from '@/lib/secrets';
 import { STORE_SLUG } from './queries';
 import { placeWebOrderSchema } from './schemas';
 
@@ -138,9 +139,8 @@ export const placeWebOrderAction = defineAction({
     });
     if (!store) throw new NotFoundError('Store not found');
 
-    const hasLiveStripe = Boolean(
-      process.env.STRIPE_SECRET_KEY && process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-    );
+    const secrets = await getResolvedPaymentSecrets(store.id);
+    const hasLiveStripe = Boolean(secrets.stripeSecretKey && secrets.stripePublishableKey);
 
     if (input.paymentMode === 'TEST_CARD' && hasLiveStripe) {
       throw new ValidationError(

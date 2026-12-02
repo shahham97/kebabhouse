@@ -134,7 +134,7 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
         notes: notes.trim(),
         availableVariants: orderableVariants,
       },
-      { origin, openDrawerAfterAnimation: true }
+      { origin }
     );
     onClose();
   }
@@ -144,7 +144,7 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-char/70 sm:items-center sm:p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-char/75 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={product.name}

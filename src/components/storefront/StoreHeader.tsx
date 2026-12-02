@@ -90,7 +90,7 @@ export function StoreHeader({
       )}
 
       {/* Main Nav Bar */}
-      <div className="border-b border-border-warm bg-cream/95 backdrop-blur-md">
+      <div className="border-b border-border-warm bg-cream/98 shadow-xs">
         <div className="mx-auto flex h-18 sm:h-20 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           {/* Brand Logo */}
           <Link href="/" className="flex items-center group shrink-0" aria-label={storeName}>
@@ -99,6 +99,7 @@ export function StoreHeader({
               alt={`${storeName} logo`}
               width={96}
               height={63}
+              sizes="96px"
               priority
               className="h-14 sm:h-16 w-auto object-contain drop-shadow-sm transition-transform duration-300 group-hover:scale-105"
             />

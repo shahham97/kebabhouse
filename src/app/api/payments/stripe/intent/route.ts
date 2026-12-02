@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { signTrackingToken } from '@/lib/auth';
+import { getResolvedPaymentSecrets } from '@/lib/secrets';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -13,7 +14,8 @@ const intentRequestSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const stripeKey = process.env.STRIPE_SECRET_KEY;
+  const secrets = await getResolvedPaymentSecrets();
+  const stripeKey = secrets.stripeSecretKey;
   if (!stripeKey) {
     return NextResponse.json(
       { error: 'Stripe is not configured on this environment' },

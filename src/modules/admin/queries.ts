@@ -4,10 +4,18 @@ import {
   getCashCollectionLabel,
   isCashToCollectOrder,
 } from '@/modules/orders/payment-helpers';
+import { getMaskedPaymentSettings } from '@/lib/secrets';
+import { parseStoreFeatureConfig } from '@/lib/store-config';
 import { db } from '@/lib/db';
 import { requireStaff, type StaffActor } from '@/lib/auth';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { computeVariantAvailability } from '@/modules/catalog/availability';
+import {
+  classifyAuditEvent,
+  extractStoredRoleName,
+  type AuditCategory,
+} from '@/lib/audit-meta';
+import { formatStoreDate, formatStoreTimeWithSeconds } from '@/lib/time';
 import type { Permission } from '@/config/permissions';
 
 export type AdminPageGuardResult =
@@ -359,8 +367,17 @@ export async function getAdminStations(storeId: string) {
   }));
 }
 
+export async function getStoreFeatureConfigForAdmin(storeId: string) {
+  const store = await db.store.findUnique({
+    where: { id: storeId },
+    select: { brandingJson: true },
+  });
+  return parseStoreFeatureConfig(store?.brandingJson);
+}
+
 export async function getAdminCatalog(storeId: string) {
-  const [categories, products, modifierGroups, stations] = await Promise.all([
+  const [storeRow, categories, products, modifierGroups, stations] = await Promise.all([
+    db.store.findUnique({ where: { id: storeId }, select: { brandingJson: true } }),
     db.category.findMany({
       where: { storeId },
       orderBy: { sortOrder: 'asc' },
@@ -402,7 +419,11 @@ export async function getAdminCatalog(storeId: string) {
     }),
   ]);
 
+  const featureConfig = parseStoreFeatureConfig(storeRow?.brandingJson);
+  const inventoryTrackingEnabled = featureConfig.inventoryTrackingEnabled;
+
   return {
+    inventoryTrackingEnabled,
     categories: categories.map((c) => ({
       id: c.id,
       name: c.name,
@@ -437,10 +458,12 @@ export async function getAdminCatalog(storeId: string) {
           active: v.active,
           soldOut: v.soldOut || p.soldOut,
           comingSoon: v.comingSoon,
-          recipeLines: v.recipeLines.map((rl) => ({
-            quantity: Number(rl.quantity),
-            onHand: Number(rl.inventoryItem.onHand),
-          })),
+          recipeLines: inventoryTrackingEnabled
+            ? v.recipeLines.map((rl) => ({
+                quantity: Number(rl.quantity),
+                onHand: Number(rl.inventoryItem.onHand),
+              }))
+            : [],
         });
         return {
           id: v.id,
@@ -1014,49 +1037,146 @@ export async function getAdminStaffAndRoles(storeId: string) {
   };
 }
 
-export async function getAdminAuditLogs() {
+export interface AdminAuditLogRow {
+  id: string;
+  actorType: string;
+  actorId: string | null;
+  actorName: string;
+  actorRole: string;
+  action: string;
+  taskSummary: string;
+  category: AuditCategory;
+  categoryLabel: string;
+  entity: string;
+  entityId: string;
+  ip: string;
+  requestId: string;
+  exactDate: string;
+  exactTime: string;
+  createdAt: string;
+}
+
+export async function getAdminAuditLogs(options?: {
+  limit?: number;
+  q?: string;
+  category?: AuditCategory | 'all';
+  role?: string;
+}): Promise<AdminAuditLogRow[]> {
+  const limit = Math.min(Math.max(options?.limit ?? 300, 1), 2000);
   const logs = await db.auditLog.findMany({
     orderBy: { createdAt: 'desc' },
-    take: 80,
+    take: limit,
   });
 
-  return logs.map((l) => ({
-    id: l.id,
-    actorType: l.actorType,
-    actorId: l.actorId,
-    actorName: l.actorName || 'System',
-    action: l.action,
-    entity: l.entity,
-    entityId: l.entityId,
-    ip: l.ip ?? '',
-    requestId: l.requestId,
-    createdAt: l.createdAt.toISOString(),
-  }));
+  const staffActorIds = Array.from(
+    new Set(
+      logs
+        .filter((l) => l.actorType === 'STAFF' && l.actorId)
+        .map((l) => l.actorId as string)
+    )
+  );
+
+  const staffRoleMap = new Map<string, string>();
+  if (staffActorIds.length > 0) {
+    const staffRows = await db.staffUser.findMany({
+      where: { id: { in: staffActorIds } },
+      select: { id: true, role: { select: { name: true } } },
+    });
+    for (const s of staffRows) {
+      staffRoleMap.set(s.id, s.role.name);
+    }
+  }
+
+  let rows: AdminAuditLogRow[] = logs.map((l) => {
+    const storedRole = extractStoredRoleName(l.afterJson);
+    const resolvedRole =
+      storedRole ||
+      (l.actorId ? staffRoleMap.get(l.actorId) : undefined) ||
+      (l.actorType === 'CUSTOMER'
+        ? 'Customer'
+        : l.actorType === 'DEVICE'
+          ? 'Device'
+          : l.actorType === 'STAFF'
+            ? 'Staff'
+            : 'System');
+
+    const classification = classifyAuditEvent(l.action, l.afterJson, l.entity);
+
+    return {
+      id: l.id,
+      actorType: l.actorType,
+      actorId: l.actorId,
+      actorName: l.actorName || 'System',
+      actorRole: resolvedRole,
+      action: l.action,
+      taskSummary: classification.taskSummary,
+      category: classification.category,
+      categoryLabel: classification.categoryLabel,
+      entity: l.entity,
+      entityId: l.entityId,
+      ip: l.ip ?? '',
+      requestId: l.requestId,
+      exactDate: formatStoreDate(l.createdAt),
+      exactTime: formatStoreTimeWithSeconds(l.createdAt),
+      createdAt: l.createdAt.toISOString(),
+    };
+  });
+
+  const q = (options?.q ?? '').trim().toLowerCase();
+  if (q) {
+    rows = rows.filter(
+      (r) =>
+        r.actorName.toLowerCase().includes(q) ||
+        r.actorRole.toLowerCase().includes(q) ||
+        r.action.toLowerCase().includes(q) ||
+        r.taskSummary.toLowerCase().includes(q) ||
+        r.entity.toLowerCase().includes(q) ||
+        r.entityId.toLowerCase().includes(q) ||
+        r.ip.toLowerCase().includes(q) ||
+        r.exactDate.toLowerCase().includes(q) ||
+        r.exactTime.toLowerCase().includes(q)
+    );
+  }
+
+  if (options?.category && options.category !== 'all') {
+    rows = rows.filter((r) => r.category === options.category);
+  }
+
+  if (options?.role && options.role !== 'all') {
+    const roleLower = options.role.toLowerCase();
+    rows = rows.filter((r) => r.actorRole.toLowerCase() === roleLower);
+  }
+
+  return rows;
 }
 
 export async function getAdminSettings(storeId: string) {
-  const [store, openingHours, deliveryZones, timeSlotRules, receiptTemplates] = await Promise.all([
-    db.store.findUniqueOrThrow({ where: { id: storeId } }),
-    db.openingHours.findMany({
-      where: { storeId },
-      orderBy: { dayOfWeek: 'asc' },
-    }),
-    db.deliveryZone.findMany({
-      where: { storeId },
-      orderBy: { name: 'asc' },
-    }),
-    db.timeSlotRule.findMany({
-      where: { storeId },
-      orderBy: { fulfilment: 'asc' },
-    }),
-    db.receiptTemplate.findMany({
-      where: { storeId },
-      orderBy: { version: 'desc' },
-      take: 5,
-    }),
-  ]);
+  const [store, openingHours, deliveryZones, timeSlotRules, receiptTemplates, paymentSettings] =
+    await Promise.all([
+      db.store.findUniqueOrThrow({ where: { id: storeId } }),
+      db.openingHours.findMany({
+        where: { storeId },
+        orderBy: { dayOfWeek: 'asc' },
+      }),
+      db.deliveryZone.findMany({
+        where: { storeId },
+        orderBy: { name: 'asc' },
+      }),
+      db.timeSlotRule.findMany({
+        where: { storeId },
+        orderBy: { fulfilment: 'asc' },
+      }),
+      db.receiptTemplate.findMany({
+        where: { storeId },
+        orderBy: { version: 'desc' },
+        take: 5,
+      }),
+      getMaskedPaymentSettings(storeId),
+    ]);
 
   return {
+    featureConfig: parseStoreFeatureConfig(store.brandingJson),
+    paymentSettings,
     store: {
       id: store.id,
       name: store.name,

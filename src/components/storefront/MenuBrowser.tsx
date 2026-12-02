@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { Search, Flame, Leaf, ShieldCheck, Star, Plus, SlidersHorizontal } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
@@ -20,11 +20,12 @@ interface MenuBrowserProps {
 export function MenuBrowser({ categories, initialCategorySlug, initialQuery }: MenuBrowserProps) {
   const [activeCategory, setActiveCategory] = useState<string>(initialCategorySlug || 'ALL');
   const [search, setSearch] = useState(initialQuery || '');
+  const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState<FilterChip>('ALL');
   const [selectedProduct, setSelectedProduct] = useState<PublicProduct | null>(null);
 
   const filteredCategories = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
 
     return categories
       .filter((cat) => activeCategory === 'ALL' || cat.slug === activeCategory)
@@ -45,7 +46,7 @@ export function MenuBrowser({ categories, initialCategorySlug, initialQuery }: M
         }),
       }))
       .filter((cat) => cat.products.length > 0);
-  }, [categories, activeCategory, search, filter]);
+  }, [categories, activeCategory, deferredSearch, filter]);
 
   const filterChips: Array<{ id: FilterChip; label: string }> = [
     { id: 'ALL', label: 'All Items' },
@@ -58,7 +59,7 @@ export function MenuBrowser({ categories, initialCategorySlug, initialQuery }: M
   return (
     <div className="space-y-8">
       {/* Sticky Category Tabs + Search + Filter Chips */}
-      <div className="sticky top-16 sm:top-18 z-30 -mx-4 sm:-mx-6 bg-cream/95 px-4 sm:px-6 py-4 backdrop-blur-md border-b border-border-warm space-y-3">
+      <div className="sticky top-16 sm:top-18 z-30 -mx-4 sm:-mx-6 bg-cream/98 px-4 sm:px-6 py-4 border-b border-border-warm shadow-xs space-y-3">
         {/* Category Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           <button
@@ -169,7 +170,7 @@ export function MenuBrowser({ categories, initialCategorySlug, initialQuery }: M
                   <ProductCard
                     key={product.id}
                     product={product}
-                    onSelect={() => setSelectedProduct(product)}
+                    onSelect={setSelectedProduct}
                   />
                 ))}
               </div>
@@ -193,7 +194,7 @@ export function BestSellerGrid({ products }: { products: PublicProduct[] }) {
           <ProductCard
             key={product.id}
             product={product}
-            onSelect={() => setSelectedProduct(product)}
+            onSelect={setSelectedProduct}
           />
         ))}
       </div>
@@ -207,7 +208,7 @@ const ProductCard = React.memo(function ProductCard({
   onSelect,
 }: {
   product: PublicProduct;
-  onSelect: () => void;
+  onSelect: (product: PublicProduct) => void;
 }) {
   const { addItem } = useCart();
   const orderableVariants = product.variants.filter((v) => v.isOrderable);
@@ -282,13 +283,13 @@ const ProductCard = React.memo(function ProductCard({
           priceCents: v.priceCents,
         })),
       },
-      { origin, openDrawerAfterAnimation: true }
+      { origin }
     );
   }
 
   return (
     <article
-      onClick={onSelect}
+      onClick={() => onSelect(product)}
       className={cn(
         'group relative flex flex-col overflow-hidden rounded-2xl border border-border-warm bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-xl hover:border-ember/40 cursor-pointer',
         allUnavailable && 'opacity-75'

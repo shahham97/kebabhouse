@@ -3,7 +3,18 @@ import { EventEmitter } from 'events';
 export interface RealtimeEvent {
   channel: string;
   event: string;
-  payload: { orderId?: string; ticketId?: string; status?: string; stationCode?: string };
+  payload: {
+    orderId?: string;
+    orderNumber?: string;
+    ticketId?: string;
+    status?: string;
+    stationCode?: string;
+    fulfilment?: string;
+    channel?: string;
+    totalCents?: number;
+    itemCount?: number;
+    customerName?: string;
+  };
   at: number;
 }
 

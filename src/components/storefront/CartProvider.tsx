@@ -20,6 +20,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
+import { playAddToCartSound, primeAudioContext } from '@/lib/sound-engine';
 import { cn } from '@/lib/utils';
 import { checkDeliveryPostcodeAction } from '@/modules/storefront/actions';
 import { KebabCartIcon } from './KebabCartIcon';
@@ -162,6 +163,13 @@ export interface CartCouponPromo {
   minSpendCents: number;
 }
 
+interface FlightLaunchPayload {
+  startX: number;
+  startY: number;
+  imageUrl: string;
+  quantity: number;
+}
+
 export function CartProvider({
   children,
   activeCoupons = [],
@@ -174,40 +182,25 @@ export function CartProvider({
   const [hydrated, setHydrated] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fulfilmentModalOpen, setFulfilmentModalOpen] = useState(false);
-  const [flyingItems, setFlyingItems] = useState<FlyingCartItem[]>([]);
-  const [catchEffect, setCatchEffect] = useState<{ id: number; quantity: number } | null>(null);
 
-  const cartIconAnchorRef = useRef<HTMLSpanElement | null>(null);
-  const nextFlyIdRef = useRef(1);
-  const timersRef = useRef<Set<number>>(new Set());
+  const launchFlightRef = useRef<((payload: FlightLaunchPayload) => void) | null>(null);
   const drawerTimerRef = useRef<number | null>(null);
 
   const hideFloatingButton = pathname?.startsWith('/checkout') || pathname?.startsWith('/order');
 
-  const scheduleTimer = useCallback((fn: () => void, ms: number) => {
-    const id = window.setTimeout(() => {
-      timersRef.current.delete(id);
-      fn();
-    }, ms);
-    timersRef.current.add(id);
-    return id;
-  }, []);
-
   const clearPendingDrawerTimer = useCallback(() => {
     if (drawerTimerRef.current !== null) {
       window.clearTimeout(drawerTimerRef.current);
-      timersRef.current.delete(drawerTimerRef.current);
       drawerTimerRef.current = null;
     }
   }, []);
 
   useEffect(() => {
-    const timers = timersRef.current;
+    primeAudioContext();
     return () => {
-      timers.forEach((id) => window.clearTimeout(id));
-      timers.clear();
+      clearPendingDrawerTimer();
     };
-  }, []);
+  }, [clearPendingDrawerTimer]);
 
   useEffect(() => {
     try {
@@ -255,70 +248,30 @@ export function CartProvider({
 
       if (typeof window === 'undefined') return;
 
+      // Play catchy theme-matched add-to-cart chime on every item addition
+      playAddToCartSound();
+
       const prefersReducedMotion =
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       if (hideFloatingButton || prefersReducedMotion) {
-        if (options?.openDrawerAfterAnimation) {
-          clearPendingDrawerTimer();
-          setDrawerOpen(true);
-        }
         return;
       }
 
       const startX = options?.origin?.x ?? window.innerWidth * 0.5;
       const startY = options?.origin?.y ?? window.innerHeight * 0.45;
-      const flyId = nextFlyIdRef.current++;
       const imageUrl = incoming.imageUrl || '/images/kebab-wrap.jpg';
       const qty = Math.max(1, incoming.quantity);
 
-      // Launch on next animation frame so the bottom-right kebab cart button is mounted
-      // and measured accurately even when adding the very first item to an empty basket.
-      window.requestAnimationFrame(() => {
-        const anchorRect = cartIconAnchorRef.current?.getBoundingClientRect();
-        const targetX = anchorRect
-          ? anchorRect.left + anchorRect.width / 2
-          : window.innerWidth - 180;
-        const targetY = anchorRect
-          ? anchorRect.top + anchorRect.height / 2
-          : window.innerHeight - 48;
-
-        setFlyingItems((prev) => [
-          ...prev,
-          {
-            id: flyId,
-            startX,
-            startY,
-            dx: targetX - startX,
-            dy: targetY - startY,
-            imageUrl,
-            quantity: qty,
-          },
-        ]);
-
-        scheduleTimer(() => {
-          setCatchEffect({ id: flyId, quantity: qty });
-        }, 520);
-
-        scheduleTimer(() => {
-          setFlyingItems((prev) => prev.filter((item) => item.id !== flyId));
-        }, 660);
-
-        scheduleTimer(() => {
-          setCatchEffect((prev) => (prev?.id === flyId ? null : prev));
-        }, 1260);
+      launchFlightRef.current?.({
+        startX,
+        startY,
+        imageUrl,
+        quantity: qty,
       });
-
-      if (options?.openDrawerAfterAnimation) {
-        clearPendingDrawerTimer();
-        drawerTimerRef.current = scheduleTimer(() => {
-          drawerTimerRef.current = null;
-          setDrawerOpen(true);
-        }, 760);
-      }
     },
-    [hideFloatingButton, scheduleTimer, clearPendingDrawerTimer]
+    [hideFloatingButton]
   );
 
   const updateQuantity = useCallback((key: string, quantity: number) => {
@@ -472,7 +425,116 @@ export function CartProvider({
     <CartContext.Provider value={value}>
       {children}
 
-      {/* Fly-to-Cart Parabolic Animation Overlay */}
+      {/* Isolated Fly-to-Cart & Bottom-Right Star Kebab Cart Button (zero parent re-renders) */}
+      <FloatingCartOverlay
+        hydrated={hydrated}
+        itemCount={itemCount}
+        subtotalCents={subtotalCents}
+        hidden={Boolean(hideFloatingButton)}
+        launchFlightRef={launchFlightRef}
+        onOpenDrawer={() => {
+          clearPendingDrawerTimer();
+          setDrawerOpen(true);
+        }}
+      />
+
+      {/* Slide-over Basket Drawer */}
+      {drawerOpen && (
+        <BasketDrawer
+          activeCoupons={activeCoupons}
+          onClose={() => setDrawerOpen(false)}
+          onOpenFulfilment={() => {
+            setDrawerOpen(false);
+            setFulfilmentModalOpen(true);
+          }}
+        />
+      )}
+
+      {/* Fulfilment Modal */}
+      {fulfilmentModalOpen && <FulfilmentModal onClose={() => setFulfilmentModalOpen(false)} />}
+    </CartContext.Provider>
+  );
+}
+
+function FloatingCartOverlay({
+  hydrated,
+  itemCount,
+  subtotalCents,
+  hidden,
+  launchFlightRef,
+  onOpenDrawer,
+}: {
+  hydrated: boolean;
+  itemCount: number;
+  subtotalCents: number;
+  hidden: boolean;
+  launchFlightRef: React.MutableRefObject<((payload: FlightLaunchPayload) => void) | null>;
+  onOpenDrawer: () => void;
+}) {
+  const [flyingItems, setFlyingItems] = useState<FlyingCartItem[]>([]);
+  const [catchEffect, setCatchEffect] = useState<{ id: number; quantity: number } | null>(null);
+  const cartIconAnchorRef = useRef<HTMLSpanElement | null>(null);
+  const nextFlyIdRef = useRef(1);
+  const timersRef = useRef<Set<number>>(new Set());
+
+  const scheduleTimer = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, ms);
+    timersRef.current.add(id);
+    return id;
+  }, []);
+
+  useEffect(() => {
+    launchFlightRef.current = ({ startX, startY, imageUrl, quantity }) => {
+      const flyId = nextFlyIdRef.current++;
+      window.requestAnimationFrame(() => {
+        const anchorRect = cartIconAnchorRef.current?.getBoundingClientRect();
+        const targetX = anchorRect
+          ? anchorRect.left + anchorRect.width / 2
+          : window.innerWidth - 180;
+        const targetY = anchorRect
+          ? anchorRect.top + anchorRect.height / 2
+          : window.innerHeight - 48;
+
+        setFlyingItems((prev) => [
+          ...prev,
+          {
+            id: flyId,
+            startX,
+            startY,
+            dx: targetX - startX,
+            dy: targetY - startY,
+            imageUrl,
+            quantity,
+          },
+        ]);
+
+        scheduleTimer(() => {
+          setCatchEffect({ id: flyId, quantity });
+        }, 520);
+
+        scheduleTimer(() => {
+          setFlyingItems((prev) => prev.filter((item) => item.id !== flyId));
+        }, 660);
+
+        scheduleTimer(() => {
+          setCatchEffect((prev) => (prev?.id === flyId ? null : prev));
+        }, 1260);
+      });
+    };
+
+    const timers = timersRef.current;
+    return () => {
+      launchFlightRef.current = null;
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
+    };
+  }, [launchFlightRef, scheduleTimer]);
+
+  return (
+    <>
       {flyingItems.length > 0 && (
         <div
           aria-hidden="true"
@@ -513,21 +575,16 @@ export function CartProvider({
         </div>
       )}
 
-      {/* Floating Bottom-Right Star Kebab Cart Button */}
-      {hydrated && itemCount > 0 && !hideFloatingButton && (
+      {hydrated && itemCount > 0 && !hidden && (
         <button
           type="button"
-          onClick={() => {
-            clearPendingDrawerTimer();
-            setDrawerOpen(true);
-          }}
+          onClick={onOpenDrawer}
           className={cn(
             'fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-full bg-ember pl-3 pr-5 py-2.5 text-cream shadow-2xl shadow-char/35 ring-2 ring-saffron/50 transition hover:bg-ember-dark active:scale-95 cursor-pointer',
             catchEffect && 'cart-catch-pop'
           )}
           aria-label={`Open basket with ${itemCount} items`}
         >
-          {/* Expanding saffron/ember ring on item catch */}
           {catchEffect && (
             <span
               key={`ripple-${catchEffect.id}`}
@@ -536,7 +593,6 @@ export function CartProvider({
             />
           )}
 
-          {/* Floating +qty confirmation pill */}
           {catchEffect && (
             <span
               key={`plus-${catchEffect.id}`}
@@ -547,7 +603,6 @@ export function CartProvider({
             </span>
           )}
 
-          {/* Site-themed Star Kebab Cart Icon + Count Badge */}
           <span
             ref={cartIconAnchorRef}
             className="relative flex h-10 w-10 items-center justify-center rounded-full bg-char text-cream ring-1 ring-saffron/40 shadow-inner"
@@ -567,22 +622,7 @@ export function CartProvider({
           </span>
         </button>
       )}
-
-      {/* Slide-over Basket Drawer */}
-      {drawerOpen && (
-        <BasketDrawer
-          activeCoupons={activeCoupons}
-          onClose={() => setDrawerOpen(false)}
-          onOpenFulfilment={() => {
-            setDrawerOpen(false);
-            setFulfilmentModalOpen(true);
-          }}
-        />
-      )}
-
-      {/* Fulfilment Modal */}
-      {fulfilmentModalOpen && <FulfilmentModal onClose={() => setFulfilmentModalOpen(false)} />}
-    </CartContext.Provider>
+    </>
   );
 }
 
@@ -611,7 +651,7 @@ function BasketDrawer({
   } = useCart();
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-char/60 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex justify-end bg-char/65">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
       <aside className="relative z-10 flex h-full w-full max-w-md flex-col bg-cream shadow-2xl border-l border-border-warm">
         {/* Header */}
@@ -937,7 +977,7 @@ function FulfilmentModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-char/65 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-char/70 p-4">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
       <div className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-border-warm bg-cream shadow-2xl">
         <div className="flex items-center justify-between bg-char px-6 py-4 text-cream">

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getStaffActor } from '@/lib/auth';
 import { getTillWorkspaceData } from '@/modules/till/queries';
 import { TillWorkspace } from '@/components/till/TillWorkspace';
+import { StaffOrderNotifier } from '@/components/staff/StaffOrderNotifier';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,25 +52,32 @@ export default async function TillPage() {
   const data = await getTillWorkspaceData(actor.storeId);
 
   return (
-    <TillWorkspace
-      data={data}
-      staff={{
-        id: actor.id,
-        name: actor.name,
-        roleName: actor.roleName,
-        maxDiscountPct: actor.maxDiscountPct,
-        canCreateOrder: actor.isSuperAdmin || actor.permissions.has('orders.create'),
-        canMarkAllReady: actor.isSuperAdmin || actor.permissions.has('till.mark_all_ready'),
-        canServe: actor.isSuperAdmin || actor.permissions.has('orders.serve'),
-        canDispatch: actor.isSuperAdmin || actor.permissions.has('orders.dispatch'),
-        canTakePayment: actor.isSuperAdmin || actor.permissions.has('payments.take'),
-        canCancel: actor.isSuperAdmin || actor.permissions.has('orders.cancel'),
-        canManageCatalog: actor.isSuperAdmin || actor.permissions.has('catalog.manage'),
-        canApplyDiscount: actor.isSuperAdmin || actor.permissions.has('discounts.apply'),
-        canViewKitchen: actor.isSuperAdmin || actor.permissions.has('kitchen.view'),
-        canPrepareKitchen: actor.isSuperAdmin || actor.permissions.has('kitchen.prepare'),
-        canViewAdmin: actor.isSuperAdmin || actor.permissions.has('dashboard.view'),
-      }}
-    />
+    <>
+      <StaffOrderNotifier
+        storeId={actor.storeId}
+        roleName={actor.roleName}
+        ordersHref="/till"
+      />
+      <TillWorkspace
+        data={data}
+        staff={{
+          id: actor.id,
+          name: actor.name,
+          roleName: actor.roleName,
+          maxDiscountPct: actor.maxDiscountPct,
+          canCreateOrder: actor.isSuperAdmin || actor.permissions.has('orders.create'),
+          canMarkAllReady: actor.isSuperAdmin || actor.permissions.has('till.mark_all_ready'),
+          canServe: actor.isSuperAdmin || actor.permissions.has('orders.serve'),
+          canDispatch: actor.isSuperAdmin || actor.permissions.has('orders.dispatch'),
+          canTakePayment: actor.isSuperAdmin || actor.permissions.has('payments.take'),
+          canCancel: actor.isSuperAdmin || actor.permissions.has('orders.cancel'),
+          canManageCatalog: actor.isSuperAdmin || actor.permissions.has('catalog.manage'),
+          canApplyDiscount: actor.isSuperAdmin || actor.permissions.has('discounts.apply'),
+          canViewKitchen: actor.isSuperAdmin || actor.permissions.has('kitchen.view'),
+          canPrepareKitchen: actor.isSuperAdmin || actor.permissions.has('kitchen.prepare'),
+          canViewAdmin: actor.isSuperAdmin || actor.permissions.has('dashboard.view'),
+        }}
+      />
+    </>
   );
 }

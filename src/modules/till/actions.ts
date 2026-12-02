@@ -9,6 +9,7 @@ import {
   verifySecret,
   type StaffActor,
 } from '@/lib/auth';
+import { writeAudit } from '@/lib/audit';
 import { db } from '@/lib/db';
 import {
   ConflictError,
@@ -94,6 +95,29 @@ export const staffLoginAction = defineAction({
 
     await createStaffSession(user.id, user.sessionVersion);
 
+    await writeAudit(
+      {
+        type: 'staff',
+        id: user.id,
+        storeId: user.storeId,
+        name: user.name,
+        email: user.email,
+        roleId: user.roleId,
+        roleName: user.role.name,
+        isSuperAdmin: user.role.isSystem,
+        maxDiscountPct: user.role.maxDiscountPct,
+        permissions: new Set(),
+        key: `staff:${user.id}`,
+      },
+      'staff.login',
+      {
+        entity: 'auth',
+        entityId: user.id,
+        roleName: user.role.name,
+        after: { name: user.name, portal: input.portal ?? 'staff' },
+      }
+    );
+
     return {
       staffName: user.name,
       roleName: user.role.name,
@@ -174,6 +198,29 @@ export const staffPinLoginAction = defineAction({
     });
 
     await createStaffSession(matched.id, matched.sessionVersion);
+
+    await writeAudit(
+      {
+        type: 'staff',
+        id: matched.id,
+        storeId: matched.storeId,
+        name: matched.name,
+        email: matched.email,
+        roleId: matched.roleId,
+        roleName: matched.role.name,
+        isSuperAdmin: matched.role.isSystem,
+        maxDiscountPct: matched.role.maxDiscountPct,
+        permissions: new Set(),
+        key: `staff:${matched.id}`,
+      },
+      'staff.pin_login',
+      {
+        entity: 'auth',
+        entityId: matched.id,
+        roleName: matched.role.name,
+        after: { name: matched.name },
+      }
+    );
 
     const permKeys = new Set<string>([
       ...matched.role.permissions.map((rp) => rp.permission.key),

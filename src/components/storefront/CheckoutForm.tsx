@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { applyBps, calcInclusiveGst, formatAUD } from '@/lib/money';
+import { playOrderPlacedSound, primeAudioContext } from '@/lib/sound-engine';
 import { checkoutValidationSchema } from '@/modules/auth/schemas';
 import { cn } from '@/lib/utils';
 import {
@@ -30,6 +31,11 @@ import { calcCartItemUnitCents, useCart } from './CartProvider';
 import { saveRecentTrackedOrder } from './TrackOrderClient';
 import { StripePaymentPanel } from './StripePaymentPanel';
 import { PayPalCheckoutButtons } from './PayPalCheckoutButtons';
+import { CheckoutPromoModal } from './CheckoutPromoModal';
+import {
+  getActiveRuntimeAutoPromo,
+  type CheckoutPromoPopupConfig,
+} from '@/lib/store-config';
 
 type PaymentTab = 'CARD' | 'PAYPAL' | 'CASH_ON_DELIVERY';
 
@@ -58,6 +64,8 @@ interface CheckoutFormProps {
   hasLivePayPal?: boolean;
   paypalClientId?: string;
   activeCoupons?: ActiveCouponChip[];
+  checkoutPromoPopup?: CheckoutPromoPopupConfig;
+  showGstNote?: boolean;
 }
 
 export function CheckoutForm({
@@ -69,6 +77,8 @@ export function CheckoutForm({
   hasLivePayPal = false,
   paypalClientId = '',
   activeCoupons = [],
+  checkoutPromoPopup,
+  showGstNote = true,
 }: CheckoutFormProps) {
   const router = useRouter();
   const {
@@ -124,6 +134,7 @@ export function CheckoutForm({
   // Submission state
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [promoModalDismissed, setPromoModalDismissed] = useState(false);
 
   function generateIdempotencyKey() {
     return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -134,6 +145,7 @@ export function CheckoutForm({
   // Stable idempotency key per checkout attempt
   const idempotencyKeyRef = useRef<string>('');
   useEffect(() => {
+    primeAudioContext();
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = generateIdempotencyKey();
     }
@@ -214,7 +226,17 @@ export function CheckoutForm({
   }
 
   const deliveryFeeCents = fulfilment === 'DELIVERY' && deliveryZone ? deliveryZone.feeCents : 0;
-  const discountCents = appliedCoupon ? Math.min(subtotalCents, appliedCoupon.discountCents) : 0;
+  const couponDiscountCents = appliedCoupon ? Math.min(subtotalCents, appliedCoupon.discountCents) : 0;
+  const runtimeAutoPromo = checkoutPromoPopup
+    ? getActiveRuntimeAutoPromo(checkoutPromoPopup)
+    : null;
+  const autoPromoDiscountCents =
+    runtimeAutoPromo && subtotalCents >= runtimeAutoPromo.minSpendCents
+      ? runtimeAutoPromo.kind === 'PERCENT'
+        ? Math.round((subtotalCents * runtimeAutoPromo.value) / 100)
+        : runtimeAutoPromo.value
+      : 0;
+  const discountCents = Math.min(subtotalCents, couponDiscountCents + autoPromoDiscountCents);
   const preSurcharge = Math.max(0, subtotalCents - discountCents + deliveryFeeCents);
   const surchargeCents =
     paymentTab === 'CASH_ON_DELIVERY' ? 0 : applyBps(preSurcharge, store.cardSurchargeBps);
@@ -284,6 +306,9 @@ export function CheckoutForm({
       setSubmitError(err);
       return null;
     }
+
+    // Play warm celebratory order chime immediately on customer order attempt
+    playOrderPlacedSound();
 
     setSubmitting(true);
     const res = await placeWebOrderAction({
@@ -405,8 +430,23 @@ export function CheckoutForm({
     );
   }
 
+  const showPromoModal = Boolean(
+    hydrated && items.length > 0 && checkoutPromoPopup?.enabled && !promoModalDismissed
+  );
+
   return (
-    <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
+    <>
+      {showPromoModal && checkoutPromoPopup && (
+        <CheckoutPromoModal
+          config={checkoutPromoPopup}
+          subtotalCents={subtotalCents}
+          onClose={() => setPromoModalDismissed(true)}
+          onApplyCouponCode={(code) => {
+            void handleApplyCoupon(code);
+          }}
+        />
+      )}
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
       {/* Left Column: Progressive Form */}
       <div className="lg:col-span-7 space-y-6">
         {/* Step 1: Fulfilment */}
@@ -991,10 +1031,18 @@ export function CheckoutForm({
                 {formatAUD(subtotalCents)}
               </span>
             </div>
-            {discountCents > 0 && (
+            {couponDiscountCents > 0 && (
               <div className="flex justify-between text-herb font-semibold">
-                <span>Discount ({appliedCoupon?.code})</span>
-                <span className="font-mono tabular-nums">-{formatAUD(discountCents)}</span>
+                <span>Coupon ({appliedCoupon?.code})</span>
+                <span className="font-mono tabular-nums">-{formatAUD(couponDiscountCents)}</span>
+              </div>
+            )}
+            {autoPromoDiscountCents > 0 && runtimeAutoPromo && (
+              <div className="flex justify-between text-herb font-semibold">
+                <span>Auto Promo ({runtimeAutoPromo.label})</span>
+                <span className="font-mono tabular-nums">
+                  -{formatAUD(autoPromoDiscountCents)}
+                </span>
               </div>
             )}
             {fulfilment === 'DELIVERY' && (
@@ -1017,7 +1065,7 @@ export function CheckoutForm({
               <span>Total (AUD)</span>
               <span className="font-mono text-xl tabular-nums">{formatAUD(totalCents)}</span>
             </div>
-            {store.gstRegistered && (
+            {store.gstRegistered && showGstNote && (
               <p className="text-right text-xs text-smoke font-mono tabular-nums">
                 Includes GST of {formatAUD(gstCents)}
               </p>
@@ -1026,5 +1074,6 @@ export function CheckoutForm({
         </div>
       </aside>
     </form>
+    </>
   );
 }

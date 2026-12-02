@@ -13,7 +13,7 @@ const createPayPalSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  if (!getPayPalConfig().isConfigured) {
+  if (!(await getPayPalConfig()).isConfigured) {
     return NextResponse.json(
       { error: 'PayPal is not configured on this environment' },
       { status: 503 }

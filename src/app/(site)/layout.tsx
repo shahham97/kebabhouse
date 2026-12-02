@@ -1,18 +1,27 @@
 import React from 'react';
-import { getCustomerActor } from '@/lib/auth';
+import { getCustomerActor, getStaffActor } from '@/lib/auth';
 import { getActiveCoupons, getStorefrontContext } from '@/modules/storefront/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
+import { StaffOrderNotifier } from '@/components/staff/StaffOrderNotifier';
 
 export const dynamic = 'force-dynamic';
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const [ctx, customer, activeCoupons] = await Promise.all([
+  const [ctx, customer, staff, activeCoupons] = await Promise.all([
     getStorefrontContext(),
     getCustomerActor(),
+    getStaffActor(),
     getActiveCoupons(),
   ]);
+
+  const staffOrdersHref =
+    staff && (staff.isSuperAdmin || staff.permissions.has('orders.view'))
+      ? '/admin/orders'
+      : staff && staff.permissions.has('till.use')
+        ? '/till'
+        : '/station/all';
 
   return (
     <CartProvider
@@ -24,6 +33,13 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         minSpendCents: c.minSpendCents,
       }))}
     >
+      {staff && (
+        <StaffOrderNotifier
+          storeId={staff.storeId}
+          roleName={staff.roleName}
+          ordersHref={staffOrdersHref}
+        />
+      )}
       <div className="flex min-h-screen flex-col bg-cream text-char">
         <StoreHeader
           storeName={ctx.store.name}

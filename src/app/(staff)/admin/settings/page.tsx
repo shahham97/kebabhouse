@@ -4,6 +4,7 @@ import { getStaffActor } from '@/lib/auth';
 import { getAdminSettings } from '@/modules/admin/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { SettingsManager } from '@/components/admin/SettingsManager';
+import { AdvancedSettingsPanels } from '@/components/admin/AdvancedSettingsPanels';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -25,6 +26,12 @@ export default async function AdminSettingsPage() {
           Configure Australian ABN/GST rules, surcharges, online ordering toggles, and delivery zones.
         </p>
       </div>
+
+      <AdvancedSettingsPanels
+        paymentSettings={data.paymentSettings}
+        featureConfig={data.featureConfig}
+        initialCardSurchargeBps={data.store.cardSurchargeBps}
+      />
 
       <SettingsManager data={data} />
 
