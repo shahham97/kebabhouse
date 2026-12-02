@@ -99,7 +99,7 @@ test.describe('Audit Trail (Admin-Only), Cart/Order Sounds & Live Staff Order No
       await staffPage.goto('/staff/login');
       await staffPage.locator('#staff-email').fill('staff@starkebab.com.au');
       await staffPage.locator('#staff-password').fill('StarStaff123!');
-      await staffPage.getByRole('button', { name: /Sign In to Till \/ Kitchen/i }).click();
+      await staffPage.getByRole('button', { name: /Sign In to Staff Portal/i }).click();
       await expect(staffPage).toHaveURL(/\/(till|station)/, { timeout: 45000 });
 
       // Click once on the staff page to unlock Web Audio API like a real user session
