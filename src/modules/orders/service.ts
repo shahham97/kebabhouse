@@ -7,6 +7,7 @@ import { signTrackingToken } from '@/lib/auth';
 import { publishRealtime } from '@/lib/realtime';
 import { notifyOrder } from '@/lib/notify';
 import { calculateOrderPricing, type PricingLineInput } from './pricing';
+import { getCashCollectionLabel, type WebPaymentMode } from './payment-helpers';
 import {
   assertValidTransition,
   FULFILLED_STATUS,
@@ -45,6 +46,7 @@ export interface CreateOrderInput {
   manualDiscountPct?: number;
   discountReason?: string | null;
   idempotencyKey: string;
+  paymentMode?: WebPaymentMode;
   createdById?: string | null;
   createdByName?: string;
   items: CreateOrderItemInput[];
@@ -258,6 +260,8 @@ export async function createOrder(input: CreateOrderInput) {
       }
     }
 
+    const isCashOnDelivery = input.paymentMode === 'CASH_ON_DELIVERY';
+
     const pricing = calculateOrderPricing(pricedInputs, {
       deliveryFeeCents,
       coupon: couponRecord
@@ -268,7 +272,8 @@ export async function createOrder(input: CreateOrderInput) {
           }
         : null,
       manualDiscountPct: input.manualDiscountPct,
-      cardSurchargeBps: input.channel === 'WEB' ? store.cardSurchargeBps : 0,
+      cardSurchargeBps: input.channel === 'WEB' && !isCashOnDelivery ? store.cardSurchargeBps : 0,
+      paymentMode: input.paymentMode,
       gstRatePct: store.gstRatePct,
       gstRegistered: store.gstRegistered,
     });
@@ -312,13 +317,18 @@ export async function createOrder(input: CreateOrderInput) {
       promisedAt = scheduledFor;
     }
 
-    const isWebPending = input.channel === 'WEB';
+    const isWebPending = input.channel === 'WEB' && !isCashOnDelivery;
     const isFutureScheduled = !isWebPending && input.timing === 'SCHEDULED' && releaseAt > now;
     const initialStatus: OrderStatus = isWebPending
       ? 'PENDING_PAYMENT'
       : isFutureScheduled
       ? 'SCHEDULED'
       : 'IN_KITCHEN';
+
+    const cashLabel = getCashCollectionLabel(input.fulfilment);
+    const historyNote = isCashOnDelivery
+      ? `Order placed via ${input.channel} (${input.fulfilment}) — ${cashLabel} ($${(pricing.totalCents / 100).toFixed(2)})`
+      : `Order placed via ${input.channel} (${input.fulfilment})`;
 
     const publicId = `ord_${crypto.randomBytes(8).toString('hex')}`;
     const number = await nextOrderNumber(tx, store.id, store.timezone);
@@ -384,12 +394,25 @@ export async function createOrder(input: CreateOrderInput) {
             actorType: input.createdById ? 'STAFF' : 'CUSTOMER',
             actorId: input.createdById ?? input.customerId ?? null,
             actorName: input.createdByName || input.customerName || 'Guest',
-            note: `Order placed via ${input.channel} (${input.fulfilment})`,
+            note: historyNote,
           },
         },
       },
       include: { items: true, tickets: true },
     });
+
+    if (isCashOnDelivery) {
+      await tx.payment.create({
+        data: {
+          orderId: order.id,
+          method: 'CASH',
+          amountCents: pricing.totalCents,
+          reference: input.fulfilment === 'DELIVERY' ? 'CASH_ON_DELIVERY' : 'PAY_ON_PICKUP',
+          status: 'PENDING',
+          idempotencyKey: `cod_intent_${input.idempotencyKey}`,
+        },
+      });
+    }
 
     if (couponRecord) {
       await tx.coupon.update({ where: { id: couponRecord.id }, data: { usedCount: { increment: 1 } } });
@@ -433,17 +456,21 @@ export async function createOrder(input: CreateOrderInput) {
 }
 
 /**
- * Confirm web order payment (called by Stripe webhook or test payment confirmation).
+ * Confirm web order payment (called by Stripe webhook/redirect, PayPal capture, or test card fallback).
  * Idempotent via payment idempotencyKey. Moves PENDING_PAYMENT -> IN_KITCHEN or SCHEDULED.
  */
 export async function confirmWebOrderPayment(args: {
   orderId: string;
   amountCents: number;
-  stripePiId: string;
+  method?: 'CARD_ONLINE' | 'PAYPAL';
+  stripePiId?: string;
+  providerRef?: string;
   cardBrand?: string;
   cardLast4?: string;
+  actorName?: string;
   idempotencyKey: string;
 }) {
+  const payMethod = args.method ?? 'CARD_ONLINE';
   const result = await db.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id: args.orderId },
@@ -458,11 +485,12 @@ export async function confirmWebOrderPayment(args: {
     await tx.payment.create({
       data: {
         orderId: order.id,
-        method: 'CARD_ONLINE',
+        method: payMethod,
         amountCents: args.amountCents,
-        cardBrand: args.cardBrand ?? 'Visa',
-        cardLast4: args.cardLast4 ?? '4242',
-        stripePiId: args.stripePiId,
+        reference: args.providerRef ?? (payMethod === 'PAYPAL' ? args.stripePiId ?? null : null),
+        cardBrand: payMethod === 'PAYPAL' ? null : (args.cardBrand ?? 'Visa'),
+        cardLast4: payMethod === 'PAYPAL' ? null : (args.cardLast4 ?? ''),
+        stripePiId: payMethod === 'PAYPAL' ? null : (args.stripePiId ?? null),
         status: 'SUCCEEDED',
         idempotencyKey: args.idempotencyKey,
       },
@@ -473,11 +501,11 @@ export async function confirmWebOrderPayment(args: {
         storeId: order.storeId,
         direction: 'INFLOW',
         category: 'SALE',
-        method: 'CARD_ONLINE',
+        method: payMethod,
         amountCents: args.amountCents,
         sourceType: 'PAYMENT',
         sourceId: args.idempotencyKey,
-        note: `Online order ${order.number}`,
+        note: `Online order ${order.number} (${payMethod})`,
       },
     });
 
@@ -496,14 +524,19 @@ export async function confirmWebOrderPayment(args: {
     });
 
     if (updated.count === 1) {
+      const confirmationNote =
+        payMethod === 'PAYPAL'
+          ? `Online payment confirmed via PayPal (${args.providerRef ?? args.idempotencyKey})`
+          : `Online payment confirmed (${args.cardBrand ?? 'Card'}${args.cardLast4 ? ` •••• ${args.cardLast4}` : ''})`;
+
       await tx.orderStatusHistory.create({
         data: {
           orderId: order.id,
           fromState: 'PENDING_PAYMENT',
           toState: nextStatus,
           actorType: 'SYSTEM',
-          actorName: 'Stripe Webhook',
-          note: `Online payment confirmed (${args.cardBrand ?? 'Card'} •••• ${args.cardLast4 ?? '4242'})`,
+          actorName: args.actorName ?? (payMethod === 'PAYPAL' ? 'PayPal Checkout' : 'Stripe Webhook'),
+          note: confirmationNote,
         },
       });
 
@@ -886,6 +919,13 @@ export async function recordTillPayment(args: {
         cashSessionId: openSession?.id ?? null,
       },
     });
+
+    if (args.method === 'CASH' && newPaymentStatus === 'PAID') {
+      await tx.payment.updateMany({
+        where: { orderId: order.id, method: 'CASH', status: 'PENDING' },
+        data: { status: 'SETTLED' },
+      });
+    }
 
     await tx.financialTransaction.create({
       data: {

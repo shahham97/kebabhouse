@@ -1,4 +1,5 @@
 import { applyBps, calcInclusiveGst } from '@/lib/money';
+import type { WebPaymentMode } from './payment-helpers';
 
 export interface PricedModifierInput {
   groupName: string;
@@ -28,6 +29,7 @@ export interface PricingContext {
   loyaltyRedeemCents?: number;
   cardSurchargeBps?: number;
   holidaySurchargeBps?: number;
+  paymentMode?: WebPaymentMode;
   gstRatePct?: number;
   gstRegistered?: boolean;
 }
@@ -91,8 +93,11 @@ export function calculateOrderPricing(
   const deliveryFeeCents = Math.max(0, ctx.deliveryFeeCents || 0);
   const preSurcharge = Math.max(0, subtotalCents - discountCents + deliveryFeeCents);
 
+  const effectiveCardSurchargeBps =
+    ctx.paymentMode === 'CASH_ON_DELIVERY' ? 0 : (ctx.cardSurchargeBps ?? 0);
+
   const surchargeCents =
-    applyBps(preSurcharge, ctx.cardSurchargeBps ?? 0) +
+    applyBps(preSurcharge, effectiveCardSurchargeBps) +
     applyBps(preSurcharge, ctx.holidaySurchargeBps ?? 0);
 
   const totalCents = preSurcharge + surchargeCents;

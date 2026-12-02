@@ -12,6 +12,7 @@ import {
 import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '@/lib/errors';
 import { confirmWebOrderPayment, createOrder } from '@/modules/orders/service';
 import { STORE_SLUG } from './queries';
+import { placeWebOrderSchema } from './schemas';
 
 const postcodeSchema = z.object({
   postcode: z.string().trim().min(3, 'Enter a valid Australian postcode').max(10),
@@ -124,32 +125,6 @@ export const validateCouponAction = defineAction({
   },
 });
 
-const placeWebOrderSchema = z.object({
-  fulfilment: z.enum(['PICKUP', 'DELIVERY']),
-  timing: z.enum(['ASAP', 'SCHEDULED']),
-  scheduledFor: z.string().nullable().optional(),
-  customerName: z.string().trim().min(2, 'Please enter your name').max(120),
-  customerPhone: z.string().trim().min(6, 'Please enter a contact phone number').max(30),
-  customerEmail: z.string().trim().email('Please enter a valid email address'),
-  deliveryAddress: z.string().trim().max(300).nullable().optional(),
-  deliverySuburb: z.string().trim().max(100).nullable().optional(),
-  deliveryPostcode: z.string().trim().max(10).nullable().optional(),
-  notes: z.string().trim().max(500).optional(),
-  couponCode: z.string().trim().max(40).nullable().optional(),
-  idempotencyKey: z.string().trim().min(8).max(120),
-  paymentMode: z.enum(['TEST_CARD', 'STRIPE']).default('TEST_CARD'),
-  items: z
-    .array(
-      z.object({
-        variantId: z.string().min(1),
-        quantity: z.number().int().min(1).max(50),
-        modifierOptionIds: z.array(z.string()).default([]),
-        notes: z.string().max(300).optional(),
-      })
-    )
-    .min(1, 'Your basket is empty'),
-});
-
 export const placeWebOrderAction = defineAction({
   name: 'storefront.placeWebOrder',
   permission: 'public',
@@ -162,6 +137,16 @@ export const placeWebOrderAction = defineAction({
       select: { id: true },
     });
     if (!store) throw new NotFoundError('Store not found');
+
+    const hasLiveStripe = Boolean(
+      process.env.STRIPE_SECRET_KEY && process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+    );
+
+    if (input.paymentMode === 'TEST_CARD' && hasLiveStripe) {
+      throw new ValidationError(
+        'Test card checkout is only available in development when live Stripe keys are not set.'
+      );
+    }
 
     if (input.fulfilment === 'DELIVERY') {
       if (!input.deliveryAddress?.trim()) {
@@ -199,28 +184,40 @@ export const placeWebOrderAction = defineAction({
       notes: input.notes,
       couponCode: input.couponCode || null,
       idempotencyKey: input.idempotencyKey,
+      paymentMode: input.paymentMode,
       items: input.items,
     });
 
-    const isTestMode = !process.env.STRIPE_SECRET_KEY || input.paymentMode === 'TEST_CARD';
-    if (isTestMode && order.paymentStatus !== 'PAID') {
+    // Dev fallback only: auto-confirm when TEST_CARD (or STRIPE without live keys).
+    // CASH_ON_DELIVERY remains UNPAID (already sent straight to KDS/Till).
+    // PAYPAL and live STRIPE remain PENDING_PAYMENT until capture / PaymentIntent confirmation.
+    const shouldAutoConfirmTestCard =
+      input.paymentMode === 'TEST_CARD' ||
+      (input.paymentMode === 'STRIPE' && !hasLiveStripe);
+
+    if (shouldAutoConfirmTestCard && order.paymentStatus !== 'PAID') {
       const paymentKey = `pay_web_${input.idempotencyKey}`;
       const stripePiId = `pi_test_${crypto.createHash('sha256').update(paymentKey).digest('hex').slice(0, 16)}`;
       await confirmWebOrderPayment({
         orderId: order.id,
         amountCents: order.totalCents,
+        method: 'CARD_ONLINE',
         stripePiId,
         cardBrand: 'Visa',
         cardLast4: '4242',
+        actorName: 'Test Card Fallback',
         idempotencyKey: paymentKey,
       });
     }
 
     return {
+      orderId: order.id,
       publicId: order.publicId,
       number: order.number,
       trackingToken: order.trackingToken,
       totalCents: order.totalCents,
+      paymentStatus: shouldAutoConfirmTestCard ? 'PAID' : order.paymentStatus,
+      status: order.status,
     };
   },
 });
