@@ -1,7 +1,10 @@
 import React from 'react';
 import Link from 'next/link';
+import Stripe from 'stripe';
 import { AlertCircle } from 'lucide-react';
 import { getOrderForTracking } from '@/modules/storefront/queries';
+import { confirmWebOrderPayment } from '@/modules/orders/service';
+import { extractStripePaymentLabel } from '@/modules/orders/payment-helpers';
 import { LiveOrderTracker } from '@/components/storefront/LiveOrderTracker';
 
 export const dynamic = 'force-dynamic';
@@ -15,10 +18,47 @@ export default async function OrderTrackingPage({
   searchParams,
 }: {
   params: Promise<{ publicId: string }>;
-  searchParams: Promise<{ t?: string }>;
+  searchParams: Promise<{ t?: string; payment_intent?: string; redirect_status?: string }>;
 }) {
-  const [{ publicId }, { t }] = await Promise.all([params, searchParams]);
-  const order = await getOrderForTracking(publicId, t);
+  const [{ publicId }, { t, payment_intent: paymentIntentId, redirect_status: redirectStatus }] =
+    await Promise.all([params, searchParams]);
+  let order = await getOrderForTracking(publicId, t);
+
+  // Handle redirect-based Stripe payments (e.g. Afterpay, 3DS) idempotently on return
+  if (
+    order &&
+    order.status === 'PENDING_PAYMENT' &&
+    paymentIntentId &&
+    redirectStatus === 'succeeded' &&
+    process.env.STRIPE_SECRET_KEY
+  ) {
+    try {
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+      const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
+        expand: ['latest_charge'],
+      });
+      if (pi.status === 'succeeded' && pi.metadata?.orderId === order.id) {
+        const latestCharge =
+          pi.latest_charge && typeof pi.latest_charge !== 'string' ? pi.latest_charge : null;
+        const { brand, last4 } = extractStripePaymentLabel(
+          latestCharge?.payment_method_details as Parameters<typeof extractStripePaymentLabel>[0]
+        );
+        await confirmWebOrderPayment({
+          orderId: order.id,
+          amountCents: pi.amount_received || pi.amount || order.totalCents,
+          method: 'CARD_ONLINE',
+          stripePiId: pi.id,
+          cardBrand: brand,
+          cardLast4: last4,
+          actorName: 'Stripe Redirect Return',
+          idempotencyKey: `stripe:${pi.id}`,
+        });
+        order = await getOrderForTracking(publicId, t);
+      }
+    } catch {
+      // Webhook will still confirm asynchronously if redirect check fails
+    }
+  }
 
   if (!order) {
     return (

@@ -8,6 +8,8 @@ import {
   Truck,
   Clock,
   CreditCard,
+  Banknote,
+  Wallet,
   Tag,
   CheckCircle2,
   AlertCircle,
@@ -26,6 +28,18 @@ import {
 } from '@/modules/storefront/actions';
 import { calcCartItemUnitCents, useCart } from './CartProvider';
 import { saveRecentTrackedOrder } from './TrackOrderClient';
+import { StripePaymentPanel } from './StripePaymentPanel';
+import { PayPalCheckoutButtons } from './PayPalCheckoutButtons';
+
+type PaymentTab = 'CARD' | 'PAYPAL' | 'CASH_ON_DELIVERY';
+
+interface ActiveCouponChip {
+  id: string;
+  code: string;
+  kind: 'PERCENT' | 'FIXED';
+  value: number;
+  minSpendCents: number;
+}
 
 interface CheckoutFormProps {
   store: {
@@ -40,6 +54,10 @@ interface CheckoutFormProps {
   initialCouponCode?: string;
   customerDefaults: { name: string; email: string; phone: string } | null;
   hasLiveStripe: boolean;
+  stripePublishableKey?: string;
+  hasLivePayPal?: boolean;
+  paypalClientId?: string;
+  activeCoupons?: ActiveCouponChip[];
 }
 
 export function CheckoutForm({
@@ -47,6 +65,10 @@ export function CheckoutForm({
   initialCouponCode = '',
   customerDefaults,
   hasLiveStripe,
+  stripePublishableKey = '',
+  hasLivePayPal = false,
+  paypalClientId = '',
+  activeCoupons = [],
 }: CheckoutFormProps) {
   const router = useRouter();
   const {
@@ -90,20 +112,41 @@ export function CheckoutForm({
   const [couponError, setCouponError] = useState<string | null>(null);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
 
+  // Payment selection & provider state
+  const [paymentTab, setPaymentTab] = useState<PaymentTab>('CARD');
+  const [stripeSession, setStripeSession] = useState<{
+    clientSecret: string;
+    publicId: string;
+    number: string;
+    trackingToken: string;
+  } | null>(null);
+
   // Submission state
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  function generateIdempotencyKey() {
+    return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `sk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
 
   // Stable idempotency key per checkout attempt
   const idempotencyKeyRef = useRef<string>('');
   useEffect(() => {
     if (!idempotencyKeyRef.current) {
-      idempotencyKeyRef.current =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `sk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      idempotencyKeyRef.current = generateIdempotencyKey();
     }
   }, []);
+
+  function handleSelectPaymentTab(tab: PaymentTab) {
+    setPaymentTab(tab);
+    setSubmitError(null);
+    if (tab !== 'CARD' && stripeSession) {
+      setStripeSession(null);
+      idempotencyKeyRef.current = generateIdempotencyKey();
+    }
+  }
 
   // Sync postcode input once hydrated
   useEffect(() => {
@@ -111,6 +154,16 @@ export function CheckoutForm({
       setPostcodeInput(postcode);
     }
   }, [hydrated, postcode, postcodeInput]);
+
+  // Auto-apply initial coupon from URL query (?coupon=CODE) once cart is hydrated
+  const autoAppliedRef = useRef(false);
+  useEffect(() => {
+    if (hydrated && initialCouponCode && subtotalCents > 0 && !autoAppliedRef.current) {
+      autoAppliedRef.current = true;
+      void handleApplyCoupon(initialCouponCode);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, initialCouponCode, subtotalCents]);
 
   // If online ASAP is paused, default to SCHEDULED
   useEffect(() => {
@@ -140,9 +193,10 @@ export function CheckoutForm({
     }
   }
 
-  async function handleApplyCoupon() {
-    const code = couponInput.trim();
+  async function handleApplyCoupon(overrideCode?: string) {
+    const code = (overrideCode ?? couponInput).trim();
     if (!code) return;
+    if (overrideCode) setCouponInput(code.toUpperCase());
     setApplyingCoupon(true);
     setCouponError(null);
     const res = await validateCouponAction({ code, subtotalCents });
@@ -162,7 +216,8 @@ export function CheckoutForm({
   const deliveryFeeCents = fulfilment === 'DELIVERY' && deliveryZone ? deliveryZone.feeCents : 0;
   const discountCents = appliedCoupon ? Math.min(subtotalCents, appliedCoupon.discountCents) : 0;
   const preSurcharge = Math.max(0, subtotalCents - discountCents + deliveryFeeCents);
-  const surchargeCents = applyBps(preSurcharge, store.cardSurchargeBps);
+  const surchargeCents =
+    paymentTab === 'CASH_ON_DELIVERY' ? 0 : applyBps(preSurcharge, store.cardSurchargeBps);
   const totalCents = preSurcharge + surchargeCents;
   const gstCents = store.gstRegistered ? calcInclusiveGst(totalCents, store.gstRatePct) : 0;
 
@@ -171,14 +226,8 @@ export function CheckoutForm({
     return subtotalCents < deliveryZone.minOrderCents;
   }, [fulfilment, deliveryZone, subtotalCents]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitError(null);
-
-    if (items.length === 0) {
-      setSubmitError('Your basket is empty.');
-      return;
-    }
+  function validateCheckoutFields(): string | null {
+    if (items.length === 0) return 'Your basket is empty.';
 
     const clientCheck = checkoutValidationSchema.safeParse({
       fulfilment,
@@ -190,30 +239,50 @@ export function CheckoutForm({
       deliveryPostcode: fulfilment === 'DELIVERY' ? postcodeInput.trim() : undefined,
     });
     if (!clientCheck.success) {
-      setSubmitError(clientCheck.error.issues[0]?.message ?? 'Please check the required fields.');
-      return;
+      return clientCheck.error.issues[0]?.message ?? 'Please check the required fields.';
     }
 
     if (fulfilment === 'DELIVERY') {
       if (!deliveryZone || !postcodeInput.trim()) {
-        setSubmitError('Please check and confirm your delivery postcode first.');
-        return;
+        return 'Please check and confirm your delivery postcode first.';
       }
       if (minDeliveryNotMet) {
-        setSubmitError(
-          `Minimum order for ${deliveryZone.name} is ${formatAUD(deliveryZone.minOrderCents)}.`
-        );
-        return;
+        return `Minimum order for ${deliveryZone.name} is ${formatAUD(deliveryZone.minOrderCents)}.`;
       }
       if (!deliveryAddress.trim()) {
-        setSubmitError('Please enter your street address for delivery.');
-        return;
+        return 'Please enter your street address for delivery.';
       }
     }
 
     if (timing === 'SCHEDULED' && !scheduledFor) {
-      setSubmitError('Please choose a date and time for your scheduled order.');
-      return;
+      return 'Please choose a date and time for your scheduled order.';
+    }
+
+    return null;
+  }
+
+  function finishAndNavigateToTracker(order: {
+    publicId: string;
+    number: string;
+    trackingToken: string;
+  }) {
+    saveRecentTrackedOrder({
+      publicId: order.publicId,
+      number: order.number,
+      trackingToken: order.trackingToken,
+      placedAt: new Date().toISOString(),
+    });
+    clearCart();
+    router.push(`/order/${order.publicId}?t=${encodeURIComponent(order.trackingToken)}`);
+  }
+
+  async function createWebOrder(
+    mode: 'CASH_ON_DELIVERY' | 'STRIPE' | 'PAYPAL' | 'TEST_CARD'
+  ) {
+    const err = validateCheckoutFields();
+    if (err) {
+      setSubmitError(err);
+      return null;
     }
 
     setSubmitting(true);
@@ -230,7 +299,7 @@ export function CheckoutForm({
       notes: orderNotes,
       couponCode: appliedCoupon?.code ?? null,
       idempotencyKey: idempotencyKeyRef.current,
-      paymentMode: 'TEST_CARD',
+      paymentMode: mode,
       items: items.map((i) => ({
         variantId: i.variantId,
         quantity: i.quantity,
@@ -242,19 +311,68 @@ export function CheckoutForm({
 
     if (!res.ok) {
       setSubmitError(res.error.message);
+      return null;
+    }
+
+    return res.data;
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitError(null);
+
+    if (paymentTab === 'PAYPAL') {
+      // PayPal Smart Payment Buttons handle order creation + capture directly
       return;
     }
 
-    saveRecentTrackedOrder({
-      publicId: res.data.publicId,
-      number: res.data.number,
-      trackingToken: res.data.trackingToken,
-      placedAt: new Date().toISOString(),
-    });
-    clearCart();
-    router.push(
-      `/order/${res.data.publicId}?t=${encodeURIComponent(res.data.trackingToken)}`
-    );
+    if (paymentTab === 'CASH_ON_DELIVERY') {
+      const order = await createWebOrder('CASH_ON_DELIVERY');
+      if (order) finishAndNavigateToTracker(order);
+      return;
+    }
+
+    // CARD tab: live Stripe PaymentElement OR dev fallback TEST_CARD
+    if (!hasLiveStripe) {
+      const order = await createWebOrder('TEST_CARD');
+      if (order) finishAndNavigateToTracker(order);
+      return;
+    }
+
+    const order = await createWebOrder('STRIPE');
+    if (!order) return;
+
+    setSubmitting(true);
+    try {
+      const intentRes = await fetch('/api/payments/stripe/intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          publicId: order.publicId,
+          trackingToken: order.trackingToken,
+        }),
+      });
+      const intentData = (await intentRes.json()) as {
+        clientSecret?: string;
+        error?: string;
+      };
+      if (!intentRes.ok || !intentData.clientSecret) {
+        setSubmitError(intentData.error || 'Could not initialize Stripe payment. Please try again.');
+        setSubmitting(false);
+        return;
+      }
+
+      setStripeSession({
+        clientSecret: intentData.clientSecret,
+        publicId: order.publicId,
+        number: order.number,
+        trackingToken: order.trackingToken,
+      });
+    } catch {
+      setSubmitError('Network error initializing Stripe payment. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (!hydrated) {
@@ -538,21 +656,175 @@ export function CheckoutForm({
             </span>
           </div>
 
-          <div className="rounded-2xl border-2 border-ember/40 bg-cream/60 p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-bold text-char text-sm">
+          {/* 3-Tab Payment Method Selector */}
+          <div
+            role="radiogroup"
+            aria-label="Payment method"
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={paymentTab === 'CARD'}
+              onClick={() => handleSelectPaymentTab('CARD')}
+              className={cn(
+                'flex flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition cursor-pointer',
+                paymentTab === 'CARD'
+                  ? 'border-ember bg-ember/5 shadow-xs'
+                  : 'border-border-warm bg-white hover:border-char/30'
+              )}
+            >
+              <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-char">
                 <CreditCard className="h-4 w-4 text-ember" />
-                {hasLiveStripe ? 'Card Payment (Stripe / Demo)' : 'Instant Demo Card (Visa •••• 4242)'}
+                Card / Wallets
               </span>
-              <span className="rounded-full bg-saffron/30 px-2.5 py-0.5 text-[11px] font-bold text-char">
-                Test Mode Ready
+              <span className="text-[11px] leading-snug text-smoke">
+                Card, Apple Pay, Google Pay, Afterpay
               </span>
-            </div>
-            <p className="text-xs text-smoke">
-              Clicking Pay confirms your order immediately, reserves kitchen stock, fires station
-              tickets, and opens your live order tracker.
-            </p>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={paymentTab === 'PAYPAL'}
+              onClick={() => handleSelectPaymentTab('PAYPAL')}
+              className={cn(
+                'flex flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition cursor-pointer',
+                paymentTab === 'PAYPAL'
+                  ? 'border-ember bg-ember/5 shadow-xs'
+                  : 'border-border-warm bg-white hover:border-char/30'
+              )}
+            >
+              <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-char">
+                <Wallet className="h-4 w-4 text-ember" />
+                PayPal
+              </span>
+              <span className="text-[11px] leading-snug text-smoke">
+                PayPal Balance &amp; Pay in 4
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={paymentTab === 'CASH_ON_DELIVERY'}
+              onClick={() => handleSelectPaymentTab('CASH_ON_DELIVERY')}
+              className={cn(
+                'flex flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition cursor-pointer',
+                paymentTab === 'CASH_ON_DELIVERY'
+                  ? 'border-herb bg-herb/5 shadow-xs'
+                  : 'border-border-warm bg-white hover:border-char/30'
+              )}
+            >
+              <div className="flex w-full items-center justify-between gap-1">
+                <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-char">
+                  <Banknote className="h-4 w-4 text-herb" />
+                  {fulfilment === 'DELIVERY' ? 'Cash on Delivery' : 'Pay on Pickup'}
+                </span>
+              </div>
+              <span className="inline-flex items-center rounded-full bg-herb/15 px-2 py-0.5 text-[10px] font-extrabold text-herb">
+                $0 Card Surcharge
+              </span>
+            </button>
           </div>
+
+          {/* Active Payment Method Panel */}
+          {paymentTab === 'CARD' && (
+            <div className="space-y-4">
+              {hasLiveStripe && stripeSession ? (
+                <StripePaymentPanel
+                  publishableKey={stripePublishableKey}
+                  clientSecret={stripeSession.clientSecret}
+                  returnUrl={`${
+                    typeof window !== 'undefined' ? window.location.origin : ''
+                  }/order/${stripeSession.publicId}?t=${encodeURIComponent(
+                    stripeSession.trackingToken
+                  )}`}
+                  totalCents={totalCents}
+                  onConfirmed={() => finishAndNavigateToTracker(stripeSession)}
+                  onError={(msg) => setSubmitError(msg || null)}
+                />
+              ) : (
+                <div className="rounded-2xl border border-ember/30 bg-cream/60 p-4 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 font-bold text-char text-sm">
+                      <CreditCard className="h-4 w-4 text-ember" />
+                      {hasLiveStripe
+                        ? 'Stripe All-in-One (Card, Apple Pay, Google Pay, Afterpay)'
+                        : 'Instant Demo Card (Visa •••• 4242)'}
+                    </span>
+                    <span className="rounded-full bg-saffron/30 px-2.5 py-0.5 text-[11px] font-bold text-char">
+                      {hasLiveStripe ? 'AUD · Live' : 'Test Mode Ready'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-smoke">
+                    {hasLiveStripe
+                      ? 'Click below to load the encrypted Stripe Payment Element for Cards, Apple Pay, Google Pay, or Afterpay.'
+                      : 'Clicking Pay confirms your order immediately, reserves kitchen stock, fires station tickets, and opens your live order tracker.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {paymentTab === 'PAYPAL' && (
+            <div className="space-y-3">
+              {hasLivePayPal && paypalClientId ? (
+                <div className="rounded-2xl border border-border-warm bg-cream/40 p-4 space-y-3">
+                  <p className="text-xs text-smoke">
+                    Complete your details above, then tap PayPal or Pay in 4 below to pay{' '}
+                    <span className="font-mono font-bold text-char">{formatAUD(totalCents)}</span>{' '}
+                    securely in AUD.
+                  </p>
+                  <PayPalCheckoutButtons
+                    clientId={paypalClientId}
+                    disabled={submitting || minDeliveryNotMet}
+                    onCreatePendingOrder={async () => {
+                      const order = await createWebOrder('PAYPAL');
+                      if (!order) return null;
+                      return {
+                        publicId: order.publicId,
+                        number: order.number,
+                        trackingToken: order.trackingToken,
+                      };
+                    }}
+                    onPaymentCaptured={(order) => finishAndNavigateToTracker(order)}
+                    onError={(msg) => setSubmitError(msg || null)}
+                  />
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-saffron/40 bg-saffron/10 p-4 text-xs text-char space-y-1">
+                  <p className="font-bold">PayPal Checkout Ready to Activate</p>
+                  <p className="text-smoke">
+                    Add <code className="font-mono">NEXT_PUBLIC_PAYPAL_CLIENT_ID</code> and{' '}
+                    <code className="font-mono">PAYPAL_CLIENT_SECRET</code> in your environment to
+                    enable live PayPal &amp; Pay in 4 buttons. You can use Card or Cash right now.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {paymentTab === 'CASH_ON_DELIVERY' && (
+            <div className="rounded-2xl border-2 border-herb/35 bg-herb/5 p-4 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 font-bold text-char text-sm">
+                  <Banknote className="h-4 w-4 text-herb" />
+                  {fulfilment === 'DELIVERY'
+                    ? 'Cash on Delivery — Pay Driver on Handover'
+                    : 'Pay Cash on Pickup at the Counter'}
+                </span>
+                <span className="rounded-full bg-herb/15 px-2.5 py-0.5 text-[11px] font-extrabold text-herb">
+                  $0 Surcharge
+                </span>
+              </div>
+              <p className="text-xs text-smoke">
+                No card surcharge applies. Your order goes straight to the charcoal grill and you pay{' '}
+                <span className="font-mono font-bold text-char">{formatAUD(totalCents)}</span> in
+                cash on handover.
+              </p>
+            </div>
+          )}
 
           {submitError && (
             <div className="flex items-start gap-2 rounded-xl border border-chilli/30 bg-chilli/10 p-3.5 text-sm font-medium text-chilli">
@@ -561,23 +833,35 @@ export function CheckoutForm({
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting || minDeliveryNotMet}
-            className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-ember py-4 font-display text-2xl font-extrabold uppercase tracking-wide text-cream shadow-xl shadow-ember/25 transition hover:bg-ember-dark disabled:opacity-50 cursor-pointer"
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="h-5 w-5 animate-spin" />
-                Sending To Charcoal Grill...
-              </>
-            ) : (
-              <>
-                <Lock className="h-5 w-5" />
-                Pay {formatAUD(totalCents)} &amp; Place Order
-              </>
-            )}
-          </button>
+          {paymentTab !== 'PAYPAL' && !(paymentTab === 'CARD' && hasLiveStripe && stripeSession) && (
+            <button
+              type="submit"
+              disabled={submitting || minDeliveryNotMet}
+              className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-ember py-4 font-display text-2xl font-extrabold uppercase tracking-wide text-cream shadow-xl shadow-ember/25 transition hover:bg-ember-dark disabled:opacity-50 cursor-pointer"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  Sending To Charcoal Grill...
+                </>
+              ) : paymentTab === 'CASH_ON_DELIVERY' ? (
+                <>
+                  <Banknote className="h-5 w-5" />
+                  Place Order · Pay {formatAUD(totalCents)} Cash
+                </>
+              ) : hasLiveStripe ? (
+                <>
+                  <Lock className="h-5 w-5" />
+                  Continue to Pay {formatAUD(totalCents)}
+                </>
+              ) : (
+                <>
+                  <Lock className="h-5 w-5" />
+                  Pay {formatAUD(totalCents)} &amp; Place Order
+                </>
+              )}
+            </button>
+          )}
         </section>
       </div>
 
@@ -667,12 +951,33 @@ export function CheckoutForm({
                 />
                 <button
                   type="button"
-                  onClick={handleApplyCoupon}
+                  onClick={() => handleApplyCoupon()}
                   disabled={applyingCoupon || !couponInput.trim()}
                   className="rounded-xl bg-char px-4 py-2 text-xs font-bold uppercase tracking-wider text-saffron hover:bg-char-soft disabled:opacity-50 cursor-pointer"
                 >
                   {applyingCoupon ? '...' : 'Apply'}
                 </button>
+              </div>
+            )}
+            {!appliedCoupon && activeCoupons.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {activeCoupons.slice(0, 4).map((c) => {
+                  const badge =
+                    c.kind === 'PERCENT' ? `${c.value}% off` : `${formatAUD(c.value)} off`;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      disabled={applyingCoupon}
+                      onClick={() => handleApplyCoupon(c.code)}
+                      className="inline-flex items-center gap-1 rounded-full border border-dashed border-ember/50 bg-ember/5 px-2.5 py-1 text-[11px] font-bold text-char hover:bg-ember hover:text-cream transition cursor-pointer"
+                    >
+                      <Tag className="h-3 w-3 text-ember" />
+                      <span className="font-mono">{c.code}</span>
+                      <span className="opacity-75">· {badge}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
             {couponError && <p className="text-xs font-medium text-chilli">{couponError}</p>}

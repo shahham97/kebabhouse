@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import {
+  getActiveCoupons,
   getActiveDeals,
   getBestSellers,
   getPublicMenu,
@@ -60,9 +61,10 @@ const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default async function HomePage() {
-  const [ctx, deals, bestSellers, menuCategories] = await Promise.all([
+  const [ctx, deals, coupons, bestSellers, menuCategories] = await Promise.all([
     getStorefrontContext(),
     getActiveDeals(),
+    getActiveCoupons(),
     getBestSellers(),
     getPublicMenu(),
   ]);
@@ -183,6 +185,39 @@ export default async function HomePage() {
                   <MapPin className="h-4 w-4 text-saffron" /> 148 King St, Newtown
                 </span>
               </div>
+
+              {/* Dynamic Hero Promo Strip (Announcements & Active Coupons from Admin CMS/Deals) */}
+              {(ctx.announcements.length > 0 || coupons.length > 0) && (
+                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-saffron/30 bg-char-soft/80 px-4 py-3 backdrop-blur-xs">
+                  {ctx.announcements[0] && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cream">
+                      <Tag className="h-3.5 w-3.5 text-saffron shrink-0" />
+                      {ctx.announcements[0].linkHref ? (
+                        <Link
+                          href={ctx.announcements[0].linkHref}
+                          className="hover:text-saffron underline underline-offset-2"
+                        >
+                          {ctx.announcements[0].text}
+                        </Link>
+                      ) : (
+                        <span>{ctx.announcements[0].text}</span>
+                      )}
+                    </span>
+                  )}
+                  {coupons.slice(0, 3).map((c) => (
+                    <Link
+                      key={c.id}
+                      href={`/checkout?coupon=${encodeURIComponent(c.code)}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-saffron/60 bg-saffron/15 px-3 py-1 text-xs font-bold text-saffron hover:bg-saffron hover:text-char transition"
+                    >
+                      <span className="font-mono">{c.code}</span>
+                      <span>
+                        · {c.kind === 'PERCENT' ? `${c.value}% OFF` : `${formatAUD(c.value)} OFF`}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Subtle Slowly Floating Hero Visual Showcase (desktop lg+) */}

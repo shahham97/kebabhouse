@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Banknote, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getStaffActor } from '@/lib/auth';
 import { getAdminOrders } from '@/modules/admin/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
+import { MarkCashCollectedButton } from '@/components/admin/MarkCashCollectedButton';
 import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime } from '@/lib/time';
 
@@ -33,6 +34,7 @@ export default async function AdminOrdersPage({
   const activeStatus = sp.status && sp.status.length > 0 ? sp.status.toUpperCase() : 'ALL';
   const currentPage = Math.max(1, Number.parseInt(sp.page ?? '1', 10) || 1);
 
+  const canTakePayment = actor.isSuperAdmin || actor.permissions.has('payments.take');
   const data = await getAdminOrders(actor.storeId, activeStatus, currentPage, 30);
 
   return (
@@ -154,6 +156,22 @@ export default async function AdminOrdersPage({
                         {order.paymentStatus}
                       </div>
                       <div className="text-[11px] text-smoke">{order.paymentMethods}</div>
+                      {order.isCashToCollect && order.balanceDueCents > 0 && (
+                        <div className="mt-1 space-y-1">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber-900">
+                            <Banknote className="h-3 w-3" />
+                            {order.cashCollectionLabel || 'Collect Cash'}
+                          </span>
+                          {canTakePayment &&
+                            !['CANCELLED', 'COMPLETED', 'REFUNDED'].includes(order.status) && (
+                              <MarkCashCollectedButton
+                                orderId={order.id}
+                                orderNumber={order.number}
+                                balanceDueCents={order.balanceDueCents}
+                              />
+                            )}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right align-top font-mono tabular-nums">
                       <div className="font-bold text-char">{formatAUD(order.totalCents)}</div>

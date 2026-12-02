@@ -3,6 +3,10 @@ import Stripe from 'stripe';
 import { Prisma } from '@prisma/client';
 import { db } from '@/lib/db';
 import { confirmWebOrderPayment } from '@/modules/orders/service';
+import {
+  extractStripePaymentLabel,
+  type StripePaymentMethodDetailsLike,
+} from '@/modules/orders/payment-helpers';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -14,12 +18,7 @@ interface PaymentIntentPayload {
   metadata?: Record<string, string | undefined>;
   charges?: {
     data?: Array<{
-      payment_method_details?: {
-        card?: {
-          brand?: string;
-          last4?: string;
-        };
-      };
+      payment_method_details?: StripePaymentMethodDetailsLike;
     }>;
   };
 }
@@ -83,15 +82,18 @@ export async function POST(req: NextRequest) {
     const pi = event.data.object;
     const orderId = pi.metadata?.orderId;
     if (orderId) {
-      const card = pi.charges?.data?.[0]?.payment_method_details?.card;
+      const details = pi.charges?.data?.[0]?.payment_method_details;
+      const { brand, last4 } = extractStripePaymentLabel(details);
       const amountCents = pi.amount_received ?? pi.amount ?? 0;
 
       await confirmWebOrderPayment({
         orderId,
         amountCents,
+        method: 'CARD_ONLINE',
         stripePiId: pi.id,
-        cardBrand: card?.brand ? card.brand.charAt(0).toUpperCase() + card.brand.slice(1) : 'Card',
-        cardLast4: card?.last4 ?? '4242',
+        cardBrand: brand,
+        cardLast4: last4,
+        actorName: 'Stripe Webhook',
         idempotencyKey: `stripe:${pi.id}`,
       });
     }

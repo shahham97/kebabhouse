@@ -3,7 +3,11 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Tag, Flame, ArrowRight, Ticket } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
-import { getActiveCoupons, getActiveDeals } from '@/modules/storefront/queries';
+import {
+  getActiveCoupons,
+  getActiveDeals,
+  getStorefrontContext,
+} from '@/modules/storefront/queries';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +25,11 @@ export const metadata = {
 };
 
 export default async function DealsPage() {
-  const [deals, coupons] = await Promise.all([getActiveDeals(), getActiveCoupons()]);
+  const [ctx, deals, coupons] = await Promise.all([
+    getStorefrontContext(),
+    getActiveDeals(),
+    getActiveCoupons(),
+  ]);
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: 'Home', path: '/' },
     { name: 'Deals & Coupons', path: '/deals' },
@@ -48,6 +56,31 @@ export default async function DealsPage() {
           </p>
         </div>
       </div>
+
+      {/* Active Announcements Banner */}
+      {ctx.announcements.length > 0 && (
+        <div className="space-y-2">
+          {ctx.announcements.map((ann) => (
+            <div
+              key={ann.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-saffron/50 bg-saffron/15 px-5 py-3 text-sm font-semibold text-char"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Flame className="h-4 w-4 shrink-0 text-ember" />
+                {ann.text}
+              </span>
+              {ann.linkHref && (
+                <Link
+                  href={ann.linkHref}
+                  className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-ember hover:underline"
+                >
+                  View Offer <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Coupons Section */}
       <section className="space-y-5">

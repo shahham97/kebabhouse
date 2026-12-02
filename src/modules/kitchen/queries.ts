@@ -1,5 +1,9 @@
 import 'server-only';
 import { db } from '@/lib/db';
+import {
+  getCashCollectionLabel,
+  isCashToCollectOrder,
+} from '@/modules/orders/payment-helpers';
 
 export interface KitchenModifierDTO {
   groupName: string;
@@ -23,6 +27,10 @@ export interface KitchenTicketDTO {
   tableNumber: string | null;
   customerName: string;
   orderNotes: string;
+  paymentStatus: string;
+  isCashToCollect: boolean;
+  cashDueCents: number;
+  cashCollectionLabel: string | null;
   round: number;
   status: string;
   stationId: string;
@@ -132,6 +140,12 @@ export async function getKitchenScreenData(
             customerName: true,
             notes: true,
             promisedAt: true,
+            paymentStatus: true,
+            totalCents: true,
+            amountPaidCents: true,
+            payments: {
+              select: { method: true, status: true, reference: true },
+            },
           },
         },
         items: {
@@ -187,6 +201,13 @@ export async function getKitchenScreenData(
       };
     });
 
+    const cashToCollect = isCashToCollectOrder({
+      paymentStatus: t.order.paymentStatus,
+      fulfilment: t.order.fulfilment,
+      payments: t.order.payments,
+    });
+    const cashDueCents = Math.max(0, t.order.totalCents - t.order.amountPaidCents);
+
     return {
       id: t.id,
       orderId: t.order.id,
@@ -195,6 +216,10 @@ export async function getKitchenScreenData(
       tableNumber: t.order.tableNumber,
       customerName: t.order.customerName,
       orderNotes: t.order.notes,
+      paymentStatus: t.order.paymentStatus,
+      isCashToCollect: cashToCollect,
+      cashDueCents,
+      cashCollectionLabel: cashToCollect ? getCashCollectionLabel(t.order.fulfilment) : null,
       round: t.round,
       status: t.status,
       stationId: t.station.id,

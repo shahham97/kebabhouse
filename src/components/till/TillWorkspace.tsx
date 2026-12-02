@@ -57,6 +57,10 @@ import {
 import { setTicketStatusAction } from '@/modules/kitchen/actions';
 import { calcInclusiveGst, formatAUD } from '@/lib/money';
 import { formatStoreDateTime, formatStoreTime, minutesSince } from '@/lib/time';
+import {
+  getCashCollectionLabel,
+  isCashToCollectOrder,
+} from '@/modules/orders/payment-helpers';
 import { BrandMark } from '@/components/BrandMark';
 
 interface TillStaffCaps {
@@ -596,6 +600,30 @@ export function TillWorkspace({
     setPayAmountDollars((balance / 100).toFixed(2));
     setPayTenderedDollars((balance / 100).toFixed(2));
     setPayReference('');
+  }
+
+  function handleQuickMarkCashCollected(order: TillOrderDTO) {
+    const balance = Math.max(0, order.totalCents - order.amountPaidCents);
+    if (balance <= 0) return;
+    startTransition(async () => {
+      const res = await recordTillPaymentAction({
+        orderId: order.id,
+        method: 'CASH',
+        amountCents: balance,
+        tenderedCents: balance,
+        reference: `Cash collected on handover (${order.number})`,
+        idempotencyKey: makeIdempotencyKey(`cod_${order.id}`),
+      });
+      if (!res.ok) {
+        setToast({ kind: 'err', text: res.error.message });
+        return;
+      }
+      setToast({
+        kind: 'ok',
+        text: `Cash collected (${formatAUD(balance)}) for ${order.number}`,
+      });
+      router.refresh();
+    });
   }
 
   function handleRecordPayment() {
@@ -1502,6 +1530,7 @@ export function TillWorkspace({
                 data.orders.kitchen.map((order) => {
                   const badge = getFulfilmentBadge(order);
                   const balance = Math.max(0, order.totalCents - order.amountPaidCents);
+                  const cashToCollect = isCashToCollectOrder(order) && balance > 0;
                   return (
                     <div
                       key={order.id}
@@ -1517,6 +1546,12 @@ export function TillWorkspace({
                               <span className={`rounded-lg px-2 py-0.5 text-[11px] font-extrabold ${badge.cls}`}>
                                 {badge.label}
                               </span>
+                              {cashToCollect && (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 border border-amber-300 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                  <Banknote className="h-3 w-3" />
+                                  {getCashCollectionLabel(order.fulfilment)}
+                                </span>
+                              )}
                               <span className="rounded-md bg-cream-deep px-2 py-0.5 text-[11px] font-bold text-smoke">
                                 {minutesSince(order.releaseAt)}m ago
                               </span>
@@ -1632,6 +1667,17 @@ export function TillWorkspace({
                             Mark All Ready
                           </button>
                         )}
+                        {staff.canTakePayment && cashToCollect && (
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => handleQuickMarkCashCollected(order)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-char py-2 px-3 text-xs font-extrabold cursor-pointer"
+                          >
+                            <Banknote className="h-3.5 w-3.5" />
+                            Mark Cash Collected
+                          </button>
+                        )}
                         {staff.canTakePayment && balance > 0 && (
                           <button
                             type="button"
@@ -1670,6 +1716,7 @@ export function TillWorkspace({
                 data.orders.ready.map((order) => {
                   const badge = getFulfilmentBadge(order);
                   const balance = Math.max(0, order.totalCents - order.amountPaidCents);
+                  const cashToCollect = isCashToCollectOrder(order) && balance > 0;
                   return (
                     <div
                       key={order.id}
@@ -1688,6 +1735,12 @@ export function TillWorkspace({
                               <span className={`rounded-lg px-2 py-0.5 text-[11px] font-extrabold ${badge.cls}`}>
                                 {badge.label}
                               </span>
+                              {cashToCollect && (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 border border-amber-300 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                  <Banknote className="h-3 w-3" />
+                                  {getCashCollectionLabel(order.fulfilment)}
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-smoke mt-1">
                               {order.customerName}
@@ -1766,6 +1819,17 @@ export function TillWorkspace({
                           </button>
                         )}
 
+                        {staff.canTakePayment && cashToCollect && (
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => handleQuickMarkCashCollected(order)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-char py-2.5 px-3 text-xs font-extrabold cursor-pointer"
+                          >
+                            <Banknote className="h-3.5 w-3.5" />
+                            Mark Cash Collected
+                          </button>
+                        )}
                         {staff.canTakePayment && balance > 0 && (
                           <button
                             type="button"
@@ -1878,6 +1942,7 @@ export function TillWorkspace({
               ) : (
                 data.orders.delivery.map((order) => {
                   const balance = Math.max(0, order.totalCents - order.amountPaidCents);
+                  const cashToCollect = isCashToCollectOrder(order) && balance > 0;
                   return (
                     <div
                       key={order.id}
@@ -1886,13 +1951,19 @@ export function TillWorkspace({
                       <div className="space-y-2">
                         <div className="flex items-start justify-between">
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-mono text-lg font-extrabold text-char tabular-nums">
                                 {order.number}
                               </span>
                               <span className="rounded-lg bg-ember/15 text-ember px-2 py-0.5 text-[11px] font-extrabold">
                                 OUT FOR DELIVERY
                               </span>
+                              {cashToCollect && (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 border border-amber-300 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                                  <Banknote className="h-3 w-3" />
+                                  Collect Cash on Delivery
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs font-semibold text-char mt-1">
                               Driver: {order.driverName || 'Store Driver'}
@@ -1924,13 +1995,24 @@ export function TillWorkspace({
                       </div>
 
                       {staff.canTakePayment && balance > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => openPaymentModal(order)}
-                          className="w-full rounded-xl bg-herb hover:brightness-110 text-cream py-2.5 px-3 text-xs font-extrabold cursor-pointer"
-                        >
-                          Record COD Payment ({formatAUD(balance)})
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => handleQuickMarkCashCollected(order)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-herb hover:brightness-110 text-cream py-2.5 px-3 text-xs font-extrabold cursor-pointer"
+                          >
+                            <Banknote className="h-4 w-4" />
+                            Mark Cash Collected ({formatAUD(balance)})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openPaymentModal(order)}
+                            className="rounded-xl bg-char hover:bg-char-soft text-cream py-2.5 px-3 text-xs font-bold cursor-pointer"
+                          >
+                            Split / Card
+                          </button>
+                        </div>
                       )}
                     </div>
                   );

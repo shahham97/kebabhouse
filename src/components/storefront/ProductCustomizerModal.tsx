@@ -14,7 +14,7 @@ interface ProductCustomizerModalProps {
 }
 
 export function ProductCustomizerModal({ product, onClose }: ProductCustomizerModalProps) {
-  const { addItem, openDrawer } = useCart();
+  const { addItem } = useCart();
 
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedByGroup, setSelectedByGroup] = useState<Record<string, string[]>>({});
@@ -111,25 +111,32 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
     });
   }
 
-  function handleAddToOrder() {
+  function handleAddToOrder(e: React.MouseEvent<HTMLButtonElement>) {
     if (!product || !selectedVariant || isSoldOut || !selectedVariant.isOrderable || !groupValidation.allValid) return;
+    const btnRect = e.currentTarget.getBoundingClientRect();
+    const origin = {
+      x: btnRect.left + btnRect.width / 2,
+      y: btnRect.top + btnRect.height / 2,
+    };
     const orderableVariants = product.variants
       .filter((v) => v.isOrderable)
       .map((v) => ({ id: v.id, name: v.name, priceCents: v.priceCents }));
-    addItem({
-      variantId: selectedVariant.id,
-      productId: product.id,
-      productName: product.name,
-      variantName: selectedVariant.name,
-      imageUrl: product.imageUrl,
-      basePriceCents: selectedVariant.priceCents,
-      modifiers: selectedModifiers,
-      quantity,
-      notes: notes.trim(),
-      availableVariants: orderableVariants,
-    });
+    addItem(
+      {
+        variantId: selectedVariant.id,
+        productId: product.id,
+        productName: product.name,
+        variantName: selectedVariant.name,
+        imageUrl: product.imageUrl,
+        basePriceCents: selectedVariant.priceCents,
+        modifiers: selectedModifiers,
+        quantity,
+        notes: notes.trim(),
+        availableVariants: orderableVariants,
+      },
+      { origin, openDrawerAfterAnimation: true }
+    );
     onClose();
-    openDrawer();
   }
 
   const isHalal = product.tags.includes('halal');

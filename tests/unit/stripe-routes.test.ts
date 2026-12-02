@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+
+vi.mock('server-only', () => ({}));
+
 import { signTrackingToken } from '@/lib/auth';
 
 const mockCreatePaymentIntent = vi.fn();

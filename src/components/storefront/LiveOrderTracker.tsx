@@ -14,6 +14,7 @@ import {
   Receipt,
   RefreshCw,
   XCircle,
+  Banknote,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime, formatStoreTime } from '@/lib/time';
@@ -256,10 +257,37 @@ export function LiveOrderTracker({ order }: { order: TrackedOrder }) {
             <h2 className="flex items-center gap-2 font-display text-2xl font-extrabold uppercase text-char">
               <Receipt className="h-5 w-5 text-ember" /> Tax Invoice Summary
             </h2>
-            <span className="rounded-full bg-herb/15 px-3 py-1 text-xs font-bold text-herb uppercase">
-              {order.paymentStatus}
+            <span
+              className={cn(
+                'rounded-full px-3 py-1 text-xs font-bold uppercase',
+                order.paymentStatus === 'PAID'
+                  ? 'bg-herb/15 text-herb'
+                  : 'bg-amber-100 text-amber-900'
+              )}
+            >
+              {order.paymentStatus === 'UNPAID' && order.status !== 'PENDING_PAYMENT'
+                ? order.fulfilment === 'DELIVERY'
+                  ? 'Cash on Delivery'
+                  : 'Pay on Pickup'
+                : order.paymentStatus}
             </span>
           </div>
+
+          {order.paymentStatus === 'UNPAID' && order.status !== 'PENDING_PAYMENT' && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
+              <Banknote className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+              <p>
+                <strong>
+                  {order.fulfilment === 'DELIVERY'
+                    ? 'Cash on Delivery:'
+                    : 'Pay Cash on Pickup:'}
+                </strong>{' '}
+                Your order is confirmed and in the kitchen. Please have{' '}
+                <span className="font-mono font-bold">{formatAUD(order.totalCents)}</span> ready in
+                cash on handover ($0 card surcharge).
+              </p>
+            </div>
+          )}
 
           <ul className="divide-y divide-border-warm/70">
             {order.items.map((item) => (
@@ -311,7 +339,7 @@ export function LiveOrderTracker({ order }: { order: TrackedOrder }) {
               </div>
             )}
             <div className="flex justify-between border-t border-border-warm pt-2.5 text-base font-extrabold text-char">
-              <span>Total Paid (AUD)</span>
+              <span>{order.paymentStatus === 'PAID' ? 'Total Paid (AUD)' : 'Total Due (AUD)'}</span>
               <span className="font-mono text-lg tabular-nums">{formatAUD(order.totalCents)}</span>
             </div>
             <p className="text-right font-mono text-xs text-smoke tabular-nums">

@@ -1,6 +1,6 @@
 import React from 'react';
 import { getCustomerActor } from '@/lib/auth';
-import { getStorefrontContext } from '@/modules/storefront/queries';
+import { getActiveCoupons, getStorefrontContext } from '@/modules/storefront/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
@@ -8,10 +8,22 @@ import { StoreFooter } from '@/components/storefront/StoreFooter';
 export const dynamic = 'force-dynamic';
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const [ctx, customer] = await Promise.all([getStorefrontContext(), getCustomerActor()]);
+  const [ctx, customer, activeCoupons] = await Promise.all([
+    getStorefrontContext(),
+    getCustomerActor(),
+    getActiveCoupons(),
+  ]);
 
   return (
-    <CartProvider>
+    <CartProvider
+      activeCoupons={activeCoupons.map((c) => ({
+        id: c.id,
+        code: c.code,
+        kind: c.kind as 'PERCENT' | 'FIXED',
+        value: c.value,
+        minSpendCents: c.minSpendCents,
+      }))}
+    >
       <div className="flex min-h-screen flex-col bg-cream text-char">
         <StoreHeader
           storeName={ctx.store.name}

@@ -1,5 +1,9 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
+import {
+  getCashCollectionLabel,
+  isCashToCollectOrder,
+} from '@/modules/orders/payment-helpers';
 import { db } from '@/lib/db';
 import { requireStaff, type StaffActor } from '@/lib/auth';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
@@ -284,7 +288,31 @@ export async function getAdminOrders(storeId: string, statusFilter?: string, pag
       createdAt: o.createdAt.toISOString(),
       itemCount: o.items.reduce((sum, i) => sum + i.quantity, 0),
       itemsSummary: o.items.map((i) => `${i.quantity}x ${i.productName} (${i.variantName})`).join(', '),
-      paymentMethods: o.payments.map((p) => p.method).join(', ') || 'UNPAID',
+      paymentMethods:
+        o.payments
+          .filter((p) => p.status === 'SUCCEEDED')
+          .map((p) => p.method)
+          .join(', ') ||
+        (isCashToCollectOrder({
+          paymentStatus: o.paymentStatus,
+          fulfilment: o.fulfilment,
+          payments: o.payments,
+        })
+          ? 'CASH (Pending)'
+          : 'UNPAID'),
+      isCashToCollect: isCashToCollectOrder({
+        paymentStatus: o.paymentStatus,
+        fulfilment: o.fulfilment,
+        payments: o.payments,
+      }),
+      cashCollectionLabel: isCashToCollectOrder({
+        paymentStatus: o.paymentStatus,
+        fulfilment: o.fulfilment,
+        payments: o.payments,
+      })
+        ? getCashCollectionLabel(o.fulfilment)
+        : null,
+      balanceDueCents: Math.max(0, o.totalCents - o.amountPaidCents),
       tickets: o.tickets.map((t) => ({
         id: t.id,
         stationName: t.station.name,

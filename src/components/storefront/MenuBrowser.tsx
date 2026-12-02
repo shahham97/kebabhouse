@@ -209,7 +209,7 @@ const ProductCard = React.memo(function ProductCard({
   product: PublicProduct;
   onSelect: () => void;
 }) {
-  const { addItem, openDrawer } = useCart();
+  const { addItem } = useCart();
   const orderableVariants = product.variants.filter((v) => v.isOrderable);
   const basicVariant = product.variants[0];
   const basicIsOrderable = !!basicVariant && basicVariant.isOrderable && !product.soldOut;
@@ -227,10 +227,18 @@ const ProductCard = React.memo(function ProductCard({
   const isHalal = product.tags.includes('halal');
   const isVeg = product.tags.includes('veg');
 
-  function handleQuickAdd(e: React.MouseEvent) {
+  function handleQuickAdd(e: React.MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
     const targetVariant = basicIsOrderable ? basicVariant : orderableVariants[0];
     if (!targetVariant || allUnavailable || !basicIsOrderable) return;
+
+    const cardImgRect = e.currentTarget.closest('article')?.querySelector('img')?.getBoundingClientRect();
+    const btnRect = e.currentTarget.getBoundingClientRect();
+    const sourceRect = cardImgRect ?? btnRect;
+    const origin = {
+      x: sourceRect.left + sourceRect.width / 2,
+      y: sourceRect.top + sourceRect.height / 2,
+    };
 
     const defaultMods: CartModifier[] = [];
     for (const g of product.modifierGroups) {
@@ -257,23 +265,25 @@ const ProductCard = React.memo(function ProductCard({
       }
     }
 
-    addItem({
-      variantId: targetVariant.id,
-      productId: product.id,
-      productName: product.name,
-      variantName: targetVariant.name,
-      imageUrl: product.imageUrl,
-      basePriceCents: targetVariant.priceCents,
-      modifiers: defaultMods,
-      quantity: 1,
-      notes: '',
-      availableVariants: orderableVariants.map((v) => ({
-        id: v.id,
-        name: v.name,
-        priceCents: v.priceCents,
-      })),
-    });
-    openDrawer();
+    addItem(
+      {
+        variantId: targetVariant.id,
+        productId: product.id,
+        productName: product.name,
+        variantName: targetVariant.name,
+        imageUrl: product.imageUrl,
+        basePriceCents: targetVariant.priceCents,
+        modifiers: defaultMods,
+        quantity: 1,
+        notes: '',
+        availableVariants: orderableVariants.map((v) => ({
+          id: v.id,
+          name: v.name,
+          priceCents: v.priceCents,
+        })),
+      },
+      { origin, openDrawerAfterAnimation: true }
+    );
   }
 
   return (

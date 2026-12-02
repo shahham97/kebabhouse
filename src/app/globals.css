@@ -138,6 +138,128 @@ body {
   transform: translate3d(0, 0, 0) scale(0.98);
 }
 
+/* Fly-to-cart parabolic toss & bottom-right kebab cart catch effects */
+@keyframes cartFlyX {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(var(--fly-dx, 0px), 0, 0);
+  }
+}
+
+@keyframes cartFlyY {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.85) rotate(0deg);
+    opacity: 0.96;
+  }
+  26% {
+    transform: translate3d(-50%, calc(-50% - 58px), 0) scale(1.12) rotate(-8deg);
+    opacity: 1;
+  }
+  86% {
+    transform: translate3d(-50%, calc(-50% + var(--fly-dy, 0px)), 0) scale(0.42) rotate(12deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-50%, calc(-50% + var(--fly-dy, 0px)), 0) scale(0.16) rotate(18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes cartCatchPop {
+  0% {
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(1.12, 0.92);
+  }
+  56% {
+    transform: scale(0.95, 1.07);
+  }
+  80% {
+    transform: scale(1.03, 0.98);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes kebabIconJiggle {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  25% {
+    transform: rotate(-14deg) scale(1.14);
+  }
+  55% {
+    transform: rotate(10deg) scale(1.08);
+  }
+  80% {
+    transform: rotate(-5deg) scale(1.02);
+  }
+}
+
+@keyframes cartRippleBurst {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes cartPlusFloat {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.75);
+    opacity: 0;
+  }
+  25% {
+    transform: translate3d(0, -10px, 0) scale(1.08);
+    opacity: 1;
+  }
+  75% {
+    transform: translate3d(0, -24px, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -34px, 0) scale(0.9);
+    opacity: 0;
+  }
+}
+
+.cart-fly-x {
+  animation: cartFlyX 620ms cubic-bezier(0.28, 0.08, 0.42, 1) forwards;
+  will-change: transform;
+}
+
+.cart-fly-y {
+  animation: cartFlyY 620ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.cart-catch-pop {
+  animation: cartCatchPop 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.kebab-icon-jiggle {
+  animation: kebabIconJiggle 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.cart-ripple-burst {
+  animation: cartRippleBurst 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.cart-plus-float {
+  animation: cartPlusFloat 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
+  Banknote,
   CheckCircle2,
   ChefHat,
   Clock,
@@ -17,6 +18,7 @@ import {
 import type { KitchenScreenData, KitchenTicketDTO } from '@/modules/kitchen/queries';
 import { recallTicketAction, setTicketStatusAction } from '@/modules/kitchen/actions';
 import { staffLogoutAction } from '@/modules/till/actions';
+import { formatAUD } from '@/lib/money';
 import { formatStoreTime, minutesSince } from '@/lib/time';
 
 interface StationKdsBoardProps {
@@ -374,6 +376,19 @@ export function StationKdsBoard({ data, staff }: StationKdsBoardProps) {
                       {mins}m
                     </div>
                   </div>
+
+                  {/* Collect Cash Strip */}
+                  {ticket.isCashToCollect && ticket.cashDueCents > 0 && (
+                    <div className="bg-amber-500/20 border-b border-amber-400/40 px-4 py-1.5 flex items-center justify-between gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Banknote className="h-3.5 w-3.5" />
+                        {ticket.cashCollectionLabel || 'COLLECT CASH'}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {formatAUD(ticket.cashDueCents)}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Status Strip */}
                   {isPreparing && (
