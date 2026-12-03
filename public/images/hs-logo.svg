@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="22 18 56 64" role="img" aria-label="hammadsaif.tech">
+  <title>hammadsaif.tech</title>
+  <!-- Left H vertical pillar -->
+  <polygon fill="#788C9B" points="26,35.5 30.2,31.3 30.2,70 26,65.8"/>
+  <polygon fill="#E8E9EC" points="30.2,31.3 34.5,27 34.5,74.3 30.2,70"/>
+  <!-- Upper-left S arch -->
+  <polygon fill="#788C9B" points="38.6,44 38.6,34 44.6,28 52.2,28 50,31.8 45.8,31.8 42.8,34.8 42.8,44"/>
+  <polygon fill="#3B495C" points="42.8,44 42.8,34.8 45.8,31.8 50,31.8 50,35.6 46.8,35.6 46.8,44"/>
+  <!-- Lower-left S hook (Gold accent) -->
+  <polygon fill="#C6A875" points="38.6,57.4 42.8,57.4 42.8,64.4 46,67.6 50,67.6 50,72 44.6,72 38.6,66"/>
+  <polygon fill="#3B495C" points="42.8,57.4 46.8,57.4 46.8,63.8 50,63.8 50,67.6 46,67.6 42.8,64.4"/>
+  <!-- H horizontal crossbar -->
+  <polygon fill="#E8E9EC" points="30.2,50.6 34.5,46.8 50,46.8 54,50.6"/>
+  <polygon fill="#788C9B" points="30.2,50.6 54,50.6 50,54.4 34.5,54.4"/>
+  <!-- Center H tall vertical blade -->
+  <polygon fill="#E8E9EC" points="50,30.5 54.1,26.4 54.1,73.6 50,77.7"/>
+  <polygon fill="#B9C2CE" points="54.1,26.4 58.2,22.3 58.2,69.5 54.1,73.6"/>
+  <!-- Upper-right S hook -->
+  <polygon fill="#788C9B" points="60.8,28 68,28 74,34 74,42.6 69.6,42.6 69.6,35.6 66.4,32.4 60.8,32.4"/>
+  <polygon fill="#3B495C" points="60.8,32.4 66.4,32.4 69.6,35.6 69.6,42.6 65.4,42.6 65.4,36.2 60.8,36.2"/>
+  <!-- Lower-right S loop (Silver outer + Gold inner accent) -->
+  <polygon fill="#E8E9EC" points="60.8,46.2 68,46.2 74,52.2 74,66 68,72 60.8,72 60.8,67.6 66.4,67.6 69.6,64.4 69.6,53.8 66.4,50.6 60.8,50.6"/>
+  <polygon fill="#C6A875" points="60.8,50.6 66.4,50.6 69.6,53.8 69.6,64.4 66.4,67.6 60.8,67.6 60.8,63.8 65.4,63.8 65.4,54.4 60.8,54.4"/>
+</svg>

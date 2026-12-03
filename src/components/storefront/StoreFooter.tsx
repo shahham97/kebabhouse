@@ -166,8 +166,28 @@ export function StoreFooter({ store, openingHours, footerNav }: StoreFooterProps
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-cream/10 pt-6 text-xs text-cream/55">
+        <div className="mt-10 flex flex-col md:flex-row items-center justify-between gap-4 border-t border-cream/10 pt-6 text-xs text-cream/55">
           <p>© {new Date().getFullYear()} {store.name}. Crafted with charcoal fire in Sydney, Australia.</p>
+
+          <a
+            href="https://www.hammadsaif.tech/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Developed and managed by Hammad Saif Corp. (hammadsaif.tech)"
+            title="hammadsaif.tech"
+            className="group inline-flex items-center gap-2 rounded-full border border-cream/10 bg-char-soft/60 px-3 py-1.5 text-[11px] text-cream/70 hover:border-saffron/40 hover:text-cream transition"
+          >
+            <span>Developed &amp; managed by</span>
+            <Image
+              src="/images/hs-logo.svg"
+              alt="Hammad Saif Corp."
+              width={20}
+              height={23}
+              unoptimized
+              className="h-5 w-auto object-contain transition-transform duration-300 group-hover:scale-110"
+            />
+          </a>
+
           <div className="flex items-center gap-4">
             <Link href="/legal/privacy" className="hover:text-cream transition">
               Privacy
