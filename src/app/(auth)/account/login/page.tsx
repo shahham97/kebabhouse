@@ -1,7 +1,7 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getCustomerActor } from '@/lib/auth';
-import { BrandMark } from '@/components/BrandMark';
 import { CustomerAuthForm } from '@/components/auth/CustomerAuthForm';
 
 export const dynamic = 'force-dynamic';
@@ -26,15 +26,21 @@ export default async function CustomerAccountLoginPage() {
           >
             ← Back to Star Kebab
           </Link>
-          <div className="flex items-center justify-center gap-2.5">
-            <div className="h-10 w-10 rounded-xl bg-ember flex items-center justify-center text-cream shadow">
-              <BrandMark className="h-5 w-5" />
-            </div>
-            <div className="text-left">
-              <h1 className="font-display text-3xl font-extrabold uppercase tracking-wide text-char leading-none">
+          <div className="flex flex-col items-center justify-center gap-2">
+            <Image
+              src="/images/logo-transparent.png"
+              alt="Star Kebab logo"
+              width={120}
+              height={78}
+              sizes="120px"
+              priority
+              className="h-16 sm:h-20 w-auto object-contain drop-shadow-sm"
+            />
+            <div>
+              <h1 className="font-display text-2xl font-extrabold uppercase tracking-wide text-char leading-none">
                 Star Rewards
               </h1>
-              <p className="text-xs font-semibold text-smoke">Customer Account Portal</p>
+              <p className="text-xs font-semibold text-smoke mt-0.5">Customer Account Portal</p>
             </div>
           </div>
         </div>

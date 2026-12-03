@@ -1,6 +1,7 @@
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { Flame, ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 import { CartProvider } from '@/components/storefront/CartProvider';
 
 export default function CheckoutLayout({ children }: { children: React.ReactNode }) {
@@ -17,13 +18,16 @@ export default function CheckoutLayout({ children }: { children: React.ReactNode
               Back to Menu
             </Link>
 
-            <Link href="/" className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ember text-cream">
-                <Flame className="h-4 w-4" />
-              </span>
-              <span className="font-display text-2xl font-extrabold uppercase tracking-wider text-cream">
-                Star Kebab
-              </span>
+            <Link href="/" className="flex items-center group" aria-label="Star Kebab">
+              <Image
+                src="/images/logo-transparent.png"
+                alt="Star Kebab logo"
+                width={96}
+                height={63}
+                sizes="96px"
+                priority
+                className="h-12 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] transition-transform duration-300 group-hover:scale-105"
+              />
             </Link>
 
             <div className="hidden sm:flex items-center gap-3 text-xs text-cream/75">

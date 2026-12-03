@@ -1,8 +1,8 @@
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import {
-  Flame,
   Award,
   ShoppingBag,
   LogOut,
@@ -48,13 +48,16 @@ export default async function CustomerAccountPage() {
       {/* Top Bar */}
       <header className="border-b border-border-warm bg-char text-cream">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-ember text-cream">
-              <Flame className="h-5 w-5" />
-            </span>
-            <span className="font-display text-2xl font-extrabold uppercase tracking-wider">
-              Star Kebab
-            </span>
+          <Link href="/" className="flex items-center group" aria-label="Star Kebab">
+            <Image
+              src="/images/logo-transparent.png"
+              alt="Star Kebab logo"
+              width={96}
+              height={63}
+              sizes="96px"
+              priority
+              className="h-12 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] transition-transform duration-300 group-hover:scale-105"
+            />
           </Link>
 
           <div className="flex items-center gap-3">

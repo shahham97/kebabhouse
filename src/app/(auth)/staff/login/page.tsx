@@ -1,7 +1,7 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { getStaffActor } from '@/lib/auth';
 import { StaffLoginForm } from '@/components/till/StaffLoginForm';
-import { BrandMark } from '@/components/BrandMark';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,18 +31,19 @@ export default async function StaffLoginPortalPage() {
           >
             ← Back to Star Kebab Storefront
           </Link>
-          <div className="flex items-center justify-center gap-3">
-            <div className="h-11 w-11 rounded-xl bg-ember flex items-center justify-center text-cream shadow-lg">
-              <BrandMark className="h-6 w-6" />
-            </div>
-            <div className="text-left">
-              <h1 className="font-display text-3xl font-extrabold tracking-tight text-cream leading-none">
-                STAR KEBAB
-              </h1>
-              <p className="text-xs text-saffron font-semibold tracking-wider uppercase mt-0.5">
-                Staff Till &amp; Kitchen Portal
-              </p>
-            </div>
+          <div className="flex flex-col items-center justify-center gap-2">
+            <Image
+              src="/images/logo-transparent.png"
+              alt="Star Kebab logo"
+              width={138}
+              height={90}
+              sizes="138px"
+              priority
+              className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)]"
+            />
+            <h1 className="text-xs text-saffron font-semibold tracking-wider uppercase">
+              <span className="sr-only">Star Kebab — </span>Staff Till &amp; Kitchen Portal
+            </h1>
           </div>
         </div>
 

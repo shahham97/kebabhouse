@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -91,17 +92,23 @@ export function AdminShell({
     <div className="flex h-full flex-col bg-char text-cream">
       {/* Brand header */}
       <div className="flex items-center justify-between border-b border-char-soft px-5 py-4">
-        <Link href="/admin" className="flex items-center gap-3" onClick={() => setMobileOpen(false)}>
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ember font-display text-lg font-bold text-cream">
-            SK
-          </div>
-          <div>
-            <div className="font-display text-lg font-bold leading-tight tracking-tight text-cream">
-              Star Kebab
-            </div>
-            <div className="font-mono text-[10px] uppercase tracking-widest text-saffron">
-              Admin Portal
-            </div>
+        <Link
+          href="/admin"
+          className="flex items-center gap-3 group"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Star Kebab Admin Portal"
+        >
+          <Image
+            src="/images/logo-transparent.png"
+            alt="Star Kebab logo"
+            width={88}
+            height={58}
+            sizes="88px"
+            priority
+            className="h-12 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] transition-transform duration-300 group-hover:scale-105 shrink-0"
+          />
+          <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-saffron">
+            Admin Portal
           </div>
         </Link>
         <button
@@ -237,7 +244,23 @@ export function AdminShell({
             <Menu className="h-4 w-4" />
             Menu
           </button>
-          <div className="font-display text-base font-bold text-char">Star Kebab Admin</div>
+          <Link
+            href="/admin"
+            className="flex items-center gap-2"
+            aria-label="Star Kebab Admin"
+          >
+            <Image
+              src="/images/logo-transparent.png"
+              alt="Star Kebab logo"
+              width={72}
+              height={47}
+              sizes="72px"
+              className="h-9 w-auto object-contain"
+            />
+            <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-ember">
+              Admin
+            </span>
+          </Link>
           <Link
             href="/till"
             className="rounded-lg bg-ember px-2.5 py-1.5 text-xs font-semibold text-cream"

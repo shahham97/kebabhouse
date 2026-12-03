@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -61,7 +62,6 @@ import {
   getCashCollectionLabel,
   isCashToCollectOrder,
 } from '@/modules/orders/payment-helpers';
-import { BrandMark } from '@/components/BrandMark';
 
 interface TillStaffCaps {
   id: string;
@@ -808,13 +808,19 @@ export function TillWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Brand & Staff */}
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-ember flex items-center justify-center text-cream">
-              <BrandMark className="h-5 w-5" />
-            </div>
+            <Image
+              src="/images/logo-transparent.png"
+              alt="Star Kebab logo"
+              width={88}
+              height={58}
+              sizes="88px"
+              priority
+              className="h-11 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] shrink-0"
+            />
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="font-display text-xl font-extrabold tracking-tight leading-none">
-                  STAR KEBAB TILL
+                <h1 className="font-display text-lg font-extrabold tracking-tight leading-none">
+                  <span className="sr-only">STAR KEBAB </span>TILL
                 </h1>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
