@@ -1,10 +1,30 @@
 import type { PublicMenuCategory } from '@/modules/storefront/queries';
 
-export const SITE_URL = (
-  process.env.NEXT_PUBLIC_APP_URL && !process.env.NEXT_PUBLIC_APP_URL.includes('localhost')
-    ? process.env.NEXT_PUBLIC_APP_URL
-    : 'https://www.starkebabhouse.com.au'
-).replace(/\/$/, '');
+const DEFAULT_PRODUCTION_URL = 'https://www.starkebabhouse.com.au';
+
+function resolveSiteUrl(): string {
+  const candidates = [process.env.NEXT_PUBLIC_SITE_URL, process.env.NEXT_PUBLIC_APP_URL];
+  for (const raw of candidates) {
+    const trimmed = raw?.trim().replace(/\/$/, '');
+    if (!trimmed) continue;
+    try {
+      const { hostname } = new URL(trimmed);
+      if (
+        hostname === 'localhost' ||
+        hostname === '127.0.0.1' ||
+        hostname.endsWith('.vercel.app')
+      ) {
+        continue;
+      }
+      return trimmed;
+    } catch {
+      continue;
+    }
+  }
+  return DEFAULT_PRODUCTION_URL;
+}
+
+export const SITE_URL = resolveSiteUrl();
 
 export interface FaqEntry {
   question: string;
