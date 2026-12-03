@@ -101,6 +101,26 @@ async function resolveAndPriceItems(
   const stations = await tx.station.findMany({ where: { storeId } });
   const stationMap = new Map(stations.map((s) => [s.id, s]));
 
+  // Load active paired upsell rules for any variants in this order
+  const activeUpsells = await tx.productUpsellRule.findMany({
+    where: {
+      storeId,
+      active: true,
+      offerVariantId: { in: variantIds },
+    },
+  });
+
+  // Collect all productIds & categoryIds present in the order to verify upsell triggers server-side
+  const presentProductIds = new Set<string>();
+  const presentCategoryIds = new Set<string>();
+  for (const raw of rawItems) {
+    const v = variantMap.get(raw.variantId);
+    if (v) {
+      presentProductIds.add(v.productId);
+      presentCategoryIds.add(v.product.categoryId);
+    }
+  }
+
   let maxPrepMinutes = 8;
   const pricedInputs: PricingLineInput[] = [];
   const stockItems: Array<{ variantId: string; quantity: number; modifierOptionIds: string[] }> = [];
@@ -108,6 +128,12 @@ async function resolveAndPriceItems(
   for (const raw of rawItems) {
     const v = variantMap.get(raw.variantId);
     if (!v) throw new ValidationError('One or more selected menu items are unavailable');
+    if (v.product.minQuantity > 1 && raw.quantity < v.product.minQuantity) {
+      const unitLabel = v.product.pricingMode === 'PER_PERSON' ? 'people' : 'items';
+      throw new ValidationError(
+        `${v.product.name} requires a minimum of ${v.product.minQuantity} ${unitLabel}`
+      );
+    }
     const avail = computeVariantAvailability({
       active: v.active,
       soldOut: v.soldOut || v.product.soldOut,
@@ -146,12 +172,29 @@ async function resolveAndPriceItems(
         priceDeltaCents: m.priceDeltaCents,
       }));
 
+    // Apply server-validated paired upsell price if a qualifying trigger item is in the order
+    let effectiveBasePriceCents = v.priceCents;
+    for (const rule of activeUpsells) {
+      if (rule.offerVariantId !== v.id) continue;
+      const triggeredByProduct =
+        Boolean(rule.triggerProductId) &&
+        rule.triggerProductId !== v.productId &&
+        presentProductIds.has(rule.triggerProductId!);
+      const triggeredByCategory =
+        Boolean(rule.triggerCategoryId) &&
+        rule.triggerCategoryId !== v.product.categoryId &&
+        presentCategoryIds.has(rule.triggerCategoryId!);
+      if (triggeredByProduct || triggeredByCategory) {
+        effectiveBasePriceCents = Math.min(effectiveBasePriceCents, rule.offerPriceCents);
+      }
+    }
+
     pricedInputs.push({
       productId: v.productId,
       productName: v.product.name,
       variantId: v.id,
       variantName: v.name,
-      basePriceCents: v.priceCents,
+      basePriceCents: effectiveBasePriceCents,
       taxCode: v.product.taxCode,
       stationId: station.id,
       stationName: station.name,

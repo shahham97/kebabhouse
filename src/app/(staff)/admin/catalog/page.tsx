@@ -3,6 +3,7 @@ import { getStaffActor } from '@/lib/auth';
 import { getAdminCatalog } from '@/modules/admin/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { CatalogManager } from '@/components/admin/CatalogManager';
+import { ModifiersManager } from '@/components/admin/ModifiersManager';
 
 export default async function AdminCatalogPage() {
   const actor = await getStaffActor();
@@ -32,6 +33,15 @@ export default async function AdminCatalogPage() {
       )}
 
       <CatalogManager data={data} />
+
+      <ModifiersManager
+        modifierGroups={data.modifierGroups}
+        categories={data.categories.map((c) => ({
+          id: c.id,
+          name: c.name,
+          productCount: c.productCount,
+        }))}
+      />
     </div>
   );
 }

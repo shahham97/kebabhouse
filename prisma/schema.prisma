@@ -65,6 +65,7 @@ model Store {
   cmsPages         CmsPage[]
   announcements    Announcement[]
   loyaltyRules     LoyaltyRule[]
+  upsellRules      ProductUpsellRule[]
 }
 
 model OpeningHours {
@@ -370,6 +371,7 @@ model Category {
   store          Store     @relation(fields: [storeId], references: [id])
   defaultStation Station?  @relation(fields: [defaultStationId], references: [id])
   products       Product[]
+  upsellRules    ProductUpsellRule[]
 
   @@unique([storeId, slug])
   @@index([storeId, sortOrder])
@@ -394,6 +396,9 @@ model Product {
   soldOut        Boolean  @default(false) // 86 toggle
   isBestSeller   Boolean  @default(false)
   isMultiVariant Boolean  @default(true)
+  pricingMode    String   @default("UNIT") // UNIT | PER_PERSON
+  minQuantity    Int      @default(1)
+  baseGroupSize  Int      @default(1)
   sortOrder      Int      @default(0)
   createdAt   DateTime @default(now()) @db.DateTime(3)
   updatedAt   DateTime @updatedAt @db.DateTime(3)
@@ -404,6 +409,7 @@ model Product {
   variants       Variant[]
   modifierGroups ProductModifierGroup[]
   favourites     CustomerFavourite[]
+  upsellRules    ProductUpsellRule[]
 
   @@unique([storeId, slug])
   @@index([storeId, categoryId, active])
@@ -427,8 +433,9 @@ model Variant {
 
   product     Product      @relation(fields: [productId], references: [id])
   station     Station?     @relation(fields: [stationId], references: [id])
-  recipeLines RecipeLine[]
-  dealItems   DealItem[]
+  recipeLines  RecipeLine[]
+  dealItems    DealItem[]
+  upsellOffers ProductUpsellRule[]
 
   @@unique([productId, name])
   @@index([productId, sortOrder])
@@ -437,15 +444,16 @@ model Variant {
 }
 
 model ModifierGroup {
-  id        String   @id @default(cuid())
-  storeId   String
-  name      String
-  minSelect Int      @default(0)
-  maxSelect Int      @default(1)
-  required  Boolean  @default(false)
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now()) @db.DateTime(3)
-  updatedAt DateTime @updatedAt @db.DateTime(3)
+  id              String   @id @default(cuid())
+  storeId         String
+  name            String
+  minSelect       Int      @default(0)
+  maxSelect       Int      @default(1)
+  required        Boolean  @default(false)
+  allowDuplicates Boolean  @default(false)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now()) @db.DateTime(3)
+  updatedAt       DateTime @updatedAt @db.DateTime(3)
 
   store    Store                  @relation(fields: [storeId], references: [id])
   options  ModifierOption[]
@@ -473,10 +481,11 @@ model ModifierOption {
 }
 
 model ProductModifierGroup {
-  id              String @id @default(cuid())
+  id              String  @id @default(cuid())
   productId       String
   modifierGroupId String
-  sortOrder       Int    @default(0)
+  scaleWithGuests Boolean @default(false)
+  sortOrder       Int     @default(0)
 
   product       Product       @relation(fields: [productId], references: [id])
   modifierGroup ModifierGroup @relation(fields: [modifierGroupId], references: [id])
@@ -484,6 +493,31 @@ model ProductModifierGroup {
   @@unique([productId, modifierGroupId])
   @@index([productId])
   @@index([modifierGroupId])
+}
+
+model ProductUpsellRule {
+  id                String   @id @default(cuid())
+  storeId           String
+  title             String
+  badgeText         String   @default("SAVE $2")
+  triggerCategoryId String?
+  triggerProductId  String?
+  offerVariantId    String
+  offerPriceCents   Int
+  active            Boolean  @default(true)
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now()) @db.DateTime(3)
+  updatedAt         DateTime @updatedAt @db.DateTime(3)
+
+  store           Store     @relation(fields: [storeId], references: [id])
+  triggerCategory Category? @relation(fields: [triggerCategoryId], references: [id])
+  triggerProduct  Product?  @relation(fields: [triggerProductId], references: [id])
+  offerVariant    Variant   @relation(fields: [offerVariantId], references: [id])
+
+  @@index([storeId, active])
+  @@index([triggerCategoryId])
+  @@index([triggerProductId])
+  @@index([offerVariantId])
 }
 
 // ============================================================

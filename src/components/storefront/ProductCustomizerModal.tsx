@@ -2,9 +2,21 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
-import { X, Plus, Minus, Flame, Leaf, ShieldCheck, AlertTriangle, Check } from 'lucide-react';
+import {
+  X,
+  Plus,
+  Minus,
+  Flame,
+  Leaf,
+  ShieldCheck,
+  AlertTriangle,
+  Check,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import { cn } from '@/lib/utils';
+import { computeScaledModifierLimits } from '@/modules/catalog/banquet';
 import type { PublicModifierGroup, PublicProduct } from '@/modules/storefront/queries';
 import { useCart, type CartModifier } from './CartProvider';
 
@@ -18,26 +30,67 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
 
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [selectedByGroup, setSelectedByGroup] = useState<Record<string, string[]>>({});
+  const [selectedUpsellIds, setSelectedUpsellIds] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
   const [quantity, setQuantity] = useState(1);
+
+  const minQty = Math.max(1, product?.minQuantity ?? 1);
+  const isPerPerson = product?.pricingMode === 'PER_PERSON';
+  const baseGroupSize = Math.max(1, product?.baseGroupSize ?? 1);
 
   useEffect(() => {
     if (!product) return;
     const defaultVariant = product.variants.find((v) => !v.soldOut) ?? product.variants[0];
     setSelectedVariantId(defaultVariant?.id ?? '');
 
+    const initialQty = Math.max(1, product.minQuantity ?? 1);
     const initialGroups: Record<string, string[]> = {};
     for (const g of product.modifierGroups) {
+      const limits = computeScaledModifierLimits({
+        minSelect: g.minSelect,
+        maxSelect: g.maxSelect,
+        required: g.required,
+        scaleWithGuests: g.scaleWithGuests,
+        quantity: initialQty,
+        baseGroupSize: product.baseGroupSize ?? 1,
+      });
       const defaults = g.options
         .filter((o) => o.isDefault && !o.soldOut)
-        .slice(0, g.maxSelect)
+        .slice(0, limits.effectiveMax)
         .map((o) => o.id);
       initialGroups[g.id] = defaults;
     }
     setSelectedByGroup(initialGroups);
+    setSelectedUpsellIds([]);
     setNotes('');
-    setQuantity(1);
+    setQuantity(initialQty);
   }, [product]);
+
+  // If guest count decreases, trim any scaled modifier groups that now exceed effectiveMax
+  useEffect(() => {
+    if (!product) return;
+    setSelectedByGroup((prev) => {
+      let changed = false;
+      const next: Record<string, string[]> = { ...prev };
+      for (const g of product.modifierGroups) {
+        if (!g.scaleWithGuests) continue;
+        const limits = computeScaledModifierLimits({
+          minSelect: g.minSelect,
+          maxSelect: g.maxSelect,
+          required: g.required,
+          scaleWithGuests: g.scaleWithGuests,
+          quantity,
+          baseGroupSize,
+        });
+        const cur = prev[g.id] ?? [];
+        if (cur.length > limits.effectiveMax) {
+          next[g.id] = cur.slice(0, limits.effectiveMax);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [product, quantity, baseGroupSize]);
 
   const selectedVariant = useMemo(() => {
     if (!product) return null;
@@ -49,8 +102,10 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
     const list: CartModifier[] = [];
     for (const group of product.modifierGroups) {
       const ids = selectedByGroup[group.id] ?? [];
-      for (const opt of group.options) {
-        if (ids.includes(opt.id)) {
+      const optMap = new Map(group.options.map((o) => [o.id, o]));
+      for (const id of ids) {
+        const opt = optMap.get(id);
+        if (opt) {
           list.push({
             optionId: opt.id,
             groupName: group.name,
@@ -67,14 +122,21 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
     if (!product) return { allValid: false, missingGroups: [] as string[] };
     const missingGroups: string[] = [];
     for (const g of product.modifierGroups) {
-      const effectiveMin = g.required ? Math.max(1, g.minSelect) : g.minSelect;
+      const limits = computeScaledModifierLimits({
+        minSelect: g.minSelect,
+        maxSelect: g.maxSelect,
+        required: g.required,
+        scaleWithGuests: g.scaleWithGuests,
+        quantity,
+        baseGroupSize,
+      });
       const count = (selectedByGroup[g.id] ?? []).length;
-      if (count < effectiveMin) {
-        missingGroups.push(g.name);
+      if (count < limits.effectiveMin) {
+        missingGroups.push(`${g.name} (pick ${limits.effectiveMin})`);
       }
     }
     return { allValid: missingGroups.length === 0, missingGroups };
-  }, [product, selectedByGroup]);
+  }, [product, selectedByGroup, quantity, baseGroupSize]);
 
   const unitCents = useMemo(() => {
     const base = selectedVariant?.priceCents ?? 0;
@@ -82,21 +144,36 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
     return base + mods;
   }, [selectedVariant, selectedModifiers]);
 
-  const totalCents = unitCents * quantity;
+  const upsellTotalCents = useMemo(() => {
+    if (!product) return 0;
+    return product.upsellRules
+      .filter((u) => selectedUpsellIds.includes(u.id))
+      .reduce((sum, u) => sum + u.offerPriceCents, 0);
+  }, [product, selectedUpsellIds]);
+
+  const totalCents = unitCents * quantity + upsellTotalCents;
 
   if (!product) return null;
 
   const isSoldOut = product.soldOut || !selectedVariant || selectedVariant.soldOut;
 
   function toggleOption(group: PublicModifierGroup, optionId: string) {
+    const limits = computeScaledModifierLimits({
+      minSelect: group.minSelect,
+      maxSelect: group.maxSelect,
+      required: group.required,
+      scaleWithGuests: group.scaleWithGuests,
+      quantity,
+      baseGroupSize,
+    });
+
     setSelectedByGroup((prev) => {
       const current = prev[group.id] ?? [];
       const exists = current.includes(optionId);
 
-      if (group.maxSelect === 1) {
+      if (limits.effectiveMax === 1) {
         if (exists) {
-          const minReq = group.required ? Math.max(1, group.minSelect) : group.minSelect;
-          return { ...prev, [group.id]: minReq >= 1 ? current : [] };
+          return { ...prev, [group.id]: limits.effectiveMin >= 1 ? current : [] };
         }
         return { ...prev, [group.id]: [optionId] };
       }
@@ -104,15 +181,54 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
       if (exists) {
         return { ...prev, [group.id]: current.filter((id) => id !== optionId) };
       }
-      if (current.length >= group.maxSelect) {
+      if (current.length >= limits.effectiveMax) {
         return prev;
       }
       return { ...prev, [group.id]: [...current, optionId] };
     });
   }
 
+  function adjustDuplicateOption(group: PublicModifierGroup, optionId: string, delta: 1 | -1) {
+    const limits = computeScaledModifierLimits({
+      minSelect: group.minSelect,
+      maxSelect: group.maxSelect,
+      required: group.required,
+      scaleWithGuests: group.scaleWithGuests,
+      quantity,
+      baseGroupSize,
+    });
+
+    setSelectedByGroup((prev) => {
+      const current = prev[group.id] ?? [];
+      if (delta === 1) {
+        if (current.length >= limits.effectiveMax) return prev;
+        return { ...prev, [group.id]: [...current, optionId] };
+      }
+      const idx = current.lastIndexOf(optionId);
+      if (idx === -1) return prev;
+      const next = [...current];
+      next.splice(idx, 1);
+      return { ...prev, [group.id]: next };
+    });
+  }
+
+  function toggleUpsell(ruleId: string) {
+    setSelectedUpsellIds((prev) =>
+      prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId]
+    );
+  }
+
   function handleAddToOrder(e: React.MouseEvent<HTMLButtonElement>) {
-    if (!product || !selectedVariant || isSoldOut || !selectedVariant.isOrderable || !groupValidation.allValid) return;
+    if (
+      !product ||
+      !selectedVariant ||
+      isSoldOut ||
+      !selectedVariant.isOrderable ||
+      !groupValidation.allValid
+    ) {
+      return;
+    }
+
     const btnRect = e.currentTarget.getBoundingClientRect();
     const origin = {
       x: btnRect.left + btnRect.width / 2,
@@ -121,21 +237,43 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
     const orderableVariants = product.variants
       .filter((v) => v.isOrderable)
       .map((v) => ({ id: v.id, name: v.name, priceCents: v.priceCents }));
+
     addItem(
       {
         variantId: selectedVariant.id,
         productId: product.id,
         productName: product.name,
-        variantName: selectedVariant.name,
+        variantName: isPerPerson
+          ? `${selectedVariant.name} (${formatAUD(selectedVariant.priceCents)}/person)`
+          : selectedVariant.name,
         imageUrl: product.imageUrl,
         basePriceCents: selectedVariant.priceCents,
         modifiers: selectedModifiers,
         quantity,
+        minQuantity: minQty,
+        pricingMode: product.pricingMode,
         notes: notes.trim(),
         availableVariants: orderableVariants,
       },
       { origin }
     );
+
+    // Add any selected paired upsell companion items at their special offer price
+    for (const rule of product.upsellRules) {
+      if (!selectedUpsellIds.includes(rule.id)) continue;
+      addItem({
+        variantId: rule.offerVariantId,
+        productId: rule.offerProductId,
+        productName: rule.offerProductName,
+        variantName: `${rule.offerVariantName} (${rule.badgeText})`,
+        imageUrl: rule.offerImageUrl,
+        basePriceCents: rule.offerPriceCents,
+        modifiers: [],
+        quantity: 1,
+        notes: `Paired deal with ${product.name}`,
+      });
+    }
+
     onClose();
   }
 
@@ -182,6 +320,11 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
                   <Leaf className="h-3 w-3" /> Veg
                 </span>
               )}
+              {isPerPerson && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-saffron px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-char">
+                  <Users className="h-3 w-3" /> Min {minQty} People
+                </span>
+              )}
               {product.spicyLevel > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-chilli px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-cream">
                   {Array.from({ length: Math.min(3, product.spicyLevel) }).map((_, idx) => (
@@ -224,6 +367,50 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
             </div>
           )}
 
+          {/* Per-Person Banquet Guest Counter Callout */}
+          {isPerPerson && selectedVariant && (
+            <div
+              data-testid="banquet-guest-selector"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-saffron/60 bg-saffron/10 px-4 py-3"
+            >
+              <div>
+                <div className="flex items-center gap-1.5 font-display text-base font-extrabold uppercase tracking-wide text-char">
+                  <Users className="h-4 w-4 text-ember" />
+                  Number of Guests
+                </div>
+                <p className="text-xs text-smoke">
+                  {formatAUD(selectedVariant.priceCents)}/person · Minimum {minQty} people.
+                  Included choices scale automatically with guests.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 rounded-xl border border-border-warm bg-white px-2 py-1.5">
+                <button
+                  type="button"
+                  disabled={quantity <= minQty}
+                  onClick={() => setQuantity((q) => Math.max(minQty, q - 1))}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-cream text-char hover:bg-cream-deep disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                  aria-label="Decrease guests"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+                <span
+                  data-testid="banquet-guest-count"
+                  className="min-w-[4.5rem] text-center font-mono text-sm font-bold text-char tabular-nums"
+                >
+                  {quantity} {quantity === 1 ? 'person' : 'people'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuantity((q) => Math.min(30, q + 1))}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-cream text-char hover:bg-cream-deep transition cursor-pointer"
+                  aria-label="Increase guests"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Variant Selector */}
           {product.variants.length > 0 && (
             <div className="space-y-2.5">
@@ -252,7 +439,8 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
                           : 'cursor-pointer',
                         !unavailable && active
                           ? 'border-ember bg-ember/10 text-char shadow-xs'
-                          : !unavailable && 'border-border-warm bg-white hover:border-ember/50 text-char'
+                          : !unavailable &&
+                              'border-border-warm bg-white hover:border-ember/50 text-char'
                       )}
                     >
                       <div>
@@ -272,6 +460,7 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
                       </div>
                       <span className="font-mono text-sm font-bold tabular-nums">
                         {formatAUD(v.priceCents)}
+                        {isPerPerson && <span className="text-[11px] text-smoke">/pp</span>}
                       </span>
                     </button>
                   );
@@ -280,33 +469,48 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
             </div>
           )}
 
-          {/* Modifier Groups */}
+          {/* Modifier Groups (Salads, Sauces, Paid Extras, & Scaled Banquet Choices) */}
           {product.modifierGroups.map((group) => {
             const selectedIds = selectedByGroup[group.id] ?? [];
-            const effectiveMin = group.required ? Math.max(1, group.minSelect) : group.minSelect;
-            const satisfied = selectedIds.length >= effectiveMin;
+            const limits = computeScaledModifierLimits({
+              minSelect: group.minSelect,
+              maxSelect: group.maxSelect,
+              required: group.required,
+              scaleWithGuests: group.scaleWithGuests,
+              quantity,
+              baseGroupSize,
+            });
+            const satisfied = selectedIds.length >= limits.effectiveMin;
+            const useStepCounters = group.allowDuplicates || (group.scaleWithGuests && limits.effectiveMax > 1);
 
             const badgeText =
-              effectiveMin > 0
-                ? group.maxSelect === 1
-                  ? 'Required · Pick 1'
-                  : `Required · Pick ${effectiveMin}–${group.maxSelect} · ${selectedIds.length} selected`
-                : `Optional · Up to ${group.maxSelect} · ${selectedIds.length} selected`;
+              limits.effectiveMin > 0
+                ? limits.effectiveMin === limits.effectiveMax
+                  ? `Required · Pick ${limits.effectiveMin} · ${selectedIds.length}/${limits.effectiveMax}`
+                  : `Required · Pick ${limits.effectiveMin}–${limits.effectiveMax} · ${selectedIds.length} selected`
+                : `Optional · Up to ${limits.effectiveMax} · ${selectedIds.length} selected`;
 
             return (
               <div key={group.id} className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-display text-lg font-bold uppercase tracking-wide text-char">
-                    {group.name}
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-display text-lg font-bold uppercase tracking-wide text-char">
+                      {group.name}
+                    </h3>
+                    {group.scaleWithGuests && limits.multiplier > 1 && (
+                      <span className="rounded-full bg-saffron/25 px-2 py-0.5 font-mono text-[10px] font-bold text-ember">
+                        {limits.multiplier}× scaled
+                      </span>
+                    )}
+                  </div>
                   <span
                     className={cn(
                       'rounded-full px-2.5 py-0.5 text-[11px] font-bold',
-                      effectiveMin > 0 && !satisfied
+                      limits.effectiveMin > 0 && !satisfied
                         ? 'bg-chilli/15 text-chilli'
                         : satisfied && selectedIds.length > 0
-                        ? 'bg-herb/15 text-herb'
-                        : 'bg-cream-deep text-smoke'
+                          ? 'bg-herb/15 text-herb'
+                          : 'bg-cream-deep text-smoke'
                     )}
                   >
                     {badgeText}
@@ -315,19 +519,67 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {group.options.map((opt) => {
-                    const isChecked = selectedIds.includes(opt.id);
-                    const atLimit =
-                      group.maxSelect > 1 && !isChecked && selectedIds.length >= group.maxSelect;
+                    const countForOpt = selectedIds.filter((id) => id === opt.id).length;
+                    const isChecked = countForOpt > 0;
+                    const atLimit = selectedIds.length >= limits.effectiveMax;
+
+                    if (useStepCounters) {
+                      return (
+                        <div
+                          key={opt.id}
+                          className={cn(
+                            'flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm transition',
+                            opt.soldOut && 'opacity-45 line-through',
+                            isChecked
+                              ? 'border-ember bg-ember/10 font-semibold text-char'
+                              : 'border-border-warm bg-white text-char'
+                          )}
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate">{opt.name}</div>
+                            {opt.priceDeltaCents > 0 && (
+                              <div className="font-mono text-[11px] text-smoke">
+                                +{formatAUD(opt.priceDeltaCents)}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={opt.soldOut || countForOpt === 0}
+                              onClick={() => adjustDuplicateOption(group, opt.id, -1)}
+                              aria-label={`Remove one ${opt.name}`}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-border-warm bg-cream text-char disabled:opacity-35 cursor-pointer"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="w-5 text-center font-mono text-xs font-bold tabular-nums">
+                              {countForOpt}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={opt.soldOut || atLimit}
+                              onClick={() => adjustDuplicateOption(group, opt.id, 1)}
+                              aria-label={`Add one ${opt.name}`}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg bg-ember text-cream disabled:opacity-35 cursor-pointer"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        disabled={opt.soldOut || atLimit}
+                        disabled={opt.soldOut || (limits.effectiveMax > 1 && !isChecked && atLimit)}
                         onClick={() => toggleOption(group, opt.id)}
                         className={cn(
                           'flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-sm transition cursor-pointer',
                           opt.soldOut && 'opacity-45 cursor-not-allowed line-through',
-                          atLimit && 'opacity-50 cursor-not-allowed',
+                          limits.effectiveMax > 1 && !isChecked && atLimit && 'opacity-50 cursor-not-allowed',
                           isChecked
                             ? 'border-ember bg-ember/10 font-semibold text-char'
                             : 'border-border-warm bg-white text-char hover:border-ember/40'
@@ -337,10 +589,8 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
                           <span
                             className={cn(
                               'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-cream',
-                              group.maxSelect === 1 ? 'rounded-full' : 'rounded-sm',
-                              isChecked
-                                ? 'border-ember bg-ember'
-                                : 'border-smoke/40 bg-white'
+                              limits.effectiveMax === 1 ? 'rounded-full' : 'rounded-sm',
+                              isChecked ? 'border-ember bg-ember' : 'border-smoke/40 bg-white'
                             )}
                           >
                             {isChecked && <Check className="h-3 w-3 stroke-[3]" />}
@@ -348,7 +598,7 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
                           <span className="truncate">{opt.name}</span>
                         </span>
                         {opt.priceDeltaCents > 0 && (
-                          <span className="ml-2 shrink-0 font-mono text-xs font-semibold text-smoke tabular-nums">
+                          <span className="ml-2 shrink-0 font-mono text-xs font-semibold text-ember tabular-nums">
                             +{formatAUD(opt.priceDeltaCents)}
                           </span>
                         )}
@@ -359,6 +609,70 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
               </div>
             );
           })}
+
+          {/* Dynamic Paired Upsell Deals (e.g., Dip -> Save $2 and add Bread for just $5) */}
+          {product.upsellRules.length > 0 && (
+            <div className="space-y-2.5" data-testid="paired-upsell-section">
+              <div className="flex items-center gap-1.5 font-display text-lg font-bold uppercase tracking-wide text-char">
+                <Sparkles className="h-4 w-4 text-ember" />
+                Pair &amp; Save
+              </div>
+              <div className="space-y-2">
+                {product.upsellRules.map((rule) => {
+                  const checked = selectedUpsellIds.includes(rule.id);
+                  return (
+                    <button
+                      key={rule.id}
+                      type="button"
+                      data-testid="paired-upsell-option"
+                      onClick={() => toggleUpsell(rule.id)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-3 rounded-2xl border-2 p-3.5 text-left transition cursor-pointer',
+                        checked
+                          ? 'border-ember bg-ember/10 shadow-xs'
+                          : 'border-saffron/60 bg-saffron/10 hover:border-ember/60'
+                      )}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={cn(
+                            'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 text-cream transition',
+                            checked ? 'border-ember bg-ember' : 'border-ember/50 bg-white'
+                          )}
+                        >
+                          {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-ember px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase text-cream">
+                              {rule.badgeText}
+                            </span>
+                            <span className="text-sm font-bold text-char">{rule.title}</span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-smoke">
+                            Add {rule.offerProductName}
+                            {rule.savingsCents > 0
+                              ? ` · Save ${formatAUD(rule.savingsCents)} today`
+                              : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right font-mono tabular-nums">
+                        <div className="text-sm font-extrabold text-ember">
+                          +{formatAUD(rule.offerPriceCents)}
+                        </div>
+                        {rule.regularPriceCents > rule.offerPriceCents && (
+                          <div className="text-[11px] text-smoke line-through">
+                            {formatAUD(rule.regularPriceCents)}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Special Notes */}
           <div className="space-y-1.5">
@@ -388,18 +702,19 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
             <div className="flex items-center gap-2 rounded-xl border border-border-warm bg-cream px-2 py-1.5">
               <button
                 type="button"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-char hover:bg-cream-deep transition cursor-pointer"
+                disabled={quantity <= minQty}
+                onClick={() => setQuantity((q) => Math.max(minQty, q - 1))}
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-char hover:bg-cream-deep disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                 aria-label="Decrease quantity"
               >
                 <Minus className="h-4 w-4" />
               </button>
-              <span className="w-7 text-center font-mono text-base font-bold tabular-nums">
+              <span className="min-w-7 text-center font-mono text-base font-bold tabular-nums">
                 {quantity}
               </span>
               <button
                 type="button"
-                onClick={() => setQuantity((q) => Math.min(20, q + 1))}
+                onClick={() => setQuantity((q) => Math.min(30, q + 1))}
                 className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-char hover:bg-cream-deep transition cursor-pointer"
                 aria-label="Increase quantity"
               >
@@ -415,7 +730,11 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
               className="flex-1 flex items-center justify-between rounded-xl bg-ember px-5 py-3.5 text-cream shadow-lg shadow-ember/25 transition hover:bg-ember-dark disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <span className="font-display text-lg font-bold uppercase tracking-wide">
-                {isSoldOut ? 'Currently Sold Out' : 'Add to Order'}
+                {isSoldOut
+                  ? 'Currently Sold Out'
+                  : isPerPerson
+                    ? `Add for ${quantity} People`
+                    : 'Add to Order'}
               </span>
               {!isSoldOut && (
                 <span className="font-mono text-base font-bold tabular-nums">

@@ -402,6 +402,13 @@ export async function getAdminCatalog(storeId: string) {
             },
           },
         },
+        modifierGroups: {
+          orderBy: { sortOrder: 'asc' },
+          select: {
+            modifierGroupId: true,
+            scaleWithGuests: true,
+          },
+        },
       },
     }),
     db.modifierGroup.findMany({
@@ -453,6 +460,13 @@ export async function getAdminCatalog(storeId: string) {
       soldOut: p.soldOut,
       isBestSeller: p.isBestSeller,
       isMultiVariant: p.isMultiVariant,
+      pricingMode: (p.pricingMode === 'PER_PERSON' ? 'PER_PERSON' : 'UNIT') as 'UNIT' | 'PER_PERSON',
+      minQuantity: p.minQuantity,
+      baseGroupSize: p.baseGroupSize,
+      linkedModifierGroups: p.modifierGroups.map((pmg) => ({
+        modifierGroupId: pmg.modifierGroupId,
+        scaleWithGuests: pmg.scaleWithGuests,
+      })),
       variants: p.variants.map((v) => {
         const avail = computeVariantAvailability({
           active: v.active,
@@ -486,6 +500,7 @@ export async function getAdminCatalog(storeId: string) {
       minSelect: mg.minSelect,
       maxSelect: mg.maxSelect,
       required: mg.required,
+      allowDuplicates: mg.allowDuplicates,
       linkedProductsCount: mg._count.products,
       options: mg.options.map((opt) => ({
         id: opt.id,
@@ -674,7 +689,8 @@ export async function getAdminPurchasing(storeId: string) {
 }
 
 export async function getAdminDealsAndCoupons(storeId: string) {
-  const [deals, coupons, loyaltyRule] = await Promise.all([
+  const [deals, coupons, loyaltyRule, upsellRules, upsellCategories, upsellProducts] =
+    await Promise.all([
     db.deal.findMany({
       where: { storeId },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
@@ -698,6 +714,41 @@ export async function getAdminDealsAndCoupons(storeId: string) {
     db.loyaltyRule.findFirst({
       where: { storeId },
       orderBy: { createdAt: 'desc' },
+    }),
+    db.productUpsellRule.findMany({
+      where: { storeId },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      include: {
+        triggerCategory: { select: { id: true, name: true } },
+        triggerProduct: { select: { id: true, name: true } },
+        offerVariant: {
+          select: {
+            id: true,
+            name: true,
+            priceCents: true,
+            product: { select: { id: true, name: true } },
+          },
+        },
+      },
+    }),
+    db.category.findMany({
+      where: { storeId },
+      orderBy: { sortOrder: 'asc' },
+      select: { id: true, name: true },
+    }),
+    db.product.findMany({
+      where: { storeId, active: true },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        categoryId: true,
+        variants: {
+          where: { active: true },
+          orderBy: { sortOrder: 'asc' },
+          select: { id: true, name: true, priceCents: true },
+        },
+      },
     }),
   ]);
 
@@ -739,6 +790,28 @@ export async function getAdminDealsAndCoupons(storeId: string) {
           active: loyaltyRule.active,
         }
       : null,
+    upsellRules: upsellRules.map((u) => ({
+      id: u.id,
+      title: u.title,
+      badgeText: u.badgeText,
+      triggerCategoryId: u.triggerCategoryId,
+      triggerCategoryName: u.triggerCategory?.name ?? null,
+      triggerProductId: u.triggerProductId,
+      triggerProductName: u.triggerProduct?.name ?? null,
+      offerVariantId: u.offerVariantId,
+      offerLabel: `${u.offerVariant.product.name} (${u.offerVariant.name})`,
+      regularPriceCents: u.offerVariant.priceCents,
+      offerPriceCents: u.offerPriceCents,
+      savingsCents: Math.max(0, u.offerVariant.priceCents - u.offerPriceCents),
+      active: u.active,
+    })),
+    upsellCategories,
+    upsellProducts: upsellProducts.map((p) => ({
+      id: p.id,
+      name: p.name,
+      categoryId: p.categoryId,
+      variants: p.variants,
+    })),
   };
 }
 

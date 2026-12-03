@@ -26,7 +26,23 @@ export interface PublicModifierGroup {
   minSelect: number;
   maxSelect: number;
   required: boolean;
+  allowDuplicates: boolean;
+  scaleWithGuests: boolean;
   options: PublicModifierOption[];
+}
+
+export interface PublicUpsellRule {
+  id: string;
+  title: string;
+  badgeText: string;
+  offerVariantId: string;
+  offerProductId: string;
+  offerProductName: string;
+  offerVariantName: string;
+  offerImageUrl: string | null;
+  regularPriceCents: number;
+  offerPriceCents: number;
+  savingsCents: number;
 }
 
 export interface PublicVariant {
@@ -54,8 +70,12 @@ export interface PublicProduct {
   soldOut: boolean;
   isBestSeller: boolean;
   isMultiVariant: boolean;
+  pricingMode: 'UNIT' | 'PER_PERSON';
+  minQuantity: number;
+  baseGroupSize: number;
   variants: PublicVariant[];
   modifierGroups: PublicModifierGroup[];
+  upsellRules: PublicUpsellRule[];
 }
 
 export interface PublicMenuCategory {
@@ -86,6 +106,9 @@ function mapProduct(
     soldOut: boolean;
     isBestSeller: boolean;
     isMultiVariant: boolean;
+    pricingMode?: string;
+    minQuantity?: number;
+    baseGroupSize?: number;
     category?: { name: string };
     variants: Array<{
       id: string;
@@ -102,12 +125,14 @@ function mapProduct(
       }>;
     }>;
     modifierGroups: Array<{
+      scaleWithGuests?: boolean;
       modifierGroup: {
         id: string;
         name: string;
         minSelect: number;
         maxSelect: number;
         required: boolean;
+        allowDuplicates?: boolean;
         options: Array<{
           id: string;
           name: string;
@@ -119,7 +144,8 @@ function mapProduct(
     }>;
   },
   fallbackCategoryName = '',
-  inventoryTrackingEnabled = true
+  inventoryTrackingEnabled = true,
+  upsellRules: PublicUpsellRule[] = []
 ): PublicProduct {
   return {
     id: p.id,
@@ -135,6 +161,10 @@ function mapProduct(
     soldOut: p.soldOut,
     isBestSeller: p.isBestSeller,
     isMultiVariant: p.isMultiVariant,
+    pricingMode: p.pricingMode === 'PER_PERSON' ? 'PER_PERSON' : 'UNIT',
+    minQuantity: Math.max(1, p.minQuantity ?? 1),
+    baseGroupSize: Math.max(1, p.baseGroupSize ?? 1),
+    upsellRules,
     variants: p.variants.map((v) => {
       const avail = computeVariantAvailability({
         active: v.active,
@@ -165,6 +195,8 @@ function mapProduct(
       minSelect: pmg.modifierGroup.minSelect,
       maxSelect: pmg.modifierGroup.maxSelect,
       required: pmg.modifierGroup.required,
+      allowDuplicates: Boolean(pmg.modifierGroup.allowDuplicates),
+      scaleWithGuests: Boolean(pmg.scaleWithGuests),
       options: pmg.modifierGroup.options.map((o) => ({
         id: o.id,
         name: o.name,
@@ -288,72 +320,79 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
   const storeId = store.id;
   const inventoryTrackingEnabled = store.inventoryTrackingEnabled;
 
-  const categories = await db.category.findMany({
-    where: { storeId, showInMenu: true },
-    orderBy: { sortOrder: 'asc' },
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      description: true,
-      imageUrl: true,
-      products: {
-        where: {
-          active: true,
-          visibility: { in: ['WEB', 'BOTH'] },
-        },
-        orderBy: { sortOrder: 'asc' },
-        select: {
-          id: true,
-          categoryId: true,
-          name: true,
-          slug: true,
-          description: true,
-          imageUrl: true,
-          tagsJson: true,
-          allergensJson: true,
-          spicyLevel: true,
-          soldOut: true,
-          isBestSeller: true,
-          isMultiVariant: true,
-          variants: {
-            orderBy: { sortOrder: 'asc' },
-            select: {
-              id: true,
-              name: true,
-              sku: true,
-              priceCents: true,
-              prepMinutes: true,
-              active: true,
-              soldOut: true,
-              comingSoon: true,
-              recipeLines: {
-                select: {
-                  quantity: true,
-                  inventoryItem: { select: { onHand: true } },
+  const [categories, rawUpsells] = await Promise.all([
+    db.category.findMany({
+      where: { storeId, showInMenu: true },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        imageUrl: true,
+        products: {
+          where: {
+            active: true,
+            visibility: { in: ['WEB', 'BOTH'] },
+          },
+          orderBy: { sortOrder: 'asc' },
+          select: {
+            id: true,
+            categoryId: true,
+            name: true,
+            slug: true,
+            description: true,
+            imageUrl: true,
+            tagsJson: true,
+            allergensJson: true,
+            spicyLevel: true,
+            soldOut: true,
+            isBestSeller: true,
+            isMultiVariant: true,
+            pricingMode: true,
+            minQuantity: true,
+            baseGroupSize: true,
+            variants: {
+              orderBy: { sortOrder: 'asc' },
+              select: {
+                id: true,
+                name: true,
+                sku: true,
+                priceCents: true,
+                prepMinutes: true,
+                active: true,
+                soldOut: true,
+                comingSoon: true,
+                recipeLines: {
+                  select: {
+                    quantity: true,
+                    inventoryItem: { select: { onHand: true } },
+                  },
                 },
               },
             },
-          },
-          modifierGroups: {
-            orderBy: { sortOrder: 'asc' },
-            select: {
-              modifierGroup: {
-                select: {
-                  id: true,
-                  name: true,
-                  minSelect: true,
-                  maxSelect: true,
-                  required: true,
-                  options: {
-                    where: { active: true },
-                    orderBy: { sortOrder: 'asc' },
-                    select: {
-                      id: true,
-                      name: true,
-                      priceDeltaCents: true,
-                      isDefault: true,
-                      soldOut: true,
+            modifierGroups: {
+              orderBy: { sortOrder: 'asc' },
+              select: {
+                scaleWithGuests: true,
+                modifierGroup: {
+                  select: {
+                    id: true,
+                    name: true,
+                    minSelect: true,
+                    maxSelect: true,
+                    required: true,
+                    allowDuplicates: true,
+                    options: {
+                      where: { active: true },
+                      orderBy: { sortOrder: 'asc' },
+                      select: {
+                        id: true,
+                        name: true,
+                        priceDeltaCents: true,
+                        isDefault: true,
+                        soldOut: true,
+                      },
                     },
                   },
                 },
@@ -362,7 +401,39 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
           },
         },
       },
-    },
+    }),
+    db.productUpsellRule.findMany({
+      where: {
+        storeId,
+        active: true,
+        offerVariant: { active: true, soldOut: false, comingSoon: false, product: { active: true, soldOut: false } },
+      },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      include: {
+        offerVariant: {
+          select: {
+            id: true,
+            name: true,
+            priceCents: true,
+            product: { select: { id: true, name: true, imageUrl: true } },
+          },
+        },
+      },
+    }),
+  ]);
+
+  const toPublicUpsell = (u: (typeof rawUpsells)[number]): PublicUpsellRule => ({
+    id: u.id,
+    title: u.title,
+    badgeText: u.badgeText,
+    offerVariantId: u.offerVariant.id,
+    offerProductId: u.offerVariant.product.id,
+    offerProductName: u.offerVariant.product.name,
+    offerVariantName: u.offerVariant.name,
+    offerImageUrl: u.offerVariant.product.imageUrl,
+    regularPriceCents: u.offerVariant.priceCents,
+    offerPriceCents: u.offerPriceCents,
+    savingsCents: Math.max(0, u.offerVariant.priceCents - u.offerPriceCents),
   });
 
   return categories
@@ -374,7 +445,16 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
       imageUrl: cat.imageUrl,
       products: cat.products
         .filter((p) => p.variants.length > 0)
-        .map((p) => mapProduct(p, cat.name, inventoryTrackingEnabled)),
+        .map((p) => {
+          const matchedUpsells = rawUpsells
+            .filter(
+              (u) =>
+                (u.triggerProductId === p.id || u.triggerCategoryId === cat.id) &&
+                u.offerVariant.product.id !== p.id
+            )
+            .map(toPublicUpsell);
+          return mapProduct(p, cat.name, inventoryTrackingEnabled, matchedUpsells);
+        }),
     }))
     .filter((cat) => cat.products.length > 0);
 }
@@ -549,6 +629,9 @@ async function fetchBestSellers(): Promise<PublicProduct[]> {
       soldOut: true,
       isBestSeller: true,
       isMultiVariant: true,
+      pricingMode: true,
+      minQuantity: true,
+      baseGroupSize: true,
       category: { select: { name: true } },
       variants: {
         orderBy: { sortOrder: 'asc' },
@@ -572,6 +655,7 @@ async function fetchBestSellers(): Promise<PublicProduct[]> {
       modifierGroups: {
         orderBy: { sortOrder: 'asc' },
         select: {
+          scaleWithGuests: true,
           modifierGroup: {
             select: {
               id: true,
@@ -579,6 +663,7 @@ async function fetchBestSellers(): Promise<PublicProduct[]> {
               minSelect: true,
               maxSelect: true,
               required: true,
+              allowDuplicates: true,
               options: {
                 where: { active: true },
                 orderBy: { sortOrder: 'asc' },

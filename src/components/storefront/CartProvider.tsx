@@ -48,6 +48,8 @@ export interface CartItem {
   basePriceCents: number;
   modifiers: CartModifier[];
   quantity: number;
+  minQuantity?: number;
+  pricingMode?: 'UNIT' | 'PER_PERSON';
   notes: string;
   availableVariants?: CartVariantOption[];
 }
@@ -276,7 +278,9 @@ export function CartProvider({
 
   const updateQuantity = useCallback((key: string, quantity: number) => {
     setState((prev) => {
-      if (quantity <= 0) {
+      const target = prev.items.find((i) => i.key === key);
+      const minQty = target?.minQuantity ?? 1;
+      if (quantity < minQty) {
         return { ...prev, items: prev.items.filter((i) => i.key !== key) };
       }
       return {
@@ -752,8 +756,8 @@ function BasketDrawer({
 
                         {item.modifiers.length > 0 && (
                           <ul className="mt-1.5 space-y-0.5 text-xs text-smoke">
-                            {item.modifiers.map((m) => (
-                              <li key={m.optionId} className="flex justify-between gap-2">
+                            {item.modifiers.map((m, modIdx) => (
+                              <li key={`${m.optionId}-${modIdx}`} className="flex justify-between gap-2">
                                 <span className="truncate">
                                   + {m.optionName}
                                 </span>

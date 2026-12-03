@@ -233,6 +233,18 @@ const ProductCard = React.memo(function ProductCard({
     const targetVariant = basicIsOrderable ? basicVariant : orderableVariants[0];
     if (!targetVariant || allUnavailable || !basicIsOrderable) return;
 
+    // Open customizer for Per-Person Banquets, items with required choices, or items with paired upsell deals
+    const needsCustomizer =
+      product.pricingMode === 'PER_PERSON' ||
+      product.minQuantity > 1 ||
+      product.upsellRules.length > 0 ||
+      product.modifierGroups.some((g) => g.required || g.minSelect > 0);
+
+    if (needsCustomizer) {
+      onSelect(product);
+      return;
+    }
+
     const cardImgRect = e.currentTarget.closest('article')?.querySelector('img')?.getBoundingClientRect();
     const btnRect = e.currentTarget.getBoundingClientRect();
     const sourceRect = cardImgRect ?? btnRect;

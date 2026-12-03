@@ -1396,6 +1396,9 @@ export const updateProductAction = defineAction({
     spicyLevel: z.number().int().min(0).max(3).default(0),
     isBestSeller: z.boolean().default(false),
     isMultiVariant: z.boolean().optional(),
+    pricingMode: z.enum(['UNIT', 'PER_PERSON']).optional(),
+    minQuantity: z.number().int().min(1).max(50).optional(),
+    baseGroupSize: z.number().int().min(1).max(50).optional(),
     active: z.boolean().default(true),
   }),
   handler: async (input, { actor, db }) => {
@@ -1404,6 +1407,9 @@ export const updateProductAction = defineAction({
       where: { id: input.productId, storeId: staff.storeId },
     });
     if (!prod) throw new NotFoundError('Product not found');
+
+    const safeMinQty = input.minQuantity ?? prod.minQuantity;
+    const safeBaseGroup = input.baseGroupSize ?? prod.baseGroupSize;
 
     const updated = await db.product.update({
       where: { id: prod.id },
@@ -1415,12 +1421,15 @@ export const updateProductAction = defineAction({
         spicyLevel: input.spicyLevel,
         isBestSeller: input.isBestSeller,
         ...(input.isMultiVariant !== undefined ? { isMultiVariant: input.isMultiVariant } : {}),
+        ...(input.pricingMode !== undefined ? { pricingMode: input.pricingMode } : {}),
+        ...(input.minQuantity !== undefined ? { minQuantity: safeMinQty } : {}),
+        ...(input.baseGroupSize !== undefined ? { baseGroupSize: safeBaseGroup } : {}),
         active: input.active,
       },
     });
     safeRevalidateTag(CACHE_TAGS.menu);
     revalidatePath('/admin/catalog');
-    return { id: updated.id, name: updated.name };
+    return { id: updated.id, name: updated.name, active: updated.active };
   },
 });
 
@@ -1675,5 +1684,390 @@ export const saveReceiptTemplateAction = defineAction({
     safeRevalidateTag(CACHE_TAGS.settings);
     revalidatePath('/admin/billing');
     return { id: created.id, version: created.version };
+  },
+});
+
+// ============================================================
+// DYNAMIC MODIFIERS, EXTRAS & BANQUET CHOICE ASSIGNMENT ACTIONS
+// ============================================================
+
+export const createModifierGroupAction = defineAction({
+  name: 'admin.catalog.createModifierGroup',
+  permission: 'catalog.manage',
+  schema: z.object({
+    name: z.string().trim().min(1, 'Group name is required').max(100),
+    minSelect: z.number().int().min(0).max(50).default(0),
+    maxSelect: z.number().int().min(1).max(50).default(1),
+    required: z.boolean().default(false),
+    allowDuplicates: z.boolean().default(false),
+  }),
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    if (input.maxSelect < input.minSelect) {
+      throw new ValidationError('Max selections cannot be less than min selections');
+    }
+    const maxSort = await db.modifierGroup.aggregate({
+      where: { storeId: staff.storeId },
+      _max: { sortOrder: true },
+    });
+
+    const created = await db.modifierGroup.create({
+      data: {
+        storeId: staff.storeId,
+        name: input.name,
+        minSelect: input.minSelect,
+        maxSelect: input.maxSelect,
+        required: input.required,
+        allowDuplicates: input.allowDuplicates,
+        sortOrder: (maxSort._max.sortOrder ?? 0) + 1,
+      },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/catalog');
+    revalidatePath('/menu');
+    return { id: created.id, name: created.name };
+  },
+});
+
+export const updateModifierGroupAction = defineAction({
+  name: 'admin.catalog.updateModifierGroup',
+  permission: 'catalog.manage',
+  schema: z.object({
+    groupId: z.string().min(1),
+    name: z.string().trim().min(1, 'Group name is required').max(100),
+    minSelect: z.number().int().min(0).max(50),
+    maxSelect: z.number().int().min(1).max(50),
+    required: z.boolean(),
+    allowDuplicates: z.boolean(),
+  }),
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    if (input.maxSelect < input.minSelect) {
+      throw new ValidationError('Max selections cannot be less than min selections');
+    }
+    const existing = await db.modifierGroup.findFirst({
+      where: { id: input.groupId, storeId: staff.storeId },
+    });
+    if (!existing) throw new NotFoundError('Modifier group not found');
+
+    const updated = await db.modifierGroup.update({
+      where: { id: existing.id },
+      data: {
+        name: input.name,
+        minSelect: input.minSelect,
+        maxSelect: input.maxSelect,
+        required: input.required,
+        allowDuplicates: input.allowDuplicates,
+      },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/catalog');
+    revalidatePath('/menu');
+    return { id: updated.id, name: updated.name };
+  },
+});
+
+export const createModifierOptionAction = defineAction({
+  name: 'admin.catalog.createModifierOption',
+  permission: 'catalog.manage',
+  schema: z.object({
+    modifierGroupId: z.string().min(1),
+    name: z.string().trim().min(1, 'Option name is required').max(100),
+    priceDeltaCents: z.number().int().min(0).max(100000).default(0),
+    isDefault: z.boolean().optional().default(false),
+  }),
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const group = await db.modifierGroup.findFirst({
+      where: { id: input.modifierGroupId, storeId: staff.storeId },
+      include: { _count: { select: { options: true } } },
+    });
+    if (!group) throw new NotFoundError('Modifier group not found');
+
+    const created = await db.modifierOption.create({
+      data: {
+        modifierGroupId: group.id,
+        name: input.name,
+        priceDeltaCents: input.priceDeltaCents,
+        isDefault: input.isDefault,
+        active: true,
+        soldOut: false,
+        sortOrder: group._count.options,
+      },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/catalog');
+    revalidatePath('/menu');
+    return { id: created.id, name: created.name, priceDeltaCents: created.priceDeltaCents };
+  },
+});
+
+export const updateModifierOptionAction = defineAction({
+  name: 'admin.catalog.updateModifierOption',
+  permission: 'catalog.manage',
+  schema: z.object({
+    optionId: z.string().min(1),
+    name: z.string().trim().min(1, 'Option name is required').max(100),
+    priceDeltaCents: z.number().int().min(0).max(100000),
+    isDefault: z.boolean(),
+    soldOut: z.boolean(),
+    active: z.boolean(),
+  }),
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const existing = await db.modifierOption.findFirst({
+      where: { id: input.optionId, group: { storeId: staff.storeId } },
+    });
+    if (!existing) throw new NotFoundError('Modifier option not found');
+
+    const updated = await db.modifierOption.update({
+      where: { id: existing.id },
+      data: {
+        name: input.name,
+        priceDeltaCents: input.priceDeltaCents,
+        isDefault: input.isDefault,
+        soldOut: input.soldOut,
+        active: input.active,
+      },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/catalog');
+    revalidatePath('/menu');
+    return { id: updated.id, name: updated.name, active: updated.active };
+  },
+});
+
+export const toggleModifierOptionActiveAction = defineAction({
+  name: 'admin.catalog.toggleModifierOptionActive',
+  permission: 'catalog.manage',
+  schema: toggleIdSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const existing = await db.modifierOption.findFirst({
+      where: { id: input.id, group: { storeId: staff.storeId } },
+    });
+    if (!existing) throw new NotFoundError('Modifier option not found');
+
+    const updated = await db.modifierOption.update({
+      where: { id: existing.id },
+      data: { active: !existing.active },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/catalog');
+    revalidatePath('/menu');
+    return { id: updated.id, name: updated.name, active: updated.active };
+  },
+});
+
+export const setProductModifierGroupsAction = defineAction({
+  name: 'admin.catalog.setProductModifierGroups',
+  permission: 'catalog.manage',
+  schema: z.object({
+    productId: z.string().min(1),
+    groups: z.array(
+      z.object({
+        modifierGroupId: z.string().min(1),
+        scaleWithGuests: z.boolean().default(false),
+      })
+    ),
+  }),
+  tx: true,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const product = await db.product.findFirst({
+      where: { id: input.productId, storeId: staff.storeId },
+    });
+    if (!product) throw new NotFoundError('Product not found');
+
+    const groupIds = Array.from(new Set(input.groups.map((g) => g.modifierGroupId)));
+    if (groupIds.length > 0) {
+      const validGroups = await db.modifierGroup.findMany({
+        where: { id: { in: groupIds }, storeId: staff.storeId },
+        select: { id: true },
+      });
+      if (validGroups.length !== groupIds.length) {
+        throw new ValidationError('One or more modifier groups do not belong to this store');
+      }
+    }
+
+    await db.productModifierGroup.deleteMany({ where: { productId: product.id } });
+    if (input.groups.length > 0) {
+      await db.productModifierGroup.createMany({
+        data: input.groups.map((g, idx) => ({
+          productId: product.id,
+          modifierGroupId: g.modifierGroupId,
+          scaleWithGuests: g.scaleWithGuests,
+          sortOrder: idx,
+        })),
+      });
+    }
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/catalog');
+    revalidatePath('/menu');
+    return { id: product.id, name: product.name, linkedGroups: input.groups.length };
+  },
+});
+
+export const assignModifierGroupToCategoryAction = defineAction({
+  name: 'admin.catalog.assignModifierGroupToCategory',
+  permission: 'catalog.manage',
+  schema: z.object({
+    categoryId: z.string().min(1),
+    modifierGroupId: z.string().min(1),
+    mode: z.enum(['attach', 'detach']),
+    scaleWithGuests: z.boolean().optional().default(false),
+  }),
+  tx: true,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const [category, group] = await Promise.all([
+      db.category.findFirst({ where: { id: input.categoryId, storeId: staff.storeId } }),
+      db.modifierGroup.findFirst({ where: { id: input.modifierGroupId, storeId: staff.storeId } }),
+    ]);
+    if (!category) throw new NotFoundError('Category not found');
+    if (!group) throw new NotFoundError('Modifier group not found');
+
+    const products = await db.product.findMany({
+      where: { categoryId: category.id, storeId: staff.storeId },
+      select: { id: true },
+    });
+
+    if (input.mode === 'detach') {
+      await db.productModifierGroup.deleteMany({
+        where: {
+          productId: { in: products.map((p) => p.id) },
+          modifierGroupId: group.id,
+        },
+      });
+    } else {
+      for (const p of products) {
+        await db.productModifierGroup.upsert({
+          where: {
+            productId_modifierGroupId: {
+              productId: p.id,
+              modifierGroupId: group.id,
+            },
+          },
+          update: { scaleWithGuests: input.scaleWithGuests },
+          create: {
+            productId: p.id,
+            modifierGroupId: group.id,
+            scaleWithGuests: input.scaleWithGuests,
+            sortOrder: group.sortOrder,
+          },
+        });
+      }
+    }
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/catalog');
+    revalidatePath('/menu');
+    return {
+      name: `${group.name} -> ${category.name} (${input.mode})`,
+      affectedProducts: products.length,
+    };
+  },
+});
+
+// ============================================================
+// PAIRED ITEM UPSELL RULES (e.g. Dip -> Add Bread for $5, Save $2)
+// ============================================================
+
+const upsellRuleSchema = z.object({
+  title: z.string().trim().min(2, 'Offer headline is required').max(140),
+  badgeText: z.string().trim().max(40).optional().default('SAVE $2'),
+  triggerCategoryId: z.string().optional().nullable(),
+  triggerProductId: z.string().optional().nullable(),
+  offerVariantId: z.string().min(1, 'Select the discounted add-on item'),
+  offerPriceCents: z.number().int().min(0).max(100000),
+  active: z.boolean().optional().default(true),
+});
+
+export const createUpsellRuleAction = defineAction({
+  name: 'admin.deals.createUpsellRule',
+  permission: 'deals.manage',
+  schema: upsellRuleSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const triggerCat = input.triggerCategoryId?.trim() || null;
+    const triggerProd = input.triggerProductId?.trim() || null;
+    if (!triggerCat && !triggerProd) {
+      throw new ValidationError('Select either a trigger category or a trigger product');
+    }
+
+    const offerVariant = await db.variant.findFirst({
+      where: { id: input.offerVariantId, product: { storeId: staff.storeId } },
+    });
+    if (!offerVariant) throw new NotFoundError('Offer add-on variant not found');
+
+    const created = await db.productUpsellRule.create({
+      data: {
+        storeId: staff.storeId,
+        title: input.title,
+        badgeText: input.badgeText || 'SPECIAL OFFER',
+        triggerCategoryId: triggerProd ? null : triggerCat,
+        triggerProductId: triggerProd,
+        offerVariantId: offerVariant.id,
+        offerPriceCents: input.offerPriceCents,
+        active: input.active,
+      },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    safeRevalidateTag(CACHE_TAGS.deals);
+    revalidatePath('/admin/deals');
+    revalidatePath('/menu');
+    return { id: created.id, name: created.title };
+  },
+});
+
+export const toggleUpsellRuleAction = defineAction({
+  name: 'admin.deals.toggleUpsellRule',
+  permission: 'deals.manage',
+  schema: toggleIdSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const existing = await db.productUpsellRule.findFirst({
+      where: { id: input.id, storeId: staff.storeId },
+    });
+    if (!existing) throw new NotFoundError('Upsell rule not found');
+
+    const updated = await db.productUpsellRule.update({
+      where: { id: existing.id },
+      data: { active: !existing.active },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    safeRevalidateTag(CACHE_TAGS.deals);
+    revalidatePath('/admin/deals');
+    revalidatePath('/menu');
+    return { id: updated.id, name: updated.title, active: updated.active };
+  },
+});
+
+export const deleteUpsellRuleAction = defineAction({
+  name: 'admin.deals.deleteUpsellRule',
+  permission: 'deals.manage',
+  schema: toggleIdSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const existing = await db.productUpsellRule.findFirst({
+      where: { id: input.id, storeId: staff.storeId },
+    });
+    if (!existing) throw new NotFoundError('Upsell rule not found');
+
+    await db.productUpsellRule.delete({ where: { id: existing.id } });
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    safeRevalidateTag(CACHE_TAGS.deals);
+    revalidatePath('/admin/deals');
+    revalidatePath('/menu');
+    return { id: existing.id, name: existing.title, deleted: true };
   },
 });

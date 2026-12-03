@@ -13,6 +13,7 @@ import {
   updateCategoryAction,
   updateProductAction,
   updateVariantAction,
+  setProductModifierGroupsAction,
 } from '@/modules/admin/actions';
 import { formatAUD } from '@/lib/money';
 
@@ -45,6 +46,10 @@ interface CatalogData {
     soldOut: boolean;
     isBestSeller: boolean;
     isMultiVariant: boolean;
+    pricingMode?: 'UNIT' | 'PER_PERSON';
+    minQuantity?: number;
+    baseGroupSize?: number;
+    linkedModifierGroups?: Array<{ modifierGroupId: string; scaleWithGuests: boolean }>;
     variants: Array<{
       id: string;
       name: string;
@@ -58,6 +63,13 @@ interface CatalogData {
       computedOutOfStock: boolean;
       isOrderable: boolean;
     }>;
+  }>;
+  modifierGroups?: Array<{
+    id: string;
+    name: string;
+    minSelect: number;
+    maxSelect: number;
+    required: boolean;
   }>;
   stations: Array<{ id: string; name: string; code: string }>;
 }
@@ -1048,9 +1060,22 @@ export function CatalogManager({ data }: { data: CatalogData }) {
                   spicyLevel: editingProd.spicyLevel,
                   isBestSeller: editingProd.isBestSeller,
                   isMultiVariant: editingProd.isMultiVariant,
+                  pricingMode: editingProd.pricingMode ?? 'UNIT',
+                  minQuantity: Math.max(1, editingProd.minQuantity ?? 1),
+                  baseGroupSize: Math.max(1, editingProd.baseGroupSize ?? 1),
                   active: editingProd.active,
                 });
                 if (res.ok) {
+                  if (editingProd.linkedModifierGroups) {
+                    const modRes = await setProductModifierGroupsAction({
+                      productId: editingProd.id,
+                      groups: editingProd.linkedModifierGroups,
+                    });
+                    if (!modRes.ok) {
+                      showMsg('err', modRes.error.message);
+                      return;
+                    }
+                  }
                   setEditingProd(null);
                   showMsg('ok', `Product "${res.data.name}" updated.`);
                   router.refresh();
@@ -1148,6 +1173,129 @@ export function CatalogManager({ data }: { data: CatalogData }) {
                 />
                 Multi-Variant Mode
               </label>
+            </div>
+
+            {/* Per-Person / Banquet Pricing & Minimum Guests */}
+            <div className="rounded-xl border border-border-warm bg-white p-3 space-y-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-smoke">
+                Quantity &amp; Banquet Per-Person Rules
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-smoke mb-1">
+                    Pricing Mode
+                  </label>
+                  <select
+                    value={editingProd.pricingMode ?? 'UNIT'}
+                    onChange={(e) =>
+                      setEditingProd({
+                        ...editingProd,
+                        pricingMode: e.target.value as 'UNIT' | 'PER_PERSON',
+                      })
+                    }
+                    className="w-full rounded-lg border border-border-warm bg-cream/60 px-2.5 py-1.5 text-xs font-semibold text-char"
+                  >
+                    <option value="UNIT">Standard Item</option>
+                    <option value="PER_PERSON">Per Person (Banquet)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-smoke mb-1">
+                    Min Qty / People
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={editingProd.minQuantity ?? 1}
+                    onChange={(e) =>
+                      setEditingProd({
+                        ...editingProd,
+                        minQuantity: Math.max(1, Number(e.target.value) || 1),
+                      })
+                    }
+                    className="w-full rounded-lg border border-border-warm bg-cream/60 px-2.5 py-1.5 font-mono text-xs text-char"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-smoke mb-1">
+                    Base Group Size
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={editingProd.baseGroupSize ?? 1}
+                    onChange={(e) =>
+                      setEditingProd({
+                        ...editingProd,
+                        baseGroupSize: Math.max(1, Number(e.target.value) || 1),
+                      })
+                    }
+                    className="w-full rounded-lg border border-border-warm bg-cream/60 px-2.5 py-1.5 font-mono text-xs text-char"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Linked Modifier Groups (Salads, Sauces, Banquet Choices) */}
+            {data.modifierGroups && data.modifierGroups.length > 0 && (
+              <div className="rounded-xl border border-border-warm bg-white p-3 space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-smoke">
+                  Attached Customization Groups (Salads, Sauces, Banquet Choices)
+                </div>
+                <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                  {data.modifierGroups.map((mg) => {
+                    const currentLinks = editingProd.linkedModifierGroups ?? [];
+                    const linked = currentLinks.find((l) => l.modifierGroupId === mg.id);
+                    return (
+                      <div
+                        key={mg.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-warm/70 bg-cream/40 px-2.5 py-1.5 text-xs"
+                      >
+                        <label className="flex items-center gap-2 font-semibold text-char">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(linked)}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? [...currentLinks, { modifierGroupId: mg.id, scaleWithGuests: false }]
+                                : currentLinks.filter((l) => l.modifierGroupId !== mg.id);
+                              setEditingProd({ ...editingProd, linkedModifierGroups: next });
+                            }}
+                            className="accent-ember"
+                          />
+                          <span>{mg.name}</span>
+                          <span className="font-mono text-[10px] text-smoke">
+                            ({mg.minSelect}–{mg.maxSelect})
+                          </span>
+                        </label>
+                        {linked && (
+                          <label className="inline-flex items-center gap-1 font-mono text-[10px] text-ember">
+                            <input
+                              type="checkbox"
+                              checked={linked.scaleWithGuests}
+                              onChange={(e) => {
+                                const next = currentLinks.map((l) =>
+                                  l.modifierGroupId === mg.id
+                                    ? { ...l, scaleWithGuests: e.target.checked }
+                                    : l
+                                );
+                                setEditingProd({ ...editingProd, linkedModifierGroups: next });
+                              }}
+                              className="accent-ember"
+                            />
+                            Scale w/ guests
+                          </label>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-4 text-xs font-bold text-char">
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"

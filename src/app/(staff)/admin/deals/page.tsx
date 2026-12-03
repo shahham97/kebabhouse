@@ -3,6 +3,7 @@ import { getStaffActor } from '@/lib/auth';
 import { getAdminDealsAndCoupons } from '@/modules/admin/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { DealsManager } from '@/components/admin/DealsManager';
+import { UpsellRulesManager } from '@/components/admin/UpsellRulesManager';
 
 export default async function AdminDealsPage() {
   const actor = await getStaffActor();
@@ -22,6 +23,12 @@ export default async function AdminDealsPage() {
           Create combo deals, promo coupons, and review active loyalty earning rules.
         </p>
       </div>
+
+      <UpsellRulesManager
+        upsellRules={data.upsellRules}
+        categories={data.upsellCategories}
+        products={data.upsellProducts}
+      />
 
       <DealsManager data={data} />
     </div>

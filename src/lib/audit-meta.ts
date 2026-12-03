@@ -45,6 +45,19 @@ const ACTION_LABELS: Record<string, string> = {
   'admin.catalog.toggleProductActive': 'Toggled product active status',
   'admin.catalog.toggleVariantActive': 'Toggled variant active status',
   'admin.catalog.toggleProductSoldOut': 'Toggled product sold-out status',
+  'admin.catalog.createModifierGroup': 'Created modifier group',
+  'admin.catalog.updateModifierGroup': 'Updated modifier group',
+  'admin.catalog.createModifierOption': 'Added modifier option / extra',
+  'admin.catalog.updateModifierOption': 'Updated modifier option / price',
+  'admin.catalog.toggleModifierOptionActive': 'Toggled modifier option active status',
+  'admin.catalog.setProductModifierGroups': 'Updated product customization groups',
+  'admin.catalog.assignModifierGroupToCategory': 'Assigned modifier group to category',
+
+  // Deals & Coupons
+  'admin.deals.createUpsellRule': 'Created paired item upsell deal',
+  'admin.deals.updateUpsellRule': 'Updated paired item upsell deal',
+  'admin.deals.toggleUpsellRule': 'Toggled paired item upsell deal',
+  'admin.deals.deleteUpsellRule': 'Deleted paired item upsell deal',
 
   // Stations
   'admin.stations.create': 'Created kitchen station',
