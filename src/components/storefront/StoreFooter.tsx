@@ -100,18 +100,18 @@ export function StoreFooter({ store, openingHours, footerNav }: StoreFooterProps
             <ul className="space-y-2.5 text-sm text-cream/80">
               <li className="flex items-start gap-2.5">
                 <MapPin className="h-4 w-4 shrink-0 text-ember mt-0.5" />
-                <span>{store.address || '148 King Street, Newtown NSW 2042'}</span>
+                <span>{store.address || 'Shop 9, 33 Hibberson Street, Gungahlin ACT 2912'}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 shrink-0 text-ember" />
                 <a href={`tel:${store.phone.replace(/[^0-9+]/g, '')}`} className="hover:text-saffron transition">
-                  {store.phone || '(02) 9876 5432'}
+                  {store.phone || '(02) 5136 1143'}
                 </a>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0 text-ember" />
                 <a href={`mailto:${store.email}`} className="hover:text-saffron transition">
-                  {store.email || 'hello@starkebab.com.au'}
+                  {store.email || 'info@starkebabhouse.au'}
                 </a>
               </li>
             </ul>
@@ -187,7 +187,7 @@ export function StoreFooter({ store, openingHours, footerNav }: StoreFooterProps
         </div>
 
         <div className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-cream/10 pt-6 text-xs text-cream/55">
-          <p>© {new Date().getFullYear()} {store.name}. Crafted with charcoal fire in Sydney, Australia.</p>
+          <p>© {new Date().getFullYear()} {store.name}. Crafted with charcoal fire in Gungahlin, Canberra ACT.</p>
           <div className="flex items-center gap-4">
             <Link href="/legal/privacy" className="hover:text-cream transition">
               Privacy

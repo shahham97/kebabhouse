@@ -129,7 +129,7 @@ export function LiveOrderTracker({ order }: { order: TrackedOrder }) {
   const stages = [
     {
       label: order.status === 'SCHEDULED' ? 'Scheduled & Confirmed' : 'Order Received',
-      sub: 'Sent to Newtown kitchen',
+      sub: 'Sent to Gungahlin kitchen',
       icon: CheckCircle2,
     },
     {
@@ -144,7 +144,7 @@ export function LiveOrderTracker({ order }: { order: TrackedOrder }) {
           ? order.driverName
             ? `Driver: ${order.driverName}`
             : 'Hot & packed for dispatch'
-          : 'Waiting at the Newtown counter',
+          : 'Waiting at the Gungahlin counter',
       icon: order.fulfilment === 'DELIVERY' ? Truck : PackageCheck,
     },
     {

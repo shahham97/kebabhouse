@@ -8,13 +8,13 @@ import { buildBreadcrumbJsonLd } from '@/lib/seo';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Contact, Opening Hours & Delivery Zones',
+  title: 'Contact, Hours & Gungahlin Delivery Zones (ACT 2912)',
   description:
-    'Find Star Kebab House’s phone number, address, opening hours, catering email, and local delivery postcodes. Order 100% Halal kebabs, HSP, pide & pizza online.',
+    'Visit Star Kebab House at Shop 9, 33 Hibberson Street, Gungahlin ACT 2912 or call (02) 5136 1143. Check opening hours, catering enquiries, and Canberra delivery postcodes (2911–2914).',
   alternates: { canonical: '/contact' },
   openGraph: {
-    title: 'Contact Star Kebab House — Hours, Location & Delivery',
-    description: 'Shop details, opening hours, phone, catering enquiries, and delivery zones.',
+    title: 'Contact Star Kebab House Gungahlin — Hours, Location & Delivery',
+    description: 'Shop 9/33 Hibberson St, Gungahlin ACT 2912 · (02) 5136 1143 · Opening hours & delivery zones.',
     url: '/contact',
   },
 };
@@ -40,8 +40,8 @@ export default async function ContactPage() {
           Visit {ctx.store.name}
         </h1>
         <p className="text-base text-smoke">
-          Questions about catering, allergens, or a live order? Call the shop directly or drop by
-          King Street.
+          Questions about catering, allergens, or a live order? Call us on (02) 5136 1143 or drop
+          by Shop 9, 33 Hibberson Street, Gungahlin.
         </p>
       </div>
 

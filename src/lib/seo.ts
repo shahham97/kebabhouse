@@ -33,34 +33,34 @@ export interface FaqEntry {
 
 export const STAR_KEBAB_FAQS: FaqEntry[] = [
   {
-    question: 'Is Star Kebab House 100% Halal certified?',
+    question: 'Where is Star Kebab House located in Gungahlin?',
     answer:
-      'Yes. All meats at Star Kebab House — including charcoal lamb, marinated chicken, beef skewers, Turkish salami, burgers, and Halal Snack Packs — are 100% Halal certified, with zero pork or alcohol on premises.',
+      'Star Kebab House is located at Shop 9, 33 Hibberson Street, Gungahlin ACT 2912, right in the heart of Gungahlin Town Centre near Marketplace Gungahlin in Canberra. You can call us directly on (02) 5136 1143.',
   },
   {
-    question: 'What is on the Star Kebab House menu?',
+    question: 'Is Star Kebab House Gungahlin 100% Halal certified?',
     answer:
-      'Our full Turkish & charcoal grill menu spans 15 categories: Kebab Rolls, Halal Snack Packs (Regular & Large), stone-baked Turkish Pides, 30+ Gourmet Pizzas, handmade Gozleme, Charcoal Mains & Skewers, Lunch Boxes, Turkish Burgers (including Camel Burger), Hot Entrees, Homemade Dips, Group Banquets, Sides, Turkish Bread, Kids Menu, Beverages, and Pistachio/Walnut Baklava.',
+      'Yes. All meats at Star Kebab House Gungahlin — including charcoal lamb, marinated chicken, beef skewers, Turkish salami, burgers, and Halal Snack Packs (HSP) — are 100% Halal certified, with zero pork or alcohol on premises.',
   },
   {
-    question: 'What comes in a Star Kebab House Halal Snack Pack (HSP)?',
+    question: 'Which Gungahlin and Canberra suburbs do you deliver to?',
     answer:
-      'Our Regular ($18) and Large ($22) Halal Snack Packs layer hot golden seasoned chips with freshly carved charcoal chicken, lamb, or mixed meat, melted cheese, and up to 3 sauces of your choice — including garlic, BBQ, chilli, aioli, garlic yoghurt, sweet chilli, peri peri, and tahini.',
+      'We offer fast local delivery across Gungahlin and surrounding North Canberra suburbs covering postcodes 2911, 2912, 2913, and 2914 — including Gungahlin, Franklin, Harrison, Crace, Mitchell, Palmerston, Amaroo, Bonner, Forde, Ngunnawal, Nicholls, Casey, Moncrieff, Taylor, Throsby, and Jacka.',
   },
   {
-    question: 'Do you offer vegetarian, vegan, and gluten-free options?',
+    question: 'What is on the Star Kebab House Gungahlin menu?',
     answer:
-      'Yes. We offer Falafel and Zucchini Kebab Rolls & Lunch Boxes, Spinach & Feta and Potato Gozleme, Vegetarian Pides & Gourmet Pizzas, Halloumi Pizza, Zaatar Pizzas, Grilled Vegetables, Homemade Dips (Hummus, Eggplant, Cucumber, Beetroot, Carrot), Dolma Vine Leaves, and a dedicated Vegetarian Banquet.',
+      'Our full 100% Halal Turkish & charcoal grill menu spans 15 categories: Kebab Rolls, Regular ($18) & Large ($22) Halal Snack Packs (HSP), 14 stone-baked Turkish Pides, 30+ Gourmet Pizzas, handmade Gozleme, Charcoal Mains & Skewers, Lunch Boxes, Turkish Burgers (including Camel Burger), Hot Entrees, Homemade Dips, Group Banquets, Sides, Turkish Bread, Kids Menu, Beverages, and Pistachio/Walnut Baklava.',
   },
   {
-    question: 'Can I order online for pickup, delivery, or scheduled pre-orders?',
+    question: 'Can I order direct online for pickup or delivery in Gungahlin?',
     answer:
-      'Yes! You can order directly on starkebabhouse.com.au for fast pickup or local delivery, either ASAP or scheduled up to 7 days in advance. Every order includes a live order tracking link so you can follow it from our charcoal grill to ready or out for delivery.',
+      'Yes! Order directly at starkebabhouse.com.au for fast pickup on Hibberson Street or local Gungahlin delivery — either ASAP or scheduled up to 7 days in advance — with live order tracking and no third-party app markups.',
   },
   {
-    question: 'Do you cater for groups and families with Turkish banquets?',
+    question: 'Do you offer vegetarian, vegan, and group banquet catering in Canberra?',
     answer:
-      'Yes. We offer 6 value Turkish Banquets starting from $25 per person — including Mixed Skewer Banquets, Vegetarian Banquets, Shaved Meat Banquets, and Pizza & Pide Lover Feasts for groups of 2 to 6+ people.',
+      'Yes. We serve Falafel & Zucchini Kebab Rolls, Spinach & Feta and Potato Gozleme, Vegetarian Pides & Pizzas, Halloumi Pizza, Dolma Vine Leaves, and Homemade Dips — plus 6 Turkish Group Banquets starting from $25 per person for 2 to 6+ guests.',
   },
 ];
 
@@ -134,12 +134,12 @@ export function buildRestaurantJsonLd(
       `${SITE_URL}/images/grill-plate.jpg`,
     ],
     description:
-      'Authentic 100% Halal Turkish charcoal-grilled kebabs, Halal Snack Packs (HSP), stone-baked Turkish pide, gourmet pizzas, handmade gozleme, charcoal skewers, banquets, and baklava. Order online for fast pickup or delivery.',
-    telephone: store.phone || '+61 2 9876 5432',
-    email: store.email || 'hello@starkebab.com.au',
+      'Authentic 100% Halal Turkish charcoal-grilled kebabs, Halal Snack Packs (HSP), stone-baked Turkish pide, gourmet pizzas, handmade gozleme, charcoal skewers, banquets, and baklava in Gungahlin, Canberra ACT. Order online for fast pickup or local delivery.',
+    telephone: store.phone || '+61 2 5136 1143',
+    email: store.email || 'info@starkebabhouse.au',
     priceRange: '$$',
     currenciesAccepted: 'AUD',
-    paymentAccepted: 'Cash, Credit Card, Debit Card, EFTPOS',
+    paymentAccepted: 'Cash, Credit Card, Debit Card, EFTPOS, PayPal',
     servesCuisine: [
       'Turkish',
       'Middle Eastern',
@@ -153,9 +153,27 @@ export function buildRestaurantJsonLd(
     ],
     address: {
       '@type': 'PostalAddress',
-      streetAddress: store.address || '148 King Street, Newtown NSW 2042',
+      streetAddress: store.address || 'Shop 9, 33 Hibberson Street',
+      addressLocality: 'Gungahlin',
+      addressRegion: 'ACT',
+      postalCode: '2912',
       addressCountry: 'AU',
     },
+    geo: {
+      '@type': 'GeoCoordinates',
+      latitude: -35.1857,
+      longitude: 149.1344,
+    },
+    hasMap:
+      'https://www.google.com/maps/search/?api=1&query=Shop+9%2C+33+Hibberson+Street%2C+Gungahlin+ACT+2912',
+    areaServed: [
+      { '@type': 'City', name: 'Gungahlin, ACT' },
+      { '@type': 'City', name: 'Canberra, ACT' },
+      { '@type': 'PostalAddress', postalCode: '2912', addressRegion: 'ACT', addressCountry: 'AU' },
+      { '@type': 'PostalAddress', postalCode: '2913', addressRegion: 'ACT', addressCountry: 'AU' },
+      { '@type': 'PostalAddress', postalCode: '2914', addressRegion: 'ACT', addressCountry: 'AU' },
+      { '@type': 'PostalAddress', postalCode: '2911', addressRegion: 'ACT', addressCountry: 'AU' },
+    ],
     hasMenu: `${SITE_URL}/menu`,
     acceptsReservations: false,
     potentialAction: {

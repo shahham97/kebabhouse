@@ -102,7 +102,7 @@ export const checkoutValidationSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['deliveryPostcode'],
-          message: 'Enter a valid 4-digit Australian postcode (e.g. 2042)',
+          message: 'Enter a valid 4-digit Australian postcode (e.g. 2912)',
         });
       }
     }

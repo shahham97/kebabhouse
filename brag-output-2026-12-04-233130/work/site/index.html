@@ -1,0 +1,803 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:'Barlow Condensed';font-weight:600;src:url(fonts/barlow-600.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:700;src:url(fonts/barlow-700.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:800;src:url(fonts/barlow-800.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:400 700;src:url(fonts/jakarta.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:500 700;src:url(fonts/jetbrains.woff2) format('woff2')}
+:root{--char:#1C1412;--char-soft:#2A1F1C;--cream:#FFF7EC;--cream-deep:#F4E6D2;--ember:#C8401E;--ember-dark:#A63316;--saffron:#F4A62A;--herb:#2F7D4A;--chilli:#B42318;--smoke:#6B5E55;--border-warm:#E5D5C0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#0E0A09}
+body{font-family:'Plus Jakarta Sans',sans-serif;color:var(--cream);-webkit-font-smoothing:antialiased}
+.d{font-family:'Barlow Condensed',sans-serif}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+#stage{position:absolute;inset:0;overflow:hidden;background:#0E0A09}
+.scene{position:absolute;inset:0;display:none;overflow:hidden}
+.abs{position:absolute}
+.cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+svg.i{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+#embers,#grain{position:absolute;inset:0;pointer-events:none}
+#grain{width:1920px;height:1080px;opacity:.06;mix-blend-mode:overlay;image-rendering:pixelated}
+#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 56%,rgba(0,0,0,.58) 100%)}
+#flash{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 45%,#fff3d6 0%,#f4a62a 55%,#c8401e 100%);opacity:0;mix-blend-mode:screen}
+#fadeblack{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+
+/* ---- shared text column (110px safe margin) ---- */
+.col{position:absolute;left:110px;top:0;bottom:0;width:580px;display:flex;flex-direction:column;justify-content:center}
+.lab{display:flex;align-items:center;gap:16px;font-family:'JetBrains Mono';font-weight:700;font-size:20px;letter-spacing:.22em;color:var(--saffron);text-transform:uppercase}
+.lab .rule{height:2px;width:54px;background:var(--saffron)}
+.hl{margin-top:24px;font-family:'Barlow Condensed';font-weight:800;font-size:112px;line-height:.91;text-transform:uppercase;letter-spacing:-.005em}
+.hl .ln{display:block;overflow:hidden;padding-bottom:.04em}
+.hl .ln>span{display:inline-block}
+.hl em{font-style:normal;color:var(--saffron)}
+.body{margin-top:26px;font-size:28px;line-height:1.4;color:rgba(255,247,236,.78);max-width:560px;font-weight:500}
+.sbg{position:absolute;inset:0;background:#120D0C}
+.sglow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 74% 46%,rgba(200,64,30,.24) 0%,rgba(200,64,30,0) 56%),radial-gradient(ellipse at 18% 88%,rgba(244,166,42,.11) 0%,rgba(244,166,42,0) 50%)}
+
+/* ---- progress rail ---- */
+#rail{position:absolute;left:110px;bottom:68px;display:flex;gap:14px;opacity:0}
+#rail .seg{width:124px}
+#rail .bar{height:3px;background:rgba(255,247,236,.16);border-radius:2px;overflow:hidden}
+#rail .bar i{display:block;height:100%;width:0;background:var(--saffron)}
+#rail .t{margin-top:9px;font-family:'JetBrains Mono';font-size:13px;font-weight:700;letter-spacing:.16em;color:rgba(255,247,236,.4)}
+
+/* ---- S1 toasts ---- */
+.toast{position:absolute;left:0;top:0;width:440px;border-radius:20px;border:1px solid rgba(244,166,42,.55);background:var(--char);box-shadow:0 30px 60px -20px rgba(0,0,0,.8),0 0 0 1px rgba(200,64,30,.4);overflow:hidden}
+.toast .in{padding:18px 20px 16px;display:flex;gap:14px}
+.toast .ic{width:48px;height:48px;border-radius:14px;background:var(--ember);display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:0 0 0 2px rgba(244,166,42,.5);position:relative}
+.toast .ic b{position:absolute;right:-4px;top:-4px;width:13px;height:13px;border-radius:50%;background:var(--saffron)}
+.toast .k{font-family:'JetBrains Mono';font-size:12px;font-weight:700;letter-spacing:.18em;color:var(--saffron);display:flex;gap:8px;align-items:center}
+.toast .k span{background:var(--char-soft);color:rgba(255,247,236,.75);letter-spacing:.04em;padding:2px 7px;border-radius:5px;font-weight:500}
+.toast .n{margin-top:3px;font-family:'Barlow Condensed';font-weight:800;font-size:30px;letter-spacing:.02em}
+.toast .n small{font-family:'JetBrains Mono';font-size:17px;color:var(--saffron);margin-left:10px;font-weight:700}
+.toast .s{font-size:14px;color:rgba(255,247,236,.8)}
+.toast .pb{height:4px;background:var(--char-soft)}
+.toast .pb i{display:block;height:100%;background:linear-gradient(90deg,var(--ember),var(--saffron),var(--ember));transform-origin:left}
+
+/* ---- S2 browser ---- */
+.win{position:absolute;border-radius:20px;overflow:hidden;background:#000;box-shadow:0 60px 120px -30px rgba(0,0,0,.92),0 0 0 1px rgba(255,247,236,.10)}
+.chrome{height:46px;background:#211816;display:flex;align-items:center;padding:0 18px;gap:9px;border-bottom:1px solid rgba(255,247,236,.07)}
+.chrome .dot{width:13px;height:13px;border-radius:50%;background:#3a2d29}
+.chrome .tab{margin-left:20px;height:30px;padding:0 16px;border-radius:8px;background:#2f2421;display:flex;align-items:center;gap:8px;font-size:13px;color:rgba(255,247,236,.85);font-weight:600}
+.chrome .tab img{height:18px}
+.chrome .url{margin-left:auto;font-family:'JetBrains Mono';font-size:12px;color:rgba(255,247,236,.45);background:#17110f;padding:5px 14px;border-radius:999px;border:1px solid rgba(255,247,236,.07)}
+.vp{position:relative;width:1440px;height:900px;transform-origin:0 0;overflow:hidden;background:var(--char)}
+.hero-grad1{position:absolute;inset:0;background:linear-gradient(90deg,#1C1412 0%,rgba(28,20,18,.88) 50%,rgba(28,20,18,.48) 100%)}
+.hero-grad2{position:absolute;inset:0;background:linear-gradient(0deg,#1C1412 0%,rgba(28,20,18,0) 50%,rgba(28,20,18,.45) 100%)}
+.nav{position:absolute;left:0;right:0;top:0;height:84px;display:flex;align-items:center;justify-content:space-between;padding:0 64px;background:rgba(28,20,18,.92);border-bottom:1px solid rgba(255,247,236,.08)}
+.nav img{height:56px}
+.nav .links{display:flex;gap:34px;font-family:'Barlow Condensed';font-weight:700;font-size:21px;letter-spacing:.06em;color:rgba(255,247,236,.85);text-transform:uppercase}
+.nav .cart{height:44px;padding:0 20px;border-radius:999px;background:var(--ember);display:flex;align-items:center;font-family:'Barlow Condensed';font-weight:800;font-size:20px;letter-spacing:.04em}
+.pill{display:inline-flex;align-items:center;gap:9px;border-radius:999px;border:1px solid rgba(244,166,42,.4);background:rgba(28,20,18,.85);padding:8px 18px;font-size:14px;font-weight:700;letter-spacing:.18em;color:var(--saffron);text-transform:uppercase}
+.h1{font-family:'Barlow Condensed';font-weight:800;font-size:112px;line-height:.95;text-transform:uppercase;letter-spacing:-.01em;text-shadow:0 4px 16px rgba(0,0,0,.4)}
+.btn{display:inline-flex;align-items:center;gap:11px;border-radius:999px;padding:18px 30px;font-family:'Barlow Condensed';font-weight:700;font-size:24px;letter-spacing:.04em;text-transform:uppercase}
+.btn.p{background:var(--ember);box-shadow:0 18px 36px -10px rgba(200,64,30,.45)}
+.btn.s{border:2px solid rgba(244,166,42,.7);background:rgba(28,20,18,.85);color:var(--saffron)}
+.trust{display:flex;gap:28px;font-size:15px;color:rgba(255,247,236,.75)}
+.trust span{display:flex;align-items:center;gap:7px}
+.trust svg{color:var(--saffron)}
+.fcard{position:absolute;border-radius:28px;overflow:hidden;border:1px solid rgba(244,166,42,.35);box-shadow:0 40px 80px -20px rgba(0,0,0,.7)}
+.fcard .lbl{position:absolute;left:18px;right:18px;bottom:18px;border-radius:18px;border:1px solid rgba(255,247,236,.15);background:rgba(28,20,18,.9);padding:12px 18px;display:flex;align-items:center;justify-content:space-between}
+.confpill{position:absolute;left:1270px;top:772px;border-radius:999px;background:var(--char);border:1.5px solid rgba(79,191,117,.75);box-shadow:0 24px 50px -12px rgba(0,0,0,.85),0 0 28px rgba(47,125,74,.38);padding:14px 24px;display:flex;align-items:center;gap:12px;opacity:0;z-index:35}
+.confpill .dotck{width:28px;height:28px;border-radius:50%;background:var(--herb);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--cream)}
+.confpill .txt{font-family:'JetBrains Mono';font-size:15px;font-weight:700;letter-spacing:.04em;color:var(--cream)}
+.confpill .txt b{color:#4fbf75}
+#cursor{position:absolute;left:0;top:0;width:34px;height:34px;pointer-events:none;opacity:0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5));z-index:50}
+.ripple{position:absolute;width:20px;height:20px;border-radius:50%;border:3px solid var(--saffron);opacity:0;pointer-events:none;z-index:49}
+
+/* ---- S3 split (705..1145 ticket, 215px corridor, 1360..1810 stations) ---- */
+.ticket{position:absolute;width:440px;border-radius:24px;background:#1B1513;border:2px solid rgba(255,247,236,.16);box-shadow:0 40px 80px -24px rgba(0,0,0,.85);overflow:hidden}
+.ticket .hd{padding:22px 22px 18px;border-bottom:1px solid rgba(255,247,236,.1)}
+.tag{display:inline-block;border-radius:9px;padding:3px 11px;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.ticket .row{display:flex;align-items:center;gap:13px;padding:16px 86px 16px 22px;border-bottom:1px solid rgba(255,247,236,.07);position:relative}
+.ticket .row:last-child{border-bottom:0}
+.ticket .q{font-family:'JetBrains Mono';font-weight:700;font-size:23px;color:var(--saffron);width:36px}
+.ticket .nm{font-weight:800;font-size:18px;line-height:1.2}
+.ticket .vr{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--saffron);margin-top:2px}
+.ticket .dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.ticket .sent{position:absolute;right:18px;top:50%;transform:translateY(-50%);font-family:'JetBrains Mono';font-size:11.5px;font-weight:700;letter-spacing:.12em;display:flex;align-items:center;gap:5px;opacity:0}
+.st{position:absolute;width:450px;height:160px;border-radius:22px;background:#17110F;border:2px solid rgba(255,247,236,.1);overflow:hidden;box-shadow:0 30px 60px -24px rgba(0,0,0,.8)}
+.st .bar{position:absolute;left:0;top:0;bottom:0;width:8px}
+.st .glow{position:absolute;inset:0;opacity:0}
+.st .top{position:absolute;left:28px;right:22px;top:18px;display:flex;align-items:center;justify-content:space-between}
+.st .name{font-family:'Barlow Condensed';font-weight:800;font-size:30px;letter-spacing:.03em;text-transform:uppercase;display:flex;align-items:center;gap:12px}
+.st .cnt{font-family:'JetBrains Mono';font-weight:700;font-size:18px;padding:3px 10px;border-radius:8px;background:rgba(0,0,0,.35)}
+.st .empty{position:absolute;left:28px;top:78px;font-size:16px;color:rgba(255,247,236,.35);font-weight:600}
+.st .item{position:absolute;left:28px;right:22px;top:68px;height:66px;border-radius:14px;background:rgba(255,247,236,.06);border:1px solid rgba(255,247,236,.1);display:flex;align-items:center;gap:12px;padding:0 16px;opacity:0}
+.st .item .q{font-family:'JetBrains Mono';font-weight:700;font-size:20px;color:var(--saffron)}
+.st .item .nm{font-weight:800;font-size:16.5px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .item .new{font-family:'JetBrains Mono';font-size:11px;font-weight:700;letter-spacing:.14em;padding:3px 8px;border-radius:6px;color:var(--char);flex-shrink:0}
+.chip{position:absolute;left:0;top:0;height:52px;border-radius:14px;background:#2A1F1C;border:1.5px solid;display:flex;align-items:center;gap:10px;padding:0 16px;font-weight:800;font-size:15.5px;white-space:nowrap;opacity:0;box-shadow:0 20px 40px -10px rgba(0,0,0,.8);z-index:20}
+.chip .q{font-family:'JetBrains Mono';color:var(--saffron);font-size:17px}
+#wires{position:absolute;inset:0;pointer-events:none}
+
+/* ---- S4 KDS ---- */
+.mon{position:absolute;border-radius:26px;background:#060404;padding:14px;box-shadow:0 60px 120px -30px rgba(0,0,0,.95),0 0 0 1px rgba(255,247,236,.10)}
+.mon .scr{position:relative;border-radius:14px;overflow:hidden;background:#120E0D}
+.kds{position:absolute;left:0;top:0;width:1400px;height:880px;transform-origin:0 0;background:#120E0D}
+.kds .hdr{background:#1A1311;border-bottom:1px solid rgba(255,247,236,.1);padding:16px 22px 14px}
+.kds .r1{display:flex;align-items:center;justify-content:space-between}
+.kds .r1 img{height:50px}
+.kds h1{font-family:'Barlow Condensed';font-weight:800;font-size:32px;line-height:1}
+.live{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;background:rgba(47,125,74,.22);color:#4fbf75}
+.live b{width:8px;height:8px;border-radius:50%;background:#3fae66}
+.clock{border-radius:12px;background:var(--char-soft);border:1px solid rgba(255,247,236,.1);padding:9px 16px;font-family:'JetBrains Mono';font-weight:700;font-size:17px;display:flex;align-items:center;gap:8px}
+.clock svg{color:var(--saffron)}
+.tabs{display:flex;gap:9px;margin-top:14px}
+.tabs .tb{display:flex;align-items:center;gap:8px;border-radius:12px;padding:8px 14px;font-weight:800;font-size:15px;background:var(--char-soft);border:1px solid rgba(255,247,236,.12)}
+.tabs .tb.on{background:var(--saffron);color:var(--char);border-color:var(--saffron)}
+.tabs .tb b{width:10px;height:10px;border-radius:50%}
+.tabs .tb i{font-style:normal;font-family:'JetBrains Mono';font-size:13px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.3)}
+.tabs .tb.on i{background:rgba(28,20,18,.2)}
+.allday{display:flex;gap:8px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,247,236,.1)}
+.allday .k{font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--saffron)}
+.allday span.c{border-radius:9px;background:var(--char-soft);border:1px solid rgba(255,247,236,.15);padding:4px 10px;font-size:13px;font-weight:700}
+.allday span.c i{font-style:normal;font-family:'JetBrains Mono';color:var(--saffron);margin-right:5px}
+.grid{position:relative;padding:20px 22px}
+.kt{position:absolute;top:20px;width:438px;border-radius:20px;border:2px solid rgba(255,247,236,.2);background:#1B1513;overflow:hidden;box-shadow:0 20px 40px -10px rgba(0,0,0,.7)}
+.kt.prep{border-color:var(--saffron);background:#1F1714}
+.kt .th{padding:16px;border-bottom:1px solid rgba(255,247,236,.1);display:flex;justify-content:space-between;gap:8px}
+.kt .num{font-family:'JetBrains Mono';font-weight:800;font-size:25px}
+.kt .meta{margin-top:6px;font-size:13px;color:rgba(255,247,236,.7)}
+.kt .meta b{color:rgba(255,247,236,.85)}
+.age{border-radius:12px;padding:6px 12px;font-family:'JetBrains Mono';font-weight:800;font-size:19px;height:fit-content}
+.strip{background:rgba(244,166,42,.2);border-bottom:1px solid rgba(244,166,42,.3);padding:7px 16px;font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--saffron);display:flex;align-items:center;gap:6px}
+.kt ul{list-style:none;padding:16px}
+.kt li{display:flex;gap:10px;align-items:baseline}
+.kt li .q{font-family:'JetBrains Mono';font-weight:800;font-size:25px;color:var(--saffron)}
+.kt li .nm{font-weight:800;font-size:21px;line-height:1.25}
+.kt li .vr{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--saffron)}
+.mods{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-left:36px}
+.mods span{border-radius:7px;background:rgba(255,247,236,.1);padding:3px 9px;font-size:14px;font-weight:600;color:rgba(255,247,236,.9)}
+.acts{padding:12px;background:rgba(0,0,0,.25);border-top:1px solid rgba(255,247,236,.1);display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts div{height:60px;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:8px;font-family:'Barlow Condensed';font-weight:800;font-size:21px;letter-spacing:.04em}
+.acts .pp{background:rgba(244,166,42,.25);color:rgba(244,166,42,.75);border:1px solid rgba(244,166,42,.4)}
+.acts .pp.go{background:var(--saffron);color:var(--char);border:0}
+.acts .rd{background:var(--herb);color:var(--cream)}
+.stamp{position:absolute;inset:0;background:rgba(47,125,74,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;opacity:0}
+.stamp .ck{width:86px;height:86px;border-radius:50%;background:var(--cream);color:var(--herb);display:flex;align-items:center;justify-content:center;font-size:52px}
+.stamp .w{font-family:'Barlow Condensed';font-weight:800;font-size:48px;letter-spacing:.05em}
+.ttoast{position:absolute;width:500px;border-radius:20px;background:var(--char);border:1.5px solid rgba(79,191,117,.65);box-shadow:0 40px 80px -20px rgba(0,0,0,.9),0 0 0 1px rgba(47,125,74,.5);overflow:hidden;opacity:0}
+.ttoast .in{display:flex;gap:16px;padding:20px 22px;align-items:center}
+.ttoast .ic{width:54px;height:54px;border-radius:15px;background:var(--herb);display:flex;align-items:center;justify-content:center;font-size:30px}
+.tap{position:absolute;width:64px;height:64px;border-radius:50%;background:rgba(255,247,236,.25);border:3px solid rgba(255,247,236,.85);opacity:0;z-index:40;pointer-events:none}
+
+/* ---- S5 phone + culinary cards ---- */
+.phone{position:absolute;width:430px;height:880px;border-radius:66px;background:#050303;padding:14px;box-shadow:0 70px 140px -30px rgba(0,0,0,.95),0 0 0 2px #2a2321,inset 0 0 0 2px #3a302d}
+.phone .scr{position:relative;width:100%;height:100%;border-radius:53px;overflow:hidden;background:var(--cream)}
+.isl{position:absolute;left:50%;top:12px;width:120px;height:34px;border-radius:20px;background:#000;transform:translateX(-50%);z-index:5}
+.sbar{height:54px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 30px 6px;font-size:15px;font-weight:700;color:var(--char)}
+.pnav{height:62px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:var(--char)}
+.pnav img{height:40px}
+.trk{margin:14px;border-radius:26px;background:var(--char);padding:22px 20px;color:var(--cream)}
+.trk .k{font-size:11px;font-weight:800;letter-spacing:.2em;color:var(--saffron)}
+.trk .o{font-family:'Barlow Condensed';font-weight:800;font-size:40px;text-transform:uppercase;margin-top:4px;letter-spacing:.02em}
+.trk .o span{color:var(--saffron);font-family:'JetBrains Mono';font-size:33px}
+.trk .sb{font-size:13px;color:rgba(255,247,236,.75);margin-top:2px}
+.stg{position:relative;margin-top:20px}
+.stg .ln{position:absolute;left:21px;top:22px;width:3px;height:240px;background:rgba(255,247,236,.15);border-radius:2px;overflow:hidden}
+.stg .ln i{display:block;width:100%;height:0;background:var(--saffron)}
+.sg{position:relative;display:flex;gap:14px;align-items:flex-start;height:80px}
+.sg .c{width:45px;height:45px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;background:#2A1F1C;color:rgba(255,247,236,.35);border:2px solid rgba(255,247,236,.15);flex-shrink:0;position:relative}
+.sg .c .pulse{position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--ember);opacity:0}
+.sg .t1{font-family:'Barlow Condensed';font-weight:800;font-size:22px;text-transform:uppercase;letter-spacing:.02em;margin-top:2px}
+.sg .t2{font-size:12.5px;color:rgba(255,247,236,.6)}
+.sum{margin:0 14px;border-radius:22px;background:#fff;border:1px solid var(--border-warm);padding:16px 18px;color:var(--char)}
+.sum .r{display:flex;justify-content:space-between;font-size:14px;padding:5px 0;font-weight:600}
+.sum .r span:last-child{font-family:'JetBrains Mono';font-weight:700}
+.sum .tot{border-top:1px solid var(--border-warm);margin-top:6px;padding-top:9px;font-weight:800;font-size:16px}
+.push{position:absolute;left:12px;right:12px;top:10px;border-radius:24px;background:rgba(245,238,228,.96);box-shadow:0 20px 40px -10px rgba(0,0,0,.5);padding:14px 16px;display:flex;gap:12px;align-items:center;color:var(--char);z-index:6;opacity:0}
+.push .ap{width:44px;height:44px;border-radius:11px;background:var(--char);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.push .ap img{width:40px}
+.push .a{font-size:12.5px;font-weight:800;display:flex;justify-content:space-between}
+.push .a span{font-weight:500;color:var(--smoke)}
+.push .b{font-size:14px;font-weight:600;margin-top:1px;line-height:1.3}
+.dish{position:absolute;left:1405px;width:405px;height:360px;border-radius:28px;overflow:hidden;border:1.5px solid rgba(244,166,42,.35);background:#17110F;box-shadow:0 45px 90px -24px rgba(0,0,0,.9)}
+.dish .cap{position:absolute;left:16px;right:16px;bottom:16px;border-radius:18px;border:1px solid rgba(255,247,236,.16);background:rgba(28,20,18,.92);padding:13px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dish .k{font-family:'JetBrains Mono';font-size:11px;font-weight:700;letter-spacing:.16em;color:var(--saffron);text-transform:uppercase}
+.dish .t{font-family:'Barlow Condensed';font-size:25px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;line-height:1.05;margin-top:2px}
+.dish .bdg{border-radius:999px;background:var(--ember);padding:5px 12px;font-family:'JetBrains Mono';font-size:11.5px;font-weight:700;white-space:nowrap}
+
+/* ---- S6 Outro halo ---- */
+#s6halo{position:absolute;left:460px;top:240px;width:1000px;height:600px;border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(244,166,42,.30) 0%,rgba(200,64,30,.12) 45%,rgba(0,0,0,0) 72%);mix-blend-mode:screen;opacity:0}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- ============ S1 HOOK ============ -->
+<div class="scene" id="s1">
+  <div id="s1wrap" class="abs" style="inset:0">
+    <img id="s1bg" class="cover" src="img/hero-kebab-steak-bg.jpg">
+    <div class="abs" style="inset:0;background:linear-gradient(90deg,#140E0C 0%,rgba(20,14,12,.92) 34%,rgba(20,14,12,.45) 64%,rgba(20,14,12,.55) 100%)"></div>
+    <div class="abs" style="inset:0;background:linear-gradient(0deg,rgba(14,10,9,.9) 0%,rgba(14,10,9,0) 40%)"></div>
+    <div class="abs" style="left:110px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;width:900px">
+      <div id="s1eye" class="pill" style="align-self:flex-start;font-size:19px;padding:10px 22px"><svg class="i" viewBox="0 0 24 24" style="color:var(--ember)"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg><span class="m" style="letter-spacing:.14em">FRI · 1:47 AM · KING ST, NEWTOWN</span></div>
+      <div class="d" style="margin-top:34px;font-weight:800;font-size:230px;line-height:.86;text-transform:uppercase;letter-spacing:-.01em">
+        <div style="overflow:hidden;padding-bottom:.03em"><div id="s1l1">The 2am</div></div>
+        <div style="overflow:hidden;padding-bottom:.03em"><div id="s1l2" style="color:var(--saffron)">Rush.</div></div>
+      </div>
+    </div>
+    <div id="toasts" class="abs" style="left:1370px;top:140px;width:440px;height:900px"></div>
+  </div>
+</div>
+
+<!-- ============ S2 THE DROP / STOREFRONT ============ -->
+<div class="scene" id="s2">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="col">
+    <div class="lab"><span>01</span><span class="rule"></span><span>Online Storefront</span></div>
+    <div class="hl"><span class="ln"><span>Order in</span></span><span class="ln"><span><em>seconds.</em></span></span></div>
+    <div class="body">Pickup or delivery, straight from the real menu.</div>
+  </div>
+  <div id="s2win" class="win" style="left:740px;top:155px;width:1070px">
+    <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="tab"><img src="img/logo-transparent.png">Star Kebab House</span><span class="url">starkebab.com.au</span></div>
+    <div style="width:1070px;height:668.75px;overflow:hidden;position:relative">
+      <div class="vp" id="s2vp" style="transform:scale(.743056)">
+        <img id="s2herobg" class="cover" src="img/hero-kebab-steak-bg.jpg" style="opacity:.55">
+        <div class="hero-grad1"></div><div class="hero-grad2"></div>
+        <div class="nav"><img src="img/logo-transparent.png"><div class="links"><span>Menu</span><span>Deals</span><span>Track Order</span><span>About</span></div><div class="cart" id="s2cart">Cart · 0</div></div>
+        <div class="abs" style="left:80px;top:160px;width:800px">
+          <div class="pill"><svg class="i" viewBox="0 0 24 24" style="color:var(--ember)"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>100% Halal · Ironbark Charcoal · Newtown</div>
+          <div class="h1" style="margin-top:26px">Carved off the <span style="color:var(--saffron)">charcoal</span> spit</div>
+          <p style="margin-top:24px;max-width:600px;font-size:19px;line-height:1.6;color:rgba(255,247,236,.85)">Hand-stacked lamb &amp; chicken doner roasted slow over live Australian ironbark, loaded Halal Snack Packs dripping in garlic toum, and blistered stone-baked Turkish pide.</p>
+          <div style="display:flex;gap:14px;margin-top:30px">
+            <div class="btn p"><svg class="i" viewBox="0 0 24 24"><path d="M3 9l1-5h16l1 5M4 9v11h16V9M9 20v-6h6v6"/></svg>Order Pickup<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div class="btn s" id="s2btn"><svg class="i" viewBox="0 0 24 24"><path d="M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg>Order Delivery</div>
+          </div>
+          <div class="trust" style="margin-top:22px">
+            <span><svg class="i" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>100% Halal Certified</span>
+            <span><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Open Fri–Sat till 2am</span>
+            <span><svg class="i" viewBox="0 0 24 24"><path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>148 King St, Newtown</span>
+          </div>
+        </div>
+        <div class="fcard" id="s2card" style="left:910px;top:200px;width:470px;height:352px">
+          <img class="cover" src="img/hero-grill.jpg">
+          <div class="abs" style="inset:0;background:linear-gradient(0deg,rgba(28,20,18,.7),rgba(28,20,18,0) 50%)"></div>
+          <div class="lbl"><div><div style="font-size:10px;font-weight:800;letter-spacing:.2em;color:var(--saffron)">FRESH OFF THE SPIT</div><div class="d" style="font-weight:800;font-size:22px;text-transform:uppercase;letter-spacing:.03em">Carved To Order Daily</div></div><span class="m" style="border-radius:999px;background:var(--ember);padding:5px 12px;font-size:12px;font-weight:700">100% Halal</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="confpill" id="confpill"><span class="dotck"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12l5 5 9-10"/></svg></span><span class="txt"><b>#SK-1042 Confirmed</b> · Sent to Till</span></div>
+</div>
+
+<!-- ============ S3 AUTO-SPLIT TILL ============ -->
+<div class="scene" id="s3">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="col" style="width:560px">
+    <div class="lab"><span>02</span><span class="rule"></span><span>Smart Routing</span></div>
+    <div class="hl" style="font-size:108px"><span class="ln"><span>One order.</span></span><span class="ln"><span>Every <em>station.</em></span></span></div>
+    <div class="body">Splits to Kebab, HSP, Oven &amp; Fryer automatically.</div>
+  </div>
+  <svg id="wires" viewBox="0 0 1920 1080"></svg>
+  <div class="ticket" id="tk" style="left:705px;top:256px">
+    <div class="hd">
+      <div style="display:flex;align-items:center;gap:10px"><span class="tag m" style="background:var(--char-soft);color:var(--saffron);border:1px solid rgba(244,166,42,.4)">TILL</span><span class="m" style="font-size:29px;font-weight:800">#SK-1042</span><span class="tag" style="background:var(--ember)">Delivery</span></div>
+      <div style="margin-top:8px;font-size:15px;color:rgba(255,247,236,.7)"><b style="color:rgba(255,247,236,.9)">Liam</b> · Paid online · Due 2:05 am</div>
+    </div>
+    <div id="tkrows"></div>
+  </div>
+  <div id="stations"></div>
+  <div id="chips"></div>
+</div>
+
+<!-- ============ S4 KDS ============ -->
+<div class="scene" id="s4">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="col">
+    <div class="lab"><span>03</span><span class="rule"></span><span>Kitchen Display</span></div>
+    <div class="hl"><span class="ln"><span>Tap <em>ready.</em></span></span><span class="ln"><span>Till knows.</span></span></div>
+    <div class="body">Every station synced — zero paper dockets.</div>
+  </div>
+  <div class="mon" id="mon" style="left:740px;top:155px">
+    <div class="scr" style="width:1070px;height:672.57px">
+      <div class="kds" id="kds" style="transform:scale(.764286)">
+        <div class="hdr">
+          <div class="r1">
+            <div style="display:flex;align-items:center;gap:14px"><img src="img/logo-transparent.png"><div><div style="display:flex;align-items:center;gap:10px"><h1>KEBAB STATION</h1><span class="live"><b></b>LIVE</span></div><div style="font-size:13px;color:rgba(255,247,236,.6);margin-top:4px">Star Kebab House · Kitchen Chef</div></div></div>
+            <div class="clock"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>01:49 am</div>
+          </div>
+          <div class="tabs">
+            <div class="tb on"><b style="background:#C8401E"></b>Kebab Station<i id="kcount">3</i></div>
+            <div class="tb"><b style="background:#F4A62A"></b>Snack Pack (HSP)<i>2</i></div>
+            <div class="tb"><b style="background:#D97706"></b>Pizza &amp; Pide Oven<i>2</i></div>
+            <div class="tb"><b style="background:#B42318"></b>Charcoal Grill<i>1</i></div>
+            <div class="tb"><b style="background:#2F7D4A"></b>Fryer &amp; Entrées<i>2</i></div>
+          </div>
+          <div class="allday"><span class="k">ALL-DAY:</span><span class="c"><i>4×</i>Signature Charcoal Kebab</span><span class="c"><i>1×</i>Crispy Falafel &amp; Hummus Wrap</span><span class="c"><i>2×</i>Extra Carved Meat</span></div>
+        </div>
+        <div class="grid" id="kgrid">
+          <div class="kt prep" id="kt0" style="left:22px">
+            <div class="th"><div><div style="display:flex;align-items:center;gap:8px"><span class="num">#SK-1042</span><span class="tag" style="background:var(--ember)">Delivery</span></div><div class="meta"><b>Liam</b> · Due 2:05 am</div></div><div class="age" style="background:var(--herb)">2m</div></div>
+            <div class="strip"><svg class="i" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>PREPARING NOW</div>
+            <ul><li><span class="q">2×</span><div><div class="nm">Signature Charcoal Kebab</div><div class="vr">Large Jumbo</div></div></li></ul>
+            <div class="mods" style="margin:-6px 16px 16px"><span>Charcoal Lamb</span><span>Garlic Toum</span><span>Extra Carved Meat</span></div>
+            <div class="acts"><div class="pp"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>PREPARING</div><div class="rd" id="rdbtn">READY</div></div>
+            <div class="stamp" id="stamp"><div class="ck"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12l5 5 9-10"/></svg></div><div class="w">READY</div></div>
+          </div>
+          <div class="kt" id="kt1" style="left:480px">
+            <div class="th"><div><div style="display:flex;align-items:center;gap:8px"><span class="num">#SK-1041</span><span class="tag" style="background:var(--cream);color:var(--char)">Pickup</span></div><div class="meta"><b>Aisha</b> · Due 2:01 am</div></div><div class="age" style="background:var(--herb)">5m</div></div>
+            <ul><li><span class="q">1×</span><div><div class="nm">Crispy Falafel &amp; Hummus Wrap</div><div class="vr">Large</div></div></li></ul>
+            <div class="mods" style="margin:-6px 16px 16px"><span>Mint Yoghurt</span><span>Fresh Tabouli</span></div>
+            <div class="acts"><div class="pp go">PREPARING</div><div class="rd">READY</div></div>
+          </div>
+          <div class="kt" id="kt2" style="left:938px">
+            <div class="th"><div><div style="display:flex;align-items:center;gap:8px"><span class="num">#SK-1039</span><span class="tag" style="background:var(--saffron);color:var(--char)">Dine-in · T4</span></div><div class="meta"><b>Noah</b> · Due 1:58 am</div></div><div class="age" style="background:var(--saffron);color:var(--char)">9m</div></div>
+            <ul><li><span class="q">2×</span><div><div class="nm">Signature Charcoal Kebab</div></div></li></ul>
+            <div class="mods" style="margin:-6px 16px 16px"><span>Mixed Lamb &amp; Chicken</span><span>House Chilli</span></div>
+            <div class="acts"><div class="pp go">PREPARING</div><div class="rd">READY</div></div>
+          </div>
+          <div class="kt" id="kt3" style="left:1396px">
+            <div class="th"><div><div style="display:flex;align-items:center;gap:8px"><span class="num">#SK-1043</span><span class="tag" style="background:var(--cream);color:var(--char)">Pickup</span></div><div class="meta"><b>Zara</b> · Due 2:08 am</div></div><div class="age" style="background:var(--herb)">1m</div></div>
+            <ul><li><span class="q">1×</span><div><div class="nm">Signature Charcoal Kebab</div><div class="vr">Large Jumbo</div></div></li></ul>
+            <div class="mods" style="margin:-6px 16px 16px"><span>Marinated Chicken</span><span>Smoky BBQ</span></div>
+            <div class="acts"><div class="pp go">PREPARING</div><div class="rd">READY</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="tap" id="tap"></div>
+    </div>
+  </div>
+  <div class="ttoast" id="ttoast" style="left:1290px;top:790px">
+    <div class="in"><div class="ic"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12l5 5 9-10"/></svg></div>
+      <div><div class="m" style="font-size:12px;font-weight:700;letter-spacing:.18em;color:#4fbf75">TILL · ORDER READY</div><div class="d" style="font-weight:800;font-size:32px;letter-spacing:.02em">#SK-1042 <span style="color:#4fbf75">READY</span></div><div style="font-size:14px;color:rgba(255,247,236,.75)">All 4 stations done · Hand to driver</div></div></div>
+  </div>
+</div>
+
+<!-- ============ S5 PHONE + FOOD ============ -->
+<div class="scene" id="s5">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div id="s5glow" class="abs" style="left:820px;top:120px;width:840px;height:840px;border-radius:50%;background:radial-gradient(circle,rgba(244,166,42,.22) 0%,rgba(200,64,30,.10) 40%,rgba(0,0,0,0) 70%)"></div>
+  <div class="col">
+    <div class="lab"><span>04</span><span class="rule"></span><span>Live Tracking</span></div>
+    <div class="hl"><span class="ln"><span>Watch it</span></span><span class="ln"><span><em>live.</em></span></span></div>
+    <div class="body">Instant push alerts &amp; live tracking link.</div>
+  </div>
+  <div class="phone" id="phone" style="left:930px;top:100px">
+    <div class="scr">
+      <div class="isl"></div>
+      <div class="push" id="push"><div class="ap"><img src="img/logo-transparent.png"></div><div style="flex:1"><div class="a">Star Kebab House<span>now</span></div><div class="b">Order #SK-1042 is hot, packed and out for delivery.</div></div></div>
+      <div class="sbar"><span>1:58</span><span style="letter-spacing:2px">●●● ▮</span></div>
+      <div class="pnav"><img src="img/logo-transparent.png"><span class="d" style="font-weight:800;font-size:17px;letter-spacing:.06em;color:var(--saffron)">TRACK ORDER</span></div>
+      <div class="trk">
+        <div class="k">LIVE ORDER TRACKER</div>
+        <div class="o">Order <span>#SK-1042</span></div>
+        <div class="sb">Delivery · Estimated ready around 2:05 am</div>
+        <div class="stg">
+          <div class="ln"><i id="pline"></i></div>
+          <div class="sg" id="sg0"><div class="c"><span class="pulse"></span><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></div><div><div class="t1">Order Received</div><div class="t2">Sent to Newtown kitchen</div></div></div>
+          <div class="sg" id="sg1"><div class="c"><span class="pulse"></span><svg class="i" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div><div><div class="t1">Preparing on the Grill</div><div class="t2">Carving off the charcoal spit</div></div></div>
+          <div class="sg" id="sg2"><div class="c"><span class="pulse"></span><svg class="i" viewBox="0 0 24 24"><path d="M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg></div><div><div class="t1">Out for Delivery</div><div class="t2">Hot &amp; packed for dispatch</div></div></div>
+          <div class="sg" id="sg3" style="height:50px"><div class="c"><span class="pulse"></span><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></div><div><div class="t1">Completed</div><div class="t2">Enjoy your charcoal feast!</div></div></div>
+        </div>
+      </div>
+      <div class="sum">
+        <div class="r"><span>2× Signature Charcoal Kebab</span><span>$37.00</span></div>
+        <div class="r"><span>1× Holy Trinity HSP · Large</span><span>$21.50</span></div>
+        <div class="r"><span>1× Meat Lovers Pizza · 13"</span><span>$24.50</span></div>
+        <div class="r"><span>1× Seasoned Golden Chips</span><span>$9.50</span></div>
+        <div class="r"><span>Delivery · Inner West Express</span><span>$4.95</span></div>
+        <div class="r tot"><span>Total</span><span>$97.45</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="dish" id="dish0" style="top:155px">
+    <img class="cover" src="img/hsp-box.jpg">
+    <div class="abs" style="inset:0;background:linear-gradient(0deg,rgba(20,14,12,.75) 0%,rgba(20,14,12,0) 55%)"></div>
+    <div class="cap"><div><div class="k">Snack Pack</div><div class="t">Holy Trinity HSP</div></div><span class="bdg">Hot &amp; Packed</span></div>
+  </div>
+  <div class="dish" id="dish1" style="top:555px">
+    <img class="cover" src="img/kebab-wrap.jpg">
+    <div class="abs" style="inset:0;background:linear-gradient(0deg,rgba(20,14,12,.75) 0%,rgba(20,14,12,0) 55%)"></div>
+    <div class="cap"><div><div class="k">Charcoal Spit</div><div class="t">Signature Charcoal Kebab</div></div><span class="bdg">100% Halal</span></div>
+  </div>
+</div>
+
+<!-- ============ S6 OUTRO ============ -->
+<div class="scene" id="s6">
+  <img id="s6bg" class="cover" src="img/hero-kebab-steak-bg.jpg">
+  <div class="abs" style="inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(14,10,9,.45) 0%,rgba(14,10,9,.92) 72%)"></div>
+  <div id="s6halo"></div>
+  <img id="s6logo" class="abs" src="img/logo-transparent.png" style="left:680px;top:130px;width:560px">
+  <div id="s6a" class="abs d" style="left:0;right:0;top:565px;text-align:center;font-weight:800;font-size:108px;text-transform:uppercase;letter-spacing:.02em;line-height:1">Order <span style="color:var(--saffron)">online.</span></div>
+  <div id="s6b" class="abs m" style="left:0;right:0;top:708px;text-align:center;font-size:24px;font-weight:700;letter-spacing:.16em;color:rgba(255,247,236,.86)">100% HALAL CERTIFIED &nbsp;·&nbsp; OPEN FRI–SAT TILL 2AM &nbsp;·&nbsp; 148 KING ST, NEWTOWN</div>
+</div>
+
+<canvas id="embers" width="1920" height="1080"></canvas>
+<div id="rail"></div>
+<div id="vignette"></div>
+<canvas id="grain" width="480" height="270"></canvas>
+<div id="flash"></div>
+<svg id="cursor" viewBox="0 0 24 24"><path d="M4 2l16 9.5-7 1.6 4.2 7.4-3 1.6-4.1-7.4L4 19z" fill="#fff" stroke="#1C1412" stroke-width="1.4" stroke-linejoin="round"/></svg>
+<div class="ripple" id="ripple"></div>
+<div id="fadeblack"></div>
+</div>
+
+<script>
+const BEAT = 60 / 115.0, DROP = 8 * BEAT, DUR = 21.30;
+const bt = n => DROP + n * BEAT;
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const p = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const oExpo = k => k >= 1 ? 1 : 1 - Math.pow(2, -10 * k);
+const oCub = k => 1 - Math.pow(1 - k, 3);
+const iCub = k => k * k * k;
+const ioCub = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const oBack = k => { const c = 1.5; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+const ICON_BELL = '<svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+const ICON_CHECK = '<svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12l5 5 9-10"/></svg>';
+
+const ENERGY = {
+  bass: [0.0006, 0.0019, 0.0026, 0.0025, 0.0051, 0.0045, 0.0037, 0.0022, 0.0122, 0.0163, 0.0072, 0.0052, 0.0097, 0.0138, 0.008, 0.0164, 0.1984, 0.4027, 0.2695, 0.1784, 0.1175, 0.0626, 0.0321, 0.0315, 0.0405, 0.0222, 0.009, 0.0067, 0.0093, 0.0092, 0.0049, 0.0113, 0.0341, 0.018, 0.0083, 0.008, 0.0146, 0.0077, 0.0047, 0.0022, 0.0023, 0.0021, 0.0011, 0.0021, 0.0032, 0.0056, 0.0069, 0.0939, 0.3738, 0.2936, 0.2033, 0.1289, 0.0698, 0.0339, 0.0218, 0.0146, 0.0064, 0.003, 0.0014, 0.0043, 0.0036, 0.0024, 0.0151, 0.0467, 0.0411, 0.0356, 0.0334, 0.0349, 0.033, 0.0312, 0.0306, 0.0436, 0.0358, 0.0308, 0.0303, 0.0368, 0.0289, 0.0201, 0.0528, 0.2965, 0.313, 0.23, 0.1629, 0.1052, 0.0592, 0.0351, 0.0598, 0.0474, 0.0368, 0.0319, 0.0238, 0.0163, 0.0077, 0.0088, 0.0258, 0.032, 0.036, 0.0271, 0.029, 0.0337, 0.0259, 0.0265, 0.0266, 0.0233, 0.0246, 0.0246, 0.0252, 0.0263, 0.0159, 0.0494, 0.2775, 0.4372, 0.4744, 0.4214, 0.3698, 0.3258, 0.3118, 0.3073, 0.2897, 0.2443, 0.2183, 0.1973, 0.1837, 0.1577, 0.0861, 0.1982, 0.9033, 1.0, 0.807, 0.6746, 0.526, 0.3866, 0.2791, 0.2224, 0.1457, 0.0808, 0.0406, 0.0826, 0.2836, 0.2388, 0.1919, 0.4818, 0.9383, 0.9417, 0.7163, 0.5704, 0.3684, 0.216, 0.1184, 0.1332, 0.2284, 0.1841, 0.1544, 0.1437, 0.1354, 0.067, 0.0654, 0.6844, 1.0, 0.9056, 0.7368, 0.5605, 0.3924, 0.2453, 0.113, 0.0535, 0.0242, 0.0097, 0.0049, 0.0037, 0.0028, 0.0054, 0.2046, 0.8434, 0.9366, 0.739, 0.6111, 0.4145, 0.2406, 0.14, 0.0695, 0.0286, 0.0111, 0.0058, 0.0072, 0.0063, 0.0045, 0.0217, 0.5699, 1.0, 0.9267, 0.7684, 0.5458, 0.472, 0.4597, 0.4077, 0.3623, 0.335, 0.2885, 0.1738, 0.2322, 0.367, 0.3846, 0.3992, 0.8732, 0.9567, 0.8211, 0.6643, 0.4841, 0.2811, 0.168, 0.1753, 0.3726, 0.3631, 0.353, 0.3448, 0.3111, 0.1916, 0.0912, 0.2731, 0.9203, 0.9797, 0.9602, 0.8403, 0.6763, 0.5164, 0.4175, 0.3591, 0.3075, 0.287, 0.2828, 0.2653, 0.2576, 0.2683, 0.2157, 0.5408, 0.9149, 0.9137, 0.71, 0.551, 0.3383, 0.2024, 0.1114, 0.0507, 0.0226, 0.0107, 0.0101, 0.0186, 0.0107, 0.0064, 0.0587, 0.7218, 0.9528, 0.8135, 0.6241, 0.4407, 0.2763, 0.1607, 0.199, 0.2463, 0.2182, 0.2064, 0.1943, 0.2327, 0.226, 0.1998, 0.315, 0.9023, 0.9572, 0.7368, 0.6764, 0.5634, 0.3372, 0.2584, 0.2115, 0.1923, 0.1362, 0.0674, 0.0306, 0.0239, 0.0267, 0.108, 0.561, 0.8997, 0.8747, 0.7463, 0.6082, 0.4675, 0.354, 0.1908, 0.09, 0.035, 0.0159, 0.008, 0.0059, 0.0072, 0.0058, 0.0924, 0.751, 0.9151, 0.7995, 0.6526, 0.4667, 0.27, 0.1603, 0.0846, 0.041, 0.0164, 0.007, 0.0055, 0.007, 0.0062, 0.0095, 0.3618, 0.9556, 1.0, 1.0, 0.8842, 0.661, 0.4245, 0.3745, 0.3736, 0.3584, 0.3626, 0.2282, 0.293, 0.3874, 0.3732, 0.3589, 0.6757, 0.9603, 0.9036, 0.7069, 0.5354, 0.3201, 0.1922, 0.1952, 0.3482, 0.3832, 0.3846, 0.3699, 0.3137, 0.1549, 0.0698, 0.2333, 0.7416, 1.0, 0.926, 0.657, 0.4576, 0.3123, 0.2761, 0.287, 0.2934, 0.2966, 0.2963, 0.2851, 0.2723, 0.2867, 0.2827, 0.4992, 1.0, 0.9804, 0.8043, 0.7228, 0.5455, 0.4084, 0.3145, 0.2546, 0.2265, 0.2219, 0.218, 0.2227, 0.2209, 0.1854, 0.1212, 0.6509, 1.0, 0.9204, 0.7789, 0.5923, 0.4183, 0.2929, 0.2196, 0.1876, 0.1047, 0.0548, 0.0284, 0.2143, 0.2634, 0.2002, 0.2593, 0.8481, 0.947, 0.7876, 0.6435, 0.4618, 0.2656, 0.1567, 0.0858, 0.1892, 0.2097, 0.1677, 0.1499, 0.1461, 0.0958, 0.048, 0.3338, 1.0, 0.9924, 0.7806, 0.6091, 0.4743, 0.3371, 0.1571, 0.0744, 0.0342, 0.014, 0.006, 0.0044, 0.0032, 0.0032, 0.0269, 0.5927, 0.8933, 0.8643, 0.6899, 0.5149, 0.3039, 0.1815, 0.1045, 0.0499, 0.0189, 0.0075, 0.0039, 0.0056, 0.0043, 0.0053, 0.2134, 1.0, 0.9983, 0.8434, 0.6426, 0.4805, 0.4656, 0.4341, 0.3749, 0.3467, 0.3285, 0.2278, 0.1543, 0.3327, 0.3782, 0.3856, 0.641, 1.0, 0.9508, 0.7224, 0.5682, 0.3571, 0.2097, 0.13, 0.2913, 0.3717, 0.3606, 0.3479, 0.3258, 0.2546, 0.1257, 0.1133, 0.6376, 0.9563, 0.9623, 0.9169, 0.7433, 0.5729, 0.4642, 0.372, 0.3202, 0.3027, 0.2815, 0.2666, 0.2637, 0.272, 0.2451, 0.2772, 0.8706, 0.9372, 0.7507, 0.6205, 0.4259, 0.2489, 0.1469, 0.0725, 0.0313, 0.0141, 0.0075, 0.0053, 0.0061, 0.0057, 0.0159, 0.3828, 0.9733, 0.8775, 0.7173, 0.5136, 0.3388, 0.2032, 0.1584, 0.2388, 0.2286, 0.2111, 0.198, 0.1967, 0.192, 0.1925, 0.1636, 0.6998, 0.9188, 0.8483, 0.7028, 0.652, 0.4083, 0.3073, 0.2186, 0.1931, 0.1611, 0.0905, 0.0425, 0.0238, 0.0201, 0.0425, 0.3081, 0.852, 0.8279, 0.8514, 0.6984, 0.5247, 0.3793, 0.2518, 0.1306, 0.0505, 0.0214, 0.0101, 0.0066, 0.0062, 0.0069, 0.0136, 0.445, 0.9045, 0.9223, 0.7207, 0.5622, 0.3463, 0.2054, 0.1123, 0.0492, 0.019, 0.0075, 0.0037, 0.0058, 0.005, 0.0054, 0.1044, 0.7559, 1.0, 1.0, 0.98, 0.7705, 0.5186, 0.386, 0.376, 0.3716, 0.359, 0.3125, 0.2016, 0.3895, 0.3744, 0.369, 0.4364, 0.9429, 0.9802, 0.7484, 0.61, 0.4053, 0.2374, 0.1568, 0.2914, 0.3762, 0.3824, 0.3805, 0.3438, 0.2281, 0.098, 0.1224, 0.3492, 0.3672, 0.3755, 0.372, 0.3669, 0.3353, 0.3303, 0.3164, 0.3102, 0.3091, 0.2991, 0.2882, 0.2819, 0.2869, 0.2778, 0.2793, 0.2719, 0.2673, 0.2566, 0.2515, 0.2432, 0.2387, 0.2346, 0.2244, 0.2169, 0.2179, 0.2207, 0.2143, 0.1912, 0.1539, 0.0862, 0.034, 0.0133, 0.0056, 0.0027, 0.0014, 0.0008, 0.0005, 0.0005, 0.0004, 0.0002, 0.0001, 0.0001, 0.0],
+  rms: [0.0029, 0.0168, 0.0528, 0.0989, 0.1149, 0.1139, 0.1035, 0.0946, 0.124, 0.1474, 0.1457, 0.1529, 0.2187, 0.2558, 0.2691, 0.3273, 0.429, 0.4364, 0.3074, 0.2167, 0.1653, 0.1383, 0.1146, 0.1364, 0.2232, 0.2446, 0.2495, 0.263, 0.263, 0.2485, 0.2221, 0.1695, 0.2114, 0.1654, 0.1367, 0.2101, 0.2663, 0.2846, 0.2772, 0.236, 0.1269, 0.0763, 0.0657, 0.0743, 0.0717, 0.0908, 0.1847, 0.328, 0.4215, 0.328, 0.2417, 0.1608, 0.0978, 0.0574, 0.038, 0.0671, 0.0719, 0.0421, 0.0432, 0.1141, 0.0954, 0.0508, 0.0775, 0.2167, 0.2646, 0.231, 0.217, 0.2261, 0.2231, 0.2113, 0.155, 0.1345, 0.0994, 0.0819, 0.1265, 0.233, 0.316, 0.3753, 0.429, 0.413, 0.3332, 0.267, 0.2022, 0.1441, 0.0961, 0.0661, 0.1849, 0.2797, 0.2991, 0.3241, 0.3012, 0.2773, 0.2603, 0.1893, 0.1553, 0.1677, 0.1503, 0.1609, 0.2447, 0.3118, 0.3262, 0.3305, 0.2706, 0.1568, 0.1224, 0.1075, 0.1072, 0.1157, 0.1025, 0.0885, 0.3393, 0.5592, 0.6104, 0.5332, 0.4652, 0.3973, 0.3585, 0.3141, 0.2829, 0.2429, 0.2283, 0.2097, 0.1964, 0.1601, 0.0924, 0.3362, 0.866, 1.0, 0.9796, 0.8181, 0.6456, 0.4945, 0.4032, 0.3581, 0.2783, 0.2039, 0.1726, 0.1808, 0.37, 0.4208, 0.443, 0.7563, 0.9641, 0.9445, 0.7512, 0.641, 0.4218, 0.2764, 0.1815, 0.2439, 0.3507, 0.3811, 0.3661, 0.3255, 0.2713, 0.2194, 0.3519, 0.8103, 1.0, 0.9759, 0.8143, 0.6358, 0.5383, 0.4295, 0.3588, 0.2225, 0.1154, 0.0806, 0.0849, 0.0934, 0.0859, 0.15, 0.4335, 0.8156, 0.8989, 0.8069, 0.6899, 0.4748, 0.2914, 0.1725, 0.115, 0.1042, 0.0665, 0.0479, 0.1122, 0.1208, 0.0719, 0.0595, 0.6984, 1.0, 0.9053, 0.7858, 0.6023, 0.5202, 0.5017, 0.4598, 0.4062, 0.3656, 0.3145, 0.2518, 0.3247, 0.4372, 0.4802, 0.6014, 0.9008, 0.896, 0.881, 0.7285, 0.5465, 0.3353, 0.2018, 0.2405, 0.4169, 0.4349, 0.435, 0.4207, 0.385, 0.3261, 0.2439, 0.4784, 0.8871, 0.9513, 0.982, 0.9022, 0.7309, 0.5838, 0.5222, 0.4324, 0.3646, 0.32, 0.2964, 0.285, 0.2958, 0.3031, 0.3297, 0.7539, 0.9013, 0.9196, 0.7641, 0.6289, 0.4048, 0.2457, 0.1485, 0.1204, 0.0931, 0.0693, 0.0931, 0.1939, 0.1361, 0.0969, 0.3417, 0.8205, 0.9752, 0.9245, 0.742, 0.5256, 0.3504, 0.2224, 0.2659, 0.3608, 0.3888, 0.3954, 0.4205, 0.46, 0.4631, 0.4465, 0.6323, 0.907, 0.9347, 0.7975, 0.7343, 0.6213, 0.4214, 0.3586, 0.3649, 0.3694, 0.3328, 0.3107, 0.2991, 0.2688, 0.2542, 0.3129, 0.7249, 0.8953, 0.9998, 0.8656, 0.7498, 0.6172, 0.4907, 0.349, 0.2124, 0.1168, 0.0827, 0.0773, 0.0848, 0.0818, 0.1387, 0.3849, 0.7914, 0.8944, 0.854, 0.728, 0.5321, 0.3225, 0.1991, 0.1184, 0.1089, 0.0719, 0.0559, 0.0966, 0.1188, 0.0811, 0.0612, 0.5204, 0.9502, 1.0, 1.0, 0.9582, 0.7241, 0.5102, 0.4327, 0.4077, 0.3808, 0.3536, 0.2323, 0.3573, 0.5013, 0.5321, 0.6285, 0.8573, 0.9146, 0.9268, 0.7641, 0.5955, 0.3778, 0.2349, 0.2776, 0.461, 0.508, 0.52, 0.477, 0.4023, 0.3139, 0.2438, 0.4402, 0.7541, 1.0, 0.9122, 0.7046, 0.5912, 0.4892, 0.4325, 0.4158, 0.3781, 0.3493, 0.3183, 0.2996, 0.3009, 0.3129, 0.3542, 0.6865, 0.966, 0.8795, 0.7709, 0.7101, 0.5509, 0.4125, 0.3033, 0.2466, 0.2269, 0.2164, 0.218, 0.2889, 0.266, 0.1969, 0.3105, 0.7553, 1.0, 1.0, 0.8894, 0.6847, 0.5277, 0.4241, 0.3725, 0.3337, 0.2175, 0.1652, 0.151, 0.3143, 0.4149, 0.4087, 0.5699, 0.8973, 0.9302, 0.8592, 0.7224, 0.5346, 0.3343, 0.215, 0.1414, 0.2683, 0.3513, 0.3306, 0.3167, 0.2879, 0.2385, 0.191, 0.5759, 1.0, 1.0, 0.8755, 0.7197, 0.5933, 0.4991, 0.4009, 0.2963, 0.1544, 0.0909, 0.0774, 0.0929, 0.0894, 0.1093, 0.329, 0.7755, 0.8816, 0.8922, 0.7414, 0.5874, 0.3531, 0.2149, 0.1224, 0.1107, 0.074, 0.0505, 0.0799, 0.117, 0.0859, 0.0556, 0.3607, 0.9188, 0.9427, 0.8467, 0.6769, 0.5498, 0.5244, 0.4989, 0.4414, 0.3809, 0.3371, 0.2738, 0.3215, 0.4341, 0.4863, 0.5148, 0.8326, 0.995, 0.9499, 0.7721, 0.6369, 0.4109, 0.2548, 0.1897, 0.376, 0.4796, 0.4859, 0.4718, 0.4258, 0.3655, 0.3001, 0.3861, 0.7422, 0.9225, 0.9347, 0.9361, 0.8347, 0.6697, 0.5587, 0.4655, 0.3772, 0.3397, 0.3179, 0.2888, 0.2807, 0.2996, 0.3118, 0.4968, 0.8502, 0.9123, 0.8482, 0.705, 0.4974, 0.306, 0.185, 0.1241, 0.1087, 0.0754, 0.0629, 0.1691, 0.1744, 0.1149, 0.1013, 0.6036, 0.9916, 0.9682, 0.8341, 0.6268, 0.4207, 0.2689, 0.2234, 0.3211, 0.3759, 0.4052, 0.4028, 0.4407, 0.4343, 0.4295, 0.512, 0.8438, 0.8739, 0.8976, 0.7465, 0.6897, 0.4805, 0.3774, 0.3506, 0.3945, 0.3721, 0.3236, 0.3002, 0.2781, 0.2642, 0.2317, 0.4703, 0.8167, 0.8805, 0.9162, 0.7522, 0.6035, 0.5047, 0.3962, 0.2765, 0.143, 0.089, 0.0746, 0.0824, 0.0798, 0.0988, 0.2009, 0.6845, 0.9125, 0.9246, 0.7628, 0.6409, 0.4044, 0.2433, 0.1421, 0.1159, 0.0917, 0.065, 0.0756, 0.1245, 0.1017, 0.067, 0.3497, 0.8204, 1.0, 1.0, 1.0, 0.8252, 0.5785, 0.446, 0.4049, 0.3853, 0.3483, 0.2917, 0.2562, 0.4232, 0.5026, 0.5532, 0.6994, 0.9039, 0.9324, 0.7988, 0.6893, 0.4646, 0.2839, 0.1835, 0.3448, 0.4689, 0.4971, 0.5045, 0.4468, 0.3596, 0.2918, 0.2021, 0.3579, 0.3945, 0.4037, 0.428, 0.4708, 0.4664, 0.4507, 0.4321, 0.3932, 0.3597, 0.3372, 0.3131, 0.2959, 0.3058, 0.3028, 0.2999, 0.289, 0.2669, 0.2426, 0.2381, 0.2344, 0.2317, 0.2243, 0.2151, 0.1997, 0.2035, 0.2107, 0.2087, 0.1906, 0.1513, 0.0973, 0.0567, 0.0353, 0.0239, 0.0159, 0.0113, 0.0092, 0.0067, 0.0048, 0.0041, 0.0031, 0.0021, 0.0016, 0.0008]
+};
+
+const SCENES = [
+  ['s1', 0, bt(0)],
+  ['s2', bt(0), bt(8)],
+  ['s3', bt(8), bt(16)],
+  ['s4', bt(16), bt(22)],
+  ['s5', bt(22), bt(28)],
+  ['s6', bt(28), DUR + 1],
+];
+
+/* ---------- S1 toasts (Beats 1, 2, 3, 4, 5) ---------- */
+const TOASTS = [
+  ['#SK-1042', '$97.45', 'Liam · Delivery · 5 items', 'WEB'],
+  ['#SK-1043', '$18.50', 'Zara · Pickup · 1 item', 'WEB'],
+  ['#SK-1044', '$42.40', 'Omar · Delivery · 3 items', 'WEB'],
+  ['#SK-1045', '$31.00', 'Mia · Pickup · 2 items', 'PHONE'],
+  ['#SK-1046', '$56.90', 'Noah · Delivery · 4 items', 'WEB'],
+];
+const TOAST_T = TOASTS.map((_, i) => (i + 1) * BEAT);
+TOASTS.forEach(([n, tot, s, ch]) => {
+  const d = document.createElement('div'); d.className = 'toast';
+  d.innerHTML = `<div class="in"><div class="ic">${ICON_BELL}<b></b></div><div style="min-width:0"><div class="k">NEW ORDER INCOMING<span>${ch}</span></div><div class="n">${n}<small>${tot}</small></div><div class="s">${s}</div></div></div><div class="pb"><i></i></div>`;
+  $('toasts').appendChild(d);
+});
+
+/* ---------- S3 ticket + stations ---------- */
+const ITEMS = [
+  { q: '2×', n: 'Signature Charcoal Kebab', v: 'Large Jumbo', st: 'Kebab Station', c: '#C8401E' },
+  { q: '1×', n: 'Holy Trinity Halal Snack Pack', v: 'Large', st: 'Snack Pack (HSP)', c: '#F4A62A' },
+  { q: '1×', n: 'Star Kebab Meat Lovers Pizza', v: 'Large 13"', st: 'Pizza & Pide Oven', c: '#D97706' },
+  { q: '1×', n: 'Seasoned Golden Chips', v: 'Large', st: 'Fryer & Entrées', c: '#2F7D4A' },
+];
+ITEMS.forEach((it, i) => {
+  const r = document.createElement('div'); r.className = 'row'; r.id = 'row' + i;
+  r.innerHTML = `<span class="dot" style="background:${it.c}"></span><span class="q">${it.q}</span><div><div class="nm">${it.n}</div><div class="vr">${it.v}</div></div><span class="sent" style="color:${it.c}">${ICON_CHECK}SENT</span>`;
+  $('tkrows').appendChild(r);
+  const s = document.createElement('div'); s.className = 'st'; s.id = 'st' + i;
+  s.style.left = '1360px'; s.style.top = (146 + i * 182) + 'px';
+  s.innerHTML = `<div class="glow" style="background:linear-gradient(90deg,${it.c}55,${it.c}00 70%)"></div><div class="bar" style="background:${it.c}"></div>
+    <div class="top"><div class="name"><span style="width:12px;height:12px;border-radius:50%;background:${it.c};display:inline-block"></span>${it.st}</div><span class="cnt m">0</span></div>
+    <div class="empty">Waiting for tickets…</div>
+    <div class="item"><span class="q">${it.q}</span><span class="nm">${it.n}</span><span class="new" style="background:${it.c}">NEW</span></div>`;
+  $('stations').appendChild(s);
+  const c = document.createElement('div'); c.className = 'chip'; c.id = 'chip' + i;
+  c.style.borderColor = it.c; c.style.color = '#FFF7EC';
+  c.innerHTML = `<span style="width:10px;height:10px;border-radius:50%;background:${it.c}"></span><span class="q">${it.q}</span>${it.n}`;
+  $('chips').appendChild(c);
+});
+const LAUNCH = ITEMS.map((_, i) => bt(10 + i));   // Beats 18, 19, 20, 21 (9.391, 9.913, 10.435, 10.957s)
+const FLY = 0.43;
+
+/* ---------- rail (S2..S5) ---------- */
+['STOREFRONT', 'TILL', 'KITCHEN', 'TRACKING'].forEach((l, i) => {
+  const s = document.createElement('div'); s.className = 'seg';
+  s.innerHTML = `<div class="bar"><i id="rb${i}"></i></div><div class="t" id="rt${i}">0${i + 1} ${l}</div>`;
+  $('rail').appendChild(s);
+});
+
+/* ---------- deterministic random ---------- */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(42);
+const EMBERS = Array.from({ length: 75 }, () => ({ x: R() * 1920, sp: 45 + R() * 115, ph: R() * 1080, sz: 1 + R() * 3.3, sw: 10 + R() * 42, f: .5 + R() * 1.5, a: .35 + R() * .65, hue: R() }));
+const ectx = $('embers').getContext('2d');
+function drawEmbers(t, amt) {
+  ectx.clearRect(0, 0, 1920, 1080);
+  if (amt <= 0) return;
+  ectx.globalCompositeOperation = 'lighter';
+  for (const e of EMBERS) {
+    const y = 1100 - ((e.ph + e.sp * t) % 1200);
+    const x = e.x + Math.sin(t * e.f + e.ph) * e.sw;
+    const life = clamp(Math.sin(((e.ph + e.sp * t) % 1200) / 1200 * Math.PI));
+    const flick = .65 + .35 * Math.sin(t * 9 * e.f + e.x);
+    const a = clamp(e.a * life * flick * amt);
+    const g = ectx.createRadialGradient(x, y, 0, x, y, e.sz * 4);
+    const col = e.hue > .5 ? '255,170,60' : '255,110,40';
+    g.addColorStop(0, `rgba(255,236,190,${a})`); g.addColorStop(.3, `rgba(${col},${a * .8})`); g.addColorStop(1, `rgba(${col},0)`);
+    ectx.fillStyle = g; ectx.beginPath(); ectx.arc(x, y, e.sz * 4, 0, 7); ectx.fill();
+  }
+  ectx.globalCompositeOperation = 'source-over';
+}
+const gctx = $('grain').getContext('2d'); const gimg = gctx.createImageData(480, 270);
+function drawGrain(frame) {
+  const r = rng(frame * 7919 + 1), d = gimg.data;
+  for (let i = 0; i < d.length; i += 4) { const v = r() * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  gctx.putImageData(gimg, 0, 0);
+}
+
+/* ---------- layout measurement (S3 wires) ---------- */
+let GEO = null;
+function measure() {
+  const s3 = $('s3'); const prev = s3.style.display; s3.style.display = 'block';
+  GEO = ITEMS.map((_, i) => {
+    const r = $('row' + i).getBoundingClientRect(), s = $('st' + i).getBoundingClientRect();
+    return { x0: r.right - 4, y0: r.top + r.height / 2, x1: s.left + 2, y1: s.top + s.height / 2, rx: r.left + 20, ry: r.top + r.height / 2 };
+  });
+  $('wires').innerHTML = GEO.map((g, i) => {
+    const mx = (g.x0 + g.x1) / 2;
+    return `<path id="w${i}" d="M${g.x0},${g.y0} C${mx},${g.y0} ${mx},${g.y1} ${g.x1},${g.y1}" stroke="${ITEMS[i].c}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".9"/><circle id="wd${i}" r="6" fill="${ITEMS[i].c}" cx="${g.x1}" cy="${g.y1}" opacity="0"/>`;
+  }).join('');
+  GEO.forEach((g, i) => { const w = $('w' + i); g.len = w.getTotalLength(); });
+  s3.style.display = prev;
+}
+function bez(g, k) {
+  const mx = (g.x0 + g.x1) / 2, u = 1 - k;
+  return { x: u * u * u * g.x0 + 3 * u * u * k * mx + 3 * u * k * k * mx + k * k * k * g.x1, y: u * u * u * g.y0 + 3 * u * u * k * g.y0 + 3 * u * k * k * g.y1 + k * k * k * g.y1 };
+}
+
+/* ---------- helpers ---------- */
+const S = (el, o) => { for (const k in o) el.style[k] = o[k]; };
+function colIn(scene, t, t0) {
+  const sc = $(scene);
+  const lab = sc.querySelector('.lab'), lns = sc.querySelectorAll('.hl .ln>span'), body = sc.querySelector('.body');
+  const a = oExpo(p(t, t0, t0 + .55));
+  S(lab, { opacity: a, transform: `translateX(${(1 - a) * -30}px)` });
+  lns.forEach((l, i) => { const k = oExpo(p(t, t0 + .06 + i * .09, t0 + .70 + i * .09)); l.style.transform = `translateY(${(1 - k) * 105}%)`; });
+  const b = oCub(p(t, t0 + .24, t0 + .82));
+  S(body, { opacity: b, transform: `translateY(${(1 - b) * 18}px)` });
+}
+function sceneExit(t, t1, el) {
+  const k = iCub(p(t, t1 - .18, t1));
+  S(el, { opacity: 1 - k, transform: `translateY(${-k * 22}px)` });
+}
+function moveCursor(x, y, show, pressed) {
+  S($('cursor'), { opacity: show, transform: `translate(${x - 6}px,${y - 3}px) scale(${pressed ? .86 : 1})` });
+}
+
+/* ================= RENDER ================= */
+function render(t, frame = Math.round(t * 30), isPoster = false) {
+  for (const [id, a, b] of SCENES) $(id).style.display = (t >= a && t < b) ? 'block' : 'none';
+  let ember = 0; moveCursor(0, 0, 0, 0); S($('ripple'), { opacity: 0 });
+
+  const idx = clamp(Math.round(t * 30), 0, ENERGY.bass.length - 1);
+  const bass = ENERGY.bass[idx];
+  const rms = ENERGY.rms[idx];
+
+  // Subtle audio-reactive radial glow breathing (+12% on bass)
+  document.querySelectorAll('.sglow').forEach(g => {
+    g.style.opacity = (0.9 + 0.14 * bass + 0.06 * rms).toFixed(3);
+    g.style.transform = `scale(${(1 + 0.03 * bass).toFixed(4)})`;
+  });
+
+  /* ---- S1: Hook (0.000s - 4.174s) ---- */
+  if (t < bt(0)) {
+    const fin = oCub(p(t, 0, .55));
+    // Anticipation tightening during 3.26s -> 4.174s pickup
+    const pre = iCub(p(t, 3.26, bt(0)));
+    S($('s1bg'), { transform: `scale(${1.07 + .08 * (t / bt(0))}) translateX(${-t * 5}px)`, filter: `brightness(${fin * (1 - .42 * pre)}) saturate(1.15) contrast(1.06)` });
+    S($('s1wrap'), { transform: `scale(${1 + .045 * pre})`, filter: `brightness(${1 - .38 * pre})` });
+    const e = oExpo(p(t, .14, .65)); S($('s1eye'), { opacity: e, transform: `translateY(${(1 - e) * 20}px)` });
+    const l1 = oExpo(p(t, .24, .92)), l2 = oExpo(p(t, .40, 1.08));
+    $('s1l1').style.transform = `translateY(${(1 - l1) * 102}%)`; $('s1l2').style.transform = `translateY(${(1 - l2) * 102}%)`;
+    const els = $('toasts').children;
+    for (let i = 0; i < els.length; i++) {
+      const ti = TOAST_T[i], k = oExpo(p(t, ti, ti + .42));
+      let stackIdx = 0; for (let j = i + 1; j < els.length; j++) stackIdx += oExpo(p(t, TOAST_T[j], TOAST_T[j] + .38));
+      const y = stackIdx * 136, op = k * clamp(1 - Math.max(0, stackIdx - 3.2) * .9) * (1 - .09 * stackIdx);
+      S(els[i], { opacity: op, transform: `translate(${(1 - k) * 76}px,${y}px) scale(${.94 + .06 * k})` });
+      els[i].querySelector('.pb i').style.transform = `scaleX(${clamp(1 - (t - ti) / 6)})`;
+    }
+    ember = fin * (1 - pre * .35);
+  }
+
+  /* ---- S2: Drop / Storefront Reveal (4.174s - 8.348s) ---- */
+  if (t >= bt(0) && t < bt(8)) {
+    const t0 = bt(0), t1 = bt(8);
+    colIn('s2', t, t0 + .05);
+    const w = oExpo(p(t, t0, t0 + .70));
+    S($('s2win'), { opacity: w, transform: `perspective(2400px) translate(${(1 - w) * 110}px,${(1 - w) * 34}px) rotateY(${lerp(-14, -5.5, w) + 2 * p(t, t0, t1)}deg) scale(${lerp(.92, 1, w)})`, transformOrigin: '0% 50%' });
+    S($('s2herobg'), { transform: `scale(${1.04 + .03 * p(t, t0, t1)})` });
+    S($('s2card'), { transform: `translateY(${Math.sin((t - t0) * 2.2) * 7}px)` });
+    // Cursor glides and clicks Order Delivery on Beat 13 (bt(5) = 6.7826s)
+    const br = $('s2btn').getBoundingClientRect();
+    const tx = br.left + br.width * .55, ty = br.top + br.height * .55;
+    const clickT = bt(5); // 6.7826s
+    const m = ioCub(p(t, clickT - 1.10, clickT - .12));
+    const pressed = t >= clickT && t < clickT + .12;
+    moveCursor(lerp(1720, tx, m), lerp(960, ty, m), oCub(p(t, clickT - 1.15, clickT - .90)) * (1 - iCub(p(t, t1 - .25, t1))), pressed);
+    const hov = p(t, clickT - .22, clickT - .06);
+    S($('s2btn'), { background: hov ? `rgba(244,166,42,${hov})` : 'rgba(28,20,18,.85)', color: hov > .5 ? '#1C1412' : '#F4A62A', transform: `scale(${pressed ? .96 : 1})` });
+    const rk = p(t, clickT, clickT + .5);
+    if (rk > 0 && rk < 1) S($('ripple'), { opacity: (1 - rk) * .9, transform: `translate(${tx - 10}px,${ty - 10}px) scale(${1 + rk * 5})` });
+    // Confirmation pill pops right after click (6.86s)
+    const cp = oExpo(p(t, clickT + .08, clickT + .55));
+    S($('confpill'), { opacity: cp, transform: `translateY(${(1 - cp) * 26}px) scale(${lerp(.94, 1, cp)})` });
+    $('s2cart').textContent = t >= clickT + .08 ? 'Cart · 5' : 'Cart · 0';
+    sceneExit(t, t1, $('s2').querySelector('.col'));
+    if (t > t1 - .18) {
+      const k2 = 1 - iCub(p(t, t1 - .18, t1));
+      $('s2win').style.opacity = k2;
+      $('confpill').style.opacity = cp * k2;
+      moveCursor(0, 0, 0, 0);
+    }
+    ember = .32;
+  }
+
+  /* ---- S3: Auto-Split Till (8.348s - 12.522s) ---- */
+  if (t >= bt(8) && t < bt(16)) {
+    const t0 = bt(8), t1 = bt(16);
+    colIn('s3', t, t0 + .05);
+    const c = oExpo(p(t, t0, t0 + .65));
+    S($('tk'), { opacity: c, transform: `translateY(${(1 - c) * 55}px) scale(${lerp(.95, 1, c)})` });
+    ITEMS.forEach((it, i) => {
+      const s = oExpo(p(t, t0 + .12 + i * .07, t0 + .72 + i * .07));
+      const st = $('st' + i);
+      const L = LAUNCH[i], A = L + FLY;
+      const arrive = p(t, A, A + .42);
+      const glow = t >= A ? Math.exp(-(t - A) * 3.4) : 0;
+      S(st, { opacity: s, transform: `translateX(${(1 - s) * 76}px) scale(${1 + glow * .03})`, borderColor: glow > .02 ? `${it.c}` : 'rgba(255,247,236,.1)', boxShadow: `0 30px 60px -24px rgba(0,0,0,.8), 0 0 ${40 * glow}px ${it.c}` });
+      st.querySelector('.glow').style.opacity = glow * .9 + (t >= A ? .24 : 0);
+      st.querySelector('.cnt').textContent = t >= A ? '1' : '0';
+      st.querySelector('.empty').style.opacity = 1 - oCub(p(t, A, A + .14));
+      const ia = oExpo(arrive); S(st.querySelector('.item'), { opacity: ia, transform: `translateX(${(1 - ia) * -28}px)` });
+      // Bezier wire
+      const w = $('w' + i), g = GEO[i];
+      const wd = oCub(p(t, L - .04, L + FLY));
+      w.style.strokeDasharray = g.len; w.style.strokeDashoffset = g.len * (1 - wd);
+      w.style.opacity = .88 * (t1 - t > .18 ? 1 : 1 - iCub(p(t, t1 - .18, t1)));
+      $('wd' + i).setAttribute('opacity', t >= A ? 1 : 0);
+      // Ticket row state
+      const row = $('row' + i), sent = oCub(p(t, L, L + .28));
+      row.style.opacity = 1 - .42 * sent; row.querySelector('.sent').style.opacity = sent;
+      row.style.background = t > L - .08 && t < A + .18 ? `${it.c}22` : 'transparent';
+      // Flying chip
+      const f = p(t, L, A); const chip = $('chip' + i);
+      if (f > 0 && f < 1) {
+        const e = ioCub(f); const pt = bez({ ...g, x0: g.rx + 150, y0: g.y0 }, e);
+        const sc = 1 + Math.sin(e * Math.PI) * .08;
+        S(chip, { opacity: clamp(f * 6) * clamp((1 - f) * 6), transform: `translate(${pt.x - 150}px,${pt.y - 26}px) scale(${sc})` });
+      } else chip.style.opacity = 0;
+    });
+    sceneExit(t, t1, $('s3').querySelector('.col'));
+    if (t > t1 - .18) { const k = 1 - iCub(p(t, t1 - .18, t1)); ['tk', 'stations', 'wires'].forEach(id => $(id).style.opacity = k); } else { $('stations').style.opacity = 1; $('wires').style.opacity = 1; }
+    ember = .22;
+  }
+
+  /* ---- S4: Live Kitchen KDS -> Till Ready (12.522s - 15.652s) ---- */
+  if (t >= bt(16) && t < bt(22)) {
+    const t0 = bt(16), t1 = bt(22);
+    colIn('s4', t, t0 + .05);
+    const m = oExpo(p(t, t0, t0 + .68));
+    S($('mon'), { opacity: m, transform: `perspective(2400px) translate(${(1 - m) * 100}px,${(1 - m) * 28}px) rotateY(${lerp(-12, -5, m) + 1.5 * p(t, t0, t1)}deg) scale(${lerp(.93, 1, m)})`, transformOrigin: '0% 50%' });
+    const tapT = bt(18);   // Beat 26 (13.565s)
+    const rd = $('rdbtn').getBoundingClientRect(), scr = $('mon').querySelector('.scr').getBoundingClientRect();
+    const tk = p(t, tapT - .22, tapT + .42);
+    const tapEl = $('tap');
+    const tw = (t >= tapT - .22 && t < tapT + .42);
+    S(tapEl, { opacity: tw ? (tk < .36 ? oCub(tk / .36) : 1 - p(tk, .36, 1)) : 0, left: `${(rd.left - scr.left) + rd.width / 2 - 32}px`, top: `${(rd.top - scr.top) + rd.height / 2 - 32}px`, transform: `scale(${t < tapT ? 1.3 - .3 * oCub(tk / .36) : .8 + .9 * p(t, tapT, tapT + .42)})` });
+    S($('rdbtn'), { transform: `scale(${t >= tapT && t < tapT + .14 ? .95 : 1})`, filter: `brightness(${t >= tapT - .08 && t < tapT + .28 ? 1.25 : 1})` });
+    const sp = oBack(p(t, tapT + .04, tapT + .36));
+    S($('stamp'), { opacity: clamp(p(t, tapT + .02, tapT + .16)) });
+    $('stamp').querySelector('.ck').style.transform = `scale(${sp})`;
+    $('kt0').style.borderColor = t > tapT ? '#2F7D4A' : '';
+    // Collapse #SK-1042 on Beat 27 (bt(19) = 14.087s)
+    const colT = bt(19);
+    const col = ioCub(p(t, colT, colT + .45));
+    S($('kt0'), { opacity: 1 - col, transform: `scale(${1 - .08 * col})` });
+    ['kt1', 'kt2', 'kt3'].forEach(id => $(id).style.transform = `translateX(${-458 * col}px)`);
+    $('kcount').textContent = t > colT + .2 ? '2' : '3';
+    // Till READY toast slides in on Beat 27
+    const tt = oExpo(p(t, colT, colT + .52));
+    S($('ttoast'), { opacity: tt, transform: `translateY(${(1 - tt) * 44}px) scale(${lerp(.95, 1, tt)})` });
+    sceneExit(t, t1, $('s4').querySelector('.col'));
+    if (t > t1 - .18) { const k = 1 - iCub(p(t, t1 - .18, t1)); $('mon').style.opacity = k; $('ttoast').style.opacity = k; }
+    ember = .22;
+  }
+
+  /* ---- S5: Customer Live Tracker + Dish Cards (15.652s - 18.783s) ---- */
+  if (t >= bt(22) && t < bt(28)) {
+    const t0 = bt(22), t1 = bt(28);
+    colIn('s5', t, t0 + .05);
+    const ph = oExpo(p(t, t0, t0 + .72));
+    const fl = Math.sin((t - t0) * 1.8) * 6;
+    S($('phone'), { opacity: ph, transform: `translateY(${(1 - ph) * 130 + fl}px) rotate(${lerp(-7, -2.5, ph)}deg)` });
+    S($('s5glow'), { opacity: ph, transform: `scale(${.9 + .1 * ph})` });
+    // Two floating culinary dish cards on the right
+    ['dish0', 'dish1'].forEach((id, i) => {
+      const dk = oExpo(p(t, t0 + .14 + i * .14, t0 + .78 + i * .14));
+      const dFl = Math.sin((t - t0) * 1.7 + i * 1.8) * 6;
+      S($(id), { opacity: dk, transform: `translate(${(1 - dk) * 70}px,${(1 - dk) * 30 + dFl}px) scale(${lerp(.95, 1, dk)})` });
+    });
+    // Stages advance: Out for Delivery on Beat 31.5 (bt(23.5)), push banner on Beat 32.5 (bt(24.5))
+    const s2 = bt(23.5), s3 = bt(24.5);
+    const fill = 80 * oCub(p(t, t0 + .15, t0 + .55)) + 80 * oCub(p(t, s2 - .22, s2 + .18));
+    $('pline').style.height = fill + 'px';
+    const doneAt = [t0, s2 - .04, 99, 99], activeAt = [t0 - 1, t0 + .35, s2 + .08, 99];
+    for (let i = 0; i < 4; i++) {
+      const c = $('sg' + i).querySelector('.c'), pu = c.querySelector('.pulse');
+      const done = (t >= doneAt[i] && i < 2) || i === 0, active = !done && t >= activeAt[i];
+      if (done) S(c, { background: 'var(--saffron)', color: 'var(--char)', borderColor: 'var(--saffron)' });
+      else if (active) S(c, { background: 'var(--ember)', color: 'var(--cream)', borderColor: 'var(--ember)' });
+      else S(c, { background: '#2A1F1C', color: 'rgba(255,247,236,.35)', borderColor: 'rgba(255,247,236,.15)' });
+      const ph2 = ((t - activeAt[i]) % 1.2) / 1.2;
+      S(pu, { opacity: active ? (1 - ph2) * .8 : 0, transform: `scale(${1 + ph2 * .5})` });
+      $('sg' + i).style.opacity = (done || active) ? 1 : .55;
+      const pop = active ? oBack(p(t, activeAt[i], activeAt[i] + .32)) : 1;
+      c.style.transform = `scale(${active ? lerp(.7, 1, pop) : 1})`;
+    }
+    const pu = oExpo(p(t, s3, s3 + .48));
+    S($('push'), { opacity: clamp(pu * 1.5), transform: `translateY(${(1 - pu) * -120}px)` });
+    sceneExit(t, t1, $('s5').querySelector('.col'));
+    if (t > t1 - .18) {
+      const k = 1 - iCub(p(t, t1 - .18, t1));
+      $('phone').style.opacity = k;
+      $('dish0').style.opacity = k;
+      $('dish1').style.opacity = k;
+    }
+    ember = .26;
+  }
+
+  /* ---- S6: Brand Outro (18.783s - 21.300s) ---- */
+  if (t >= bt(28)) {
+    const t0 = bt(28);
+    const k = oExpo(p(t, t0, t0 + .55));
+    const chord = bt(30); // Beat 38 (19.826s): final guitar stinger chord
+    const flare = Math.exp(-Math.max(0, t - chord) * 4.2) * (t >= chord ? 1 : 0);
+    S($('s6bg'), { transform: `scale(${1.14 - .05 * p(t, t0, DUR)})`, filter: `brightness(${(.75 + .14 * flare) * k}) saturate(1.12)` });
+    S($('s6logo'), { opacity: clamp(k * 2), transform: `scale(${lerp(1.22, 1, k) * (1 + .02 * p(t, t0, DUR))})`, filter: `blur(${(1 - k) * 9}px) drop-shadow(0 20px 50px rgba(0,0,0,.7))` });
+    const a = oExpo(p(t, t0 + .12, t0 + .62)), b = oCub(p(t, t0 + .28, t0 + .78));
+    S($('s6a'), { opacity: a, transform: `translateY(${(1 - a) * 26}px)`, textShadow: `0 0 ${40 * flare}px rgba(244,166,42,${0.55 * flare})` });
+    S($('s6b'), { opacity: b, transform: `translateY(${(1 - b) * 18}px)` });
+    // Warm radial halo pulse on Beat 38 final stinger chord
+    S($('s6halo'), { opacity: clamp(k * 0.45 + 0.55 * flare), transform: `scale(${1 + 0.14 * flare})` });
+    ember = 1 + 0.45 * flare;
+  }
+
+  /* ---- Progress Rail (S2..S5) ---- */
+  const r0 = bt(0), r1 = bt(28);
+  const rv = t >= r0 && t < r1 ? oCub(p(t, r0 + .18, r0 + .60)) * (1 - iCub(p(t, r1 - .20, r1))) : 0;
+  $('rail').style.opacity = rv;
+  for (let i = 0; i < 4; i++) {
+    const a = [bt(0), bt(8), bt(16), bt(22)][i], b = [bt(8), bt(16), bt(22), bt(28)][i];
+    $('rb' + i).style.width = (p(t, a, b) * 100) + '%';
+    $('rt' + i).style.color = t >= a && t < b ? '#F4A62A' : (t >= b ? 'rgba(255,247,236,.65)' : 'rgba(255,247,236,.35)');
+  }
+
+  /* ---- Global Layers ---- */
+  drawEmbers(t, ember * (1 + 0.14 * bass));
+  drawGrain(frame);
+
+  let fl = 0;
+  if (!isPoster) {
+    if (t >= bt(0)) fl = Math.max(fl, .88 * Math.exp(-(t - bt(0)) * 7));
+    if (t >= bt(28)) fl = Math.max(fl, .45 * Math.exp(-(t - bt(28)) * 7));
+  }
+  $('flash').style.opacity = fl;
+
+  if (isPoster) {
+    $('fadeblack').style.opacity = 0;
+  } else {
+    const finFade = 1 - oCub(p(t, 0, .20));
+    const foutFade = iCub(p(t, 20.95, DUR));
+    $('fadeblack').style.opacity = clamp(finFade + foutFade);
+  }
+}
+
+window.__ready = (async () => {
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+  measure();
+  render(0);
+  return true;
+})();
+</script>
+</body>
+</html>

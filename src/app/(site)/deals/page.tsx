@@ -13,13 +13,13 @@ import { buildBreadcrumbJsonLd } from '@/lib/seo';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Deals, Combos & Promo Codes — Save on Kebabs, HSP & Pizzas',
+  title: 'Gungahlin Deals, Combos & Promo Codes — Save on Kebabs, HSP & Pizzas',
   description:
-    'Save on 100% Halal kebab combos, family banquets, Halal Snack Packs, Turkish pides, and gourmet pizzas with active Star Kebab House deals and promo codes.',
+    'Save on 100% Halal kebab combos, family banquets, Halal Snack Packs, Turkish pides, and gourmet pizzas in Gungahlin, Canberra ACT with active Star Kebab House deals and promo codes.',
   alternates: { canonical: '/deals' },
   openGraph: {
-    title: 'Star Kebab House Deals & Promo Codes',
-    description: 'Exclusive online combos, group banquets, and instant promo codes at checkout.',
+    title: 'Star Kebab House Gungahlin Deals & Promo Codes',
+    description: 'Exclusive online combos, group banquets, and instant promo codes at checkout in Gungahlin ACT.',
     url: '/deals',
   },
 };
@@ -52,7 +52,7 @@ export default async function DealsPage() {
         />
         <div className="relative max-w-2xl space-y-3">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron/20 px-3 py-1 text-xs font-bold uppercase tracking-widest text-saffron">
-            <Flame className="h-3.5 w-3.5" /> Sydney Charcoal Value
+            <Flame className="h-3.5 w-3.5" /> Gungahlin Charcoal Value
           </span>
           <h1 className="font-display text-4xl sm:text-6xl font-extrabold uppercase tracking-wide leading-none">
             Deals, Combos &amp; <span className="text-saffron">Promo Codes</span>

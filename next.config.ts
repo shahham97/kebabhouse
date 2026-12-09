@@ -30,6 +30,11 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
+        source: '/(.*)',
+        has: [{ type: 'host', value: '(?<host>.*\\.vercel\\.app)' }],
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+      {
         source: '/images/:path*',
         headers: [
           {
@@ -38,6 +43,16 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+    ];
+  },
+  async redirects() {
+    return [
+      { source: '/order-now', destination: '/menu', permanent: true },
+      { source: '/about-us', destination: '/about', permanent: true },
+      { source: '/contact-us', destination: '/contact', permanent: true },
+      { source: '/privacy-policy', destination: '/legal/privacy', permanent: true },
+      { source: '/terms-and-conditions', destination: '/legal/terms', permanent: true },
+      { source: '/terms-of-use', destination: '/legal/terms', permanent: true },
     ];
   },
 };

@@ -374,7 +374,7 @@ export function SettingsManager({ data }: { data: SettingsData }) {
                 required
                 value={zPostcodes}
                 onChange={(e) => setZPostcodes(e.target.value)}
-                placeholder="2000,2010,2015,2042"
+                placeholder="2911,2912,2913,2914"
                 className="mt-1 w-full rounded-xl border border-border-warm bg-cream px-3 py-2 font-mono text-sm text-char"
               />
             </div>

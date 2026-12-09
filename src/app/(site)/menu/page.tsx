@@ -14,14 +14,14 @@ import { buildBreadcrumbJsonLd, buildMenuJsonLd } from '@/lib/seo';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Full Menu — 100% Halal Kebabs, HSP, Turkish Pide, Gourmet Pizza & Skewers',
+  title: 'Full Menu — 100% Halal Kebabs, HSP, Turkish Pide & Pizza in Gungahlin',
   description:
-    'Explore Star Kebab House’s full 100% Halal menu: Kebab Rolls, Regular & Large Halal Snack Packs (HSP), 14 Turkish Pides, 30+ Gourmet Pizzas, Gozleme, Charcoal Skewers, Burgers, Banquets, Dips & Baklava. Order online in AUD.',
+    'Explore Star Kebab House Gungahlin’s full 100% Halal menu: Kebab Rolls, Regular & Large Halal Snack Packs (HSP), 14 Turkish Pides, 30+ Gourmet Pizzas, Gozleme, Charcoal Skewers, Burgers, Banquets, Dips & Baklava. Order online in Canberra ACT.',
   alternates: { canonical: '/menu' },
   openGraph: {
-    title: 'Star Kebab House Full Menu — 100% Halal Kebabs, HSP, Pide & Pizza',
+    title: 'Star Kebab House Gungahlin Full Menu — 100% Halal Kebabs, HSP, Pide & Pizza',
     description:
-      '119 authentic Turkish & charcoal grill dishes across 15 categories. Order online for fast pickup or local delivery.',
+      'Authentic Turkish & charcoal grill dishes across 15 categories in Gungahlin ACT 2912. Order online for fast pickup or local delivery.',
     url: '/menu',
   },
 };

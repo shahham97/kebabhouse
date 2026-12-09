@@ -138,7 +138,7 @@ export default async function HomePage() {
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-saffron/40 bg-char/85 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-saffron">
                 <Flame className="h-3.5 w-3.5 text-ember" />
-                100% Halal · Ironbark Charcoal · Newtown
+                100% Halal · Ironbark Charcoal · Gungahlin ACT
               </div>
 
               {/* Smaller screens: floating showcase card right below eyebrow */}
@@ -181,7 +181,7 @@ export default async function HomePage() {
                   <Clock className="h-4 w-4 text-saffron" /> Open Fri–Sat till 2am
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4 text-saffron" /> 148 King St, Newtown
+                  <MapPin className="h-4 w-4 text-saffron" /> Shop 9, 33 Hibberson St, Gungahlin ACT
                 </span>
               </div>
 
@@ -353,7 +353,7 @@ export default async function HomePage() {
             <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-ember">
-                  Newtown Favourites
+                  Gungahlin Favourites
                 </p>
                 <h2 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-wide text-char">
                   Crowd Best Sellers
@@ -461,8 +461,8 @@ export default async function HomePage() {
                 Open Late Fri–Sat 2am
               </h3>
               <p className="text-sm leading-relaxed text-smoke">
-                Craving a loaded HSP after a night on King Street? Our charcoal pit stays fired up
-                until 2:00am every Friday and Saturday.
+                Craving a loaded HSP or fresh Turkish pide in Gungahlin? Our charcoal grill stays fired up
+                late every Friday and Saturday night.
               </p>
             </div>
           </div>
@@ -476,7 +476,7 @@ export default async function HomePage() {
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-ember">Visit Us</p>
               <h2 className="font-display text-4xl font-extrabold uppercase tracking-wide text-char">
-                King Street, Newtown
+                Hibberson Street, Gungahlin ACT
               </h2>
             </div>
 
@@ -575,7 +575,7 @@ export default async function HomePage() {
               Frequently Asked Questions
             </h2>
             <p className="text-sm text-smoke max-w-xl mx-auto">
-              Halal certification, late-night Sydney trading hours, delivery zones, and pre-orders at Star Kebab House.
+              Halal certification, Gungahlin opening hours, Canberra delivery zones (2911–2914), and direct online pre-orders at Star Kebab House.
             </p>
           </div>
           <FaqAccordion items={STAR_KEBAB_FAQS} />

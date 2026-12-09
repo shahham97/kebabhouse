@@ -50,7 +50,7 @@ export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
     showHalalBadge: true,
     showSpicyBadges: true,
     timeFormat: '12h',
-    heroEyebrow: '100% Halal · Ironbark Charcoal · Newtown',
+    heroEyebrow: '100% Halal · Ironbark Charcoal · Gungahlin ACT',
     menuLayout: 'grid',
   },
 };

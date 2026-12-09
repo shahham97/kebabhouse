@@ -28,9 +28,9 @@ async function main() {
       name: 'Star Kebab',
       slug: 'star-kebab',
       abn: '51 824 753 556',
-      phone: '(02) 9876 5432',
-      email: 'hello@starkebab.com.au',
-      address: '148 King Street, Newtown NSW 2042',
+      phone: '(02) 5136 1143',
+      email: 'info@starkebabhouse.au',
+      address: 'Shop 9, 33 Hibberson Street, Gungahlin ACT 2912',
       timezone: 'Australia/Sydney',
       currency: 'AUD',
       gstRatePct: 10,
@@ -79,8 +79,8 @@ async function main() {
   if (existingZones === 0) {
     await prisma.deliveryZone.createMany({
       data: [
-        { storeId: store.id, name: 'Inner West Express', postcodes: '2042,2043,2044,2048,2050', feeCents: 495, minOrderCents: 2000, travelMinutes: 18 },
-        { storeId: store.id, name: 'Sydney CBD & Surrounds', postcodes: '2000,2007,2008,2009,2010,2015,2016', feeCents: 695, minOrderCents: 2500, travelMinutes: 25 },
+        { storeId: store.id, name: 'Gungahlin Express', postcodes: '2912,2911', feeCents: 495, minOrderCents: 2000, travelMinutes: 18 },
+        { storeId: store.id, name: 'North Canberra & Surrounds', postcodes: '2913,2914', feeCents: 695, minOrderCents: 2500, travelMinutes: 25 },
       ],
     });
   }

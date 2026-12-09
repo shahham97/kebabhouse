@@ -505,7 +505,7 @@ export function CheckoutForm({
                       setPostcodeInput(e.target.value);
                       setPostcodeError(null);
                     }}
-                    placeholder="e.g. 2042, 2000, 2010"
+                    placeholder="e.g. 2912, 2913, 2914"
                     className="flex-1 rounded-xl border border-border-warm bg-cream/40 px-3.5 py-2.5 text-sm font-mono text-char focus:border-ember focus:outline-none"
                   />
                   <button
@@ -562,7 +562,7 @@ export function CheckoutForm({
                     type="text"
                     value={deliverySuburb}
                     onChange={(e) => setDeliverySuburb(e.target.value)}
-                    placeholder="e.g. Newtown"
+                    placeholder="e.g. Gungahlin"
                     className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
                   />
                 </div>

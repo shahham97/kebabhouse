@@ -6,14 +6,14 @@ import { getStorefrontContext } from '@/modules/storefront/queries';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
 
 export const metadata = {
-  title: 'About Star Kebab House — 100% Halal Turkish Charcoal Grill & Pide',
+  title: 'About Star Kebab House Gungahlin — 100% Halal Turkish Charcoal Grill & Pide',
   description:
-    'Learn the story behind Star Kebab House: 100% Halal-certified meats cooked over live charcoal, 24-hour fermented Turkish pide dough, handmade gozleme, and house-made dips & sauces prepared fresh daily.',
+    'Learn the story behind Star Kebab House in Gungahlin, Canberra ACT: 100% Halal-certified meats cooked over live charcoal, 24-hour fermented Turkish pide dough, handmade gozleme, and house-made dips & sauces prepared fresh daily.',
   alternates: { canonical: '/about' },
   openGraph: {
-    title: 'About Star Kebab House — 100% Halal Turkish Charcoal Grill',
+    title: 'About Star Kebab House Gungahlin — 100% Halal Turkish Charcoal Grill',
     description:
-      'Hand-marinated 100% Halal meats, stone-baked Turkish pide, and fresh sauces made daily.',
+      'Hand-marinated 100% Halal meats, stone-baked Turkish pide, and fresh sauces made daily on Hibberson Street, Gungahlin.',
     url: '/about',
   },
 };
@@ -34,13 +34,13 @@ export default async function AboutPage() {
       <section className="grid grid-cols-1 gap-10 lg:grid-cols-2 items-center">
         <div className="space-y-5">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-ember/10 px-3.5 py-1 text-xs font-bold uppercase tracking-widest text-ember">
-            <Flame className="h-3.5 w-3.5" /> Est. Newtown, Sydney
+            <Flame className="h-3.5 w-3.5" /> Gungahlin, Canberra ACT
           </span>
           <h1 className="font-display text-5xl sm:text-6xl font-extrabold uppercase tracking-wide text-char leading-[0.95]">
             Fire, Craft &amp; <span className="text-ember">Real Charcoal</span>
           </h1>
           <p className="text-base leading-relaxed text-smoke">
-            {ctx.store.name} started with a simple promise on King Street: never compromise on the
+            {ctx.store.name} started with a simple promise in Gungahlin: never compromise on the
             fire. Every morning we hand-marinate 100% Australian Halal lamb shoulder and free-range
             chicken thighs in sumac, oregano, Aleppo pepper, and cold-pressed olive oil, then roast
             them slow over live ironbark charcoal.
@@ -83,7 +83,7 @@ export default async function AboutPage() {
         </div>
         <div className="rounded-2xl border border-border-warm bg-white p-6 space-y-2">
           <Clock className="h-7 w-7 text-ember" />
-          <h2 className="font-display text-2xl font-bold uppercase text-char">Late-Night Newtown</h2>
+          <h2 className="font-display text-2xl font-bold uppercase text-char">Heart of Gungahlin</h2>
           <p className="text-sm text-smoke">
             Open 7 days a week from 11am, staying fired up until 2:00am every Friday and Saturday
             night.

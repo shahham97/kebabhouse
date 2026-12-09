@@ -1,0 +1,1078 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:'Barlow Condensed';font-weight:600;src:url(fonts/barlow-600.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:700;src:url(fonts/barlow-700.woff2) format('woff2')}
+@font-face{font-family:'Barlow Condensed';font-weight:800;src:url(fonts/barlow-800.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:400 700;src:url(fonts/jakarta.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:500 700;src:url(fonts/jetbrains.woff2) format('woff2')}
+:root{--char:#1C1412;--char-soft:#2A1F1C;--cream:#FFF7EC;--cream-deep:#F4E6D2;--ember:#C8401E;--ember-dark:#A63316;--saffron:#F4A62A;--herb:#2F7D4A;--chilli:#B42318;--smoke:#6B5E55;--border-warm:#E5D5C0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#0E0A09}
+body{font-family:'Plus Jakarta Sans',sans-serif;color:var(--cream);-webkit-font-smoothing:antialiased}
+.d{font-family:'Barlow Condensed',sans-serif}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+#stage{position:absolute;inset:0;overflow:hidden;background:#0E0A09}
+.scene{position:absolute;inset:0;display:none;overflow:hidden}
+.abs{position:absolute}
+.cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+svg.i{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+#embers,#grain{position:absolute;inset:0;pointer-events:none}
+#grain{width:1080px;height:1920px;opacity:.055;mix-blend-mode:overlay;image-rendering:pixelated}
+#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 50%,rgba(0,0,0,.62) 100%)}
+#flash{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 45%,#fff3d6 0%,#f4a62a 55%,#c8401e 100%);opacity:0;mix-blend-mode:screen}
+#fadeblack{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:80}
+.sbg{position:absolute;inset:0;background:#120D0C}
+.sglow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 52% 55%,rgba(200,64,30,.24) 0%,rgba(200,64,30,0) 58%),radial-gradient(ellipse at 25% 18%,rgba(244,166,42,.12) 0%,rgba(244,166,42,0) 48%)}
+
+/* ---- Shared Reels Editorial Header (x:68..1012, top:155..510) ---- */
+.hdrcol{position:absolute;left:68px;top:155px;width:944px}
+.lab{display:flex;align-items:center;gap:14px;font-family:'JetBrains Mono';font-weight:700;font-size:20px;letter-spacing:.20em;color:var(--saffron);text-transform:uppercase}
+.lab .rule{height:2px;width:54px;background:var(--saffron)}
+.hl{margin-top:20px;font-family:'Barlow Condensed';font-weight:800;font-size:102px;line-height:.90;text-transform:uppercase;letter-spacing:-.005em}
+.hl .ln{display:block;overflow:hidden;padding-bottom:.04em}
+.hl .ln>span{display:inline-block}
+.hl em{font-style:normal;color:var(--saffron)}
+.body{margin-top:18px;font-size:26px;line-height:1.35;color:rgba(255,247,236,.78);font-weight:500}
+
+/* ---- 8-segment Reels Progress Rail ---- */
+#rail{position:absolute;left:68px;top:1690px;width:944px;display:flex;gap:10px;opacity:0;z-index:30}
+#rail .seg{flex:1;min-width:0}
+#rail .bar{height:3px;background:rgba(255,247,236,.16);border-radius:2px;overflow:hidden}
+#rail .bar i{display:block;height:100%;width:0;background:var(--saffron)}
+#rail .t{margin-top:8px;font-family:'JetBrains Mono';font-size:11px;font-weight:700;letter-spacing:.10em;color:rgba(255,247,236,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- Shared UI Icons & Badges ---- */
+.pill{display:inline-flex;align-items:center;gap:10px;border-radius:999px;border:1px solid rgba(244,166,42,.45);background:rgba(28,20,18,.88);padding:10px 20px;font-size:15px;font-weight:700;letter-spacing:.16em;color:var(--saffron);text-transform:uppercase}
+.tag{display:inline-block;border-radius:9px;padding:4px 12px;font-size:13.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+
+/* ---- S1 Toasts ---- */
+.toast{position:absolute;left:0;top:0;width:944px;border-radius:22px;border:1.5px solid rgba(244,166,42,.58);background:rgba(28,20,18,.95);box-shadow:0 28px 60px -18px rgba(0,0,0,.85),0 0 0 1px rgba(200,64,30,.38);overflow:hidden}
+.toast .in{padding:22px 26px 20px;display:flex;align-items:center;gap:20px}
+.toast .ic{width:58px;height:58px;border-radius:16px;background:var(--ember);display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:0 0 0 2px rgba(244,166,42,.5);position:relative;flex-shrink:0}
+.toast .ic b{position:absolute;right:-4px;top:-4px;width:14px;height:14px;border-radius:50%;background:var(--saffron)}
+.toast .k{font-family:'JetBrains Mono';font-size:13.5px;font-weight:700;letter-spacing:.16em;color:var(--saffron);display:flex;gap:10px;align-items:center}
+.toast .k span{background:var(--char-soft);color:rgba(255,247,236,.8);letter-spacing:.05em;padding:2px 9px;border-radius:6px;font-weight:600}
+.toast .n{margin-top:4px;font-family:'Barlow Condensed';font-weight:800;font-size:38px;letter-spacing:.02em;line-height:1}
+.toast .n small{font-family:'JetBrains Mono';font-size:22px;color:var(--saffron);margin-left:14px;font-weight:700}
+.toast .s{margin-top:4px;font-size:17px;color:rgba(255,247,236,.8)}
+.toast .pb{height:4px;background:var(--char-soft)}
+.toast .pb i{display:block;height:100%;background:linear-gradient(90deg,var(--ember),var(--saffron),var(--ember));transform-origin:left}
+
+/* ---- S2 Vertical Storefront Browser ---- */
+.win{position:absolute;border-radius:26px;overflow:hidden;background:#0f0b0a;box-shadow:0 50px 100px -25px rgba(0,0,0,.92),0 0 0 1.5px rgba(255,247,236,.12)}
+.chrome{height:52px;background:#211816;display:flex;align-items:center;padding:0 22px;gap:9px;border-bottom:1px solid rgba(255,247,236,.08)}
+.chrome .dot{width:13px;height:13px;border-radius:50%;background:#3a2d29}
+.chrome .tab{margin-left:16px;height:34px;padding:0 16px;border-radius:9px;background:#2f2421;display:flex;align-items:center;gap:9px;font-size:14px;color:rgba(255,247,236,.88);font-weight:600}
+.chrome .tab img{height:20px}
+.chrome .url{margin-left:auto;font-family:'JetBrains Mono';font-size:13px;color:rgba(255,247,236,.5);background:#17110f;padding:6px 15px;border-radius:999px;border:1px solid rgba(255,247,236,.08)}
+.s2vp{position:relative;width:944px;height:976px;overflow:hidden;background:var(--char)}
+.s2nav{position:relative;height:78px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;background:rgba(28,20,18,.94);border-bottom:1px solid rgba(255,247,236,.09);z-index:2}
+.s2nav img{height:48px}
+.s2nav .links{display:flex;gap:24px;font-family:'Barlow Condensed';font-weight:700;font-size:20px;letter-spacing:.06em;color:rgba(255,247,236,.85);text-transform:uppercase}
+.s2nav .cart{height:42px;padding:0 18px;border-radius:999px;background:var(--ember);display:flex;align-items:center;font-family:'Barlow Condensed';font-weight:800;font-size:19px;letter-spacing:.04em}
+.s2body{position:relative;padding:34px 36px;z-index:2}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:11px;border-radius:999px;padding:18px 30px;font-family:'Barlow Condensed';font-weight:700;font-size:26px;letter-spacing:.04em;text-transform:uppercase}
+.btn.p{background:var(--ember);color:var(--cream);box-shadow:0 18px 36px -10px rgba(200,64,30,.5)}
+.btn.s{border:2px solid rgba(244,166,42,.75);background:rgba(28,20,18,.88);color:var(--saffron)}
+.fcard{position:relative;border-radius:26px;overflow:hidden;border:1.5px solid rgba(244,166,42,.38);box-shadow:0 36px 72px -18px rgba(0,0,0,.78);margin-top:28px;height:310px}
+.fcard .lbl{position:absolute;left:18px;right:18px;bottom:18px;border-radius:18px;border:1px solid rgba(255,247,236,.16);background:rgba(28,20,18,.92);padding:14px 20px;display:flex;align-items:center;justify-content:space-between}
+.confpill{position:absolute;left:220px;top:1505px;width:640px;border-radius:999px;background:var(--char);border:1.5px solid rgba(79,191,117,.78);box-shadow:0 24px 50px -12px rgba(0,0,0,.9),0 0 32px rgba(47,125,74,.42);padding:15px 26px;display:flex;align-items:center;justify-content:center;gap:14px;opacity:0;z-index:35}
+.confpill .dotck{width:30px;height:30px;border-radius:50%;background:var(--herb);display:flex;align-items:center;justify-content:center;font-size:17px;color:var(--cream)}
+.confpill .txt{font-family:'JetBrains Mono';font-size:17px;font-weight:700;letter-spacing:.04em;color:var(--cream)}
+.confpill .txt b{color:#4fbf75}
+#cursor{position:absolute;left:0;top:0;width:36px;height:36px;pointer-events:none;opacity:0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55));z-index:60}
+.ripple{position:absolute;width:22px;height:22px;border-radius:50%;border:3px solid var(--saffron);opacity:0;pointer-events:none;z-index:59}
+.tap{position:absolute;width:72px;height:72px;border-radius:50%;background:rgba(255,247,236,.25);border:3px solid rgba(255,247,236,.88);opacity:0;z-index:58;pointer-events:none}
+
+/* ---- S3 Customizer Modal ---- */
+.modal{position:absolute;left:68px;top:555px;width:944px;border-radius:28px;background:#1A1311;border:1.5px solid rgba(244,166,42,.35);box-shadow:0 48px 96px -24px rgba(0,0,0,.9);overflow:hidden}
+.modal .ban{position:relative;height:285px;overflow:hidden}
+.modal .ban .ov{position:absolute;inset:0;background:linear-gradient(0deg,#1A1311 0%,rgba(26,19,17,.35) 55%,rgba(26,19,17,.2) 100%)}
+.modal .bdg{position:absolute;left:28px;top:24px;border-radius:999px;background:var(--saffron);color:var(--char);padding:6px 16px;font-family:'JetBrains Mono';font-size:13px;font-weight:800;letter-spacing:.12em}
+.modal .btxt{position:absolute;left:28px;right:28px;bottom:20px}
+.modal .in{padding:22px 28px 26px}
+.szgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px}
+.sz{border-radius:16px;border:1.5px solid rgba(255,247,236,.14);background:#241A17;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.sz.on{border-color:var(--saffron);background:rgba(244,166,42,.12);box-shadow:0 0 0 1px rgba(244,166,42,.4)}
+.sz .sn{font-family:'Barlow Condensed';font-size:24px;font-weight:800;text-transform:uppercase}
+.sz .sp{font-family:'JetBrains Mono';font-size:17px;font-weight:700;color:var(--saffron)}
+.mchips{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+.mchip{border-radius:14px;border:1.5px solid rgba(255,247,236,.15);background:#241A17;padding:12px 18px;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;color:rgba(255,247,236,.75)}
+.mchip .ckb{width:22px;height:22px;border-radius:6px;border:1.5px solid rgba(255,247,236,.28);display:flex;align-items:center;justify-content:center;font-size:14px;color:transparent}
+.mchip.on{border-color:var(--saffron);background:rgba(244,166,42,.15);color:var(--cream)}
+.mchip.on .ckb{background:var(--saffron);border-color:var(--saffron);color:var(--char)}
+.coupon{margin-top:18px;border-radius:14px;border:1.5px dashed rgba(244,166,42,.65);background:rgba(244,166,42,.08);padding:12px 18px;display:flex;align-items:center;justify-content:space-between}
+.addbtn{margin-top:20px;height:70px;border-radius:18px;background:var(--ember);display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-family:'Barlow Condensed';font-size:28px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;box-shadow:0 20px 40px -12px rgba(200,64,30,.55)}
+.cartbar{position:absolute;left:68px;top:1520px;width:944px;height:88px;border-radius:22px;background:var(--char);border:1.5px solid rgba(79,191,117,.7);box-shadow:0 28px 60px -18px rgba(0,0,0,.9),0 0 28px rgba(47,125,74,.35);padding:0 28px;display:flex;align-items:center;justify-content:space-between;opacity:0;z-index:25}
+
+/* ---- S4 Checkout & Rewards ---- */
+.rcard{position:absolute;left:68px;top:555px;width:944px;border-radius:26px;background:#1B1513;border:1.5px solid rgba(255,247,236,.15);box-shadow:0 38px 80px -22px rgba(0,0,0,.85);padding:26px 30px}
+.rcard .line{display:flex;justify-content:space-between;padding:9px 0;font-size:19px;border-bottom:1px solid rgba(255,247,236,.07);color:rgba(255,247,236,.88)}
+.rcard .line:last-child{border-bottom:0}
+.loycard{position:absolute;left:68px;top:1090px;width:944px;border-radius:28px;background:linear-gradient(135deg,#241915 0%,#16100E 100%);border:1.5px solid rgba(244,166,42,.5);box-shadow:0 42px 88px -22px rgba(0,0,0,.9);padding:30px 32px;overflow:hidden}
+.pbar{margin-top:22px;height:20px;border-radius:999px;background:rgba(255,247,236,.1);overflow:hidden;border:1px solid rgba(255,247,236,.1)}
+.pbar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--ember),var(--saffron))}
+.unlock{margin-top:20px;border-radius:16px;background:rgba(244,166,42,.15);border:1.5px solid var(--saffron);padding:14px 20px;display:flex;align-items:center;justify-content:space-between;opacity:0}
+
+/* ---- S5 Vertical Smart Routing ---- */
+.ticket{position:absolute;left:68px;top:545px;width:944px;border-radius:24px;background:#1B1513;border:2px solid rgba(255,247,236,.16);box-shadow:0 36px 76px -22px rgba(0,0,0,.88);overflow:hidden}
+.ticket .hd{padding:18px 26px 15px;border-bottom:1px solid rgba(255,247,236,.1);display:flex;align-items:center;justify-content:space-between}
+.ticket .row{display:flex;align-items:center;gap:14px;padding:12px 115px 12px 26px;border-bottom:1px solid rgba(255,247,236,.07);position:relative}
+.ticket .row:last-child{border-bottom:0}
+.ticket .q{font-family:'JetBrains Mono';font-weight:700;font-size:21px;color:var(--saffron);width:36px;flex-shrink:0}
+.ticket .nm{font-weight:800;font-size:19px;line-height:1.2}
+.ticket .vr{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--saffron);margin-left:10px}
+.ticket .dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.ticket .sent{position:absolute;right:24px;top:50%;transform:translateY(-50%);font-family:'JetBrains Mono';font-size:12.5px;font-weight:700;letter-spacing:.12em;display:flex;align-items:center;gap:5px;opacity:0}
+.st{position:absolute;width:452px;height:255px;border-radius:24px;background:#17110F;border:2px solid rgba(255,247,236,.12);overflow:hidden;box-shadow:0 28px 60px -22px rgba(0,0,0,.85)}
+.st .bar{position:absolute;left:0;top:0;bottom:0;width:9px}
+.st .glow{position:absolute;inset:0;opacity:0}
+.st .top{position:absolute;left:28px;right:22px;top:24px;display:flex;align-items:center;justify-content:space-between}
+.st .name{font-family:'Barlow Condensed';font-weight:800;font-size:32px;letter-spacing:.03em;text-transform:uppercase;display:flex;align-items:center;gap:11px}
+.st .cnt{font-family:'JetBrains Mono';font-weight:700;font-size:20px;padding:4px 12px;border-radius:9px;background:rgba(0,0,0,.4)}
+.st .empty{position:absolute;left:28px;top:118px;font-size:17px;color:rgba(255,247,236,.38);font-weight:600}
+.st .item{position:absolute;left:28px;right:22px;top:102px;height:112px;border-radius:16px;background:rgba(255,247,236,.06);border:1px solid rgba(255,247,236,.12);display:flex;align-items:center;gap:14px;padding:0 18px;opacity:0}
+.st .item .q{font-family:'JetBrains Mono';font-weight:700;font-size:24px;color:var(--saffron);flex-shrink:0}
+.st .item .nm{font-weight:800;font-size:19px;line-height:1.2;flex:1}
+.st .item .new{font-family:'JetBrains Mono';font-size:11.5px;font-weight:800;letter-spacing:.14em;padding:4px 9px;border-radius:7px;color:var(--char);flex-shrink:0}
+.chip{position:absolute;left:0;top:0;height:52px;border-radius:14px;background:#2A1F1C;border:1.5px solid;display:flex;align-items:center;gap:10px;padding:0 16px;font-weight:800;font-size:15.5px;white-space:nowrap;opacity:0;box-shadow:0 20px 40px -10px rgba(0,0,0,.85);z-index:25}
+.chip .q{font-family:'JetBrains Mono';color:var(--saffron);font-size:17px}
+#wires{position:absolute;inset:0;pointer-events:none;z-index:5}
+
+/* ---- S6 Solo & Pre-Order Till ---- */
+.tcard{position:absolute;left:68px;width:944px;border-radius:26px;background:#1B1513;border:2px solid rgba(255,247,236,.16);box-shadow:0 36px 76px -22px rgba(0,0,0,.88);padding:26px 30px}
+.sw{width:76px;height:40px;border-radius:999px;background:#3a2d29;padding:4px;position:relative}
+.sw i{display:block;width:32px;height:32px;border-radius:50%;background:var(--cream)}
+.chkgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px}
+.chkpill{border-radius:14px;border:1.5px solid rgba(255,247,236,.15);background:#241A17;padding:13px 14px;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:700}
+.mready{margin-top:22px;height:74px;border-radius:18px;background:var(--ember);display:flex;align-items:center;justify-content:center;gap:12px;font-family:'Barlow Condensed';font-size:30px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;box-shadow:0 18px 36px -10px rgba(200,64,30,.5)}
+
+/* ---- S7 Vertical KDS ---- */
+.kdsframe{position:absolute;left:68px;top:550px;width:944px;height:1010px;border-radius:26px;background:#120E0D;border:2px solid rgba(255,247,236,.15);box-shadow:0 48px 96px -24px rgba(0,0,0,.92);overflow:hidden}
+.kdsframe .hdr{background:#1A1311;border-bottom:1px solid rgba(255,247,236,.1);padding:20px 24px 16px}
+.kdsframe .r1{display:flex;align-items:center;justify-content:space-between}
+.kdsframe .r1 img{height:48px}
+.kdsframe h1{font-family:'Barlow Condensed';font-weight:800;font-size:34px;line-height:1}
+.live{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:800;background:rgba(47,125,74,.24);color:#4fbf75}
+.live b{width:8px;height:8px;border-radius:50%;background:#3fae66}
+.clock{border-radius:12px;background:var(--char-soft);border:1px solid rgba(255,247,236,.1);padding:9px 15px;font-family:'JetBrains Mono';font-weight:700;font-size:17px;display:flex;align-items:center;gap:8px}
+.clock svg{color:var(--saffron)}
+.tabs{display:flex;gap:8px;margin-top:14px;overflow:hidden}
+.tabs .tb{display:flex;align-items:center;gap:7px;border-radius:11px;padding:8px 13px;font-weight:800;font-size:14.5px;background:var(--char-soft);border:1px solid rgba(255,247,236,.12);white-space:nowrap}
+.tabs .tb.on{background:var(--saffron);color:var(--char);border-color:var(--saffron)}
+.tabs .tb b{width:9px;height:9px;border-radius:50%}
+.tabs .tb i{font-style:normal;font-family:'JetBrains Mono';font-size:12.5px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.3)}
+.tabs .tb.on i{background:rgba(28,20,18,.2)}
+.allday{display:flex;gap:8px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,247,236,.1);overflow:hidden}
+.allday .k{font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--saffron);flex-shrink:0}
+.allday span.c{border-radius:9px;background:var(--char-soft);border:1px solid rgba(255,247,236,.15);padding:4px 10px;font-size:13px;font-weight:700;white-space:nowrap}
+.allday span.c i{font-style:normal;font-family:'JetBrains Mono';color:var(--saffron);margin-right:5px}
+.kgridv{position:relative;padding:22px 24px;height:790px}
+.ktv{position:relative;border-radius:22px;border:2px solid rgba(255,247,236,.2);background:#1B1513;overflow:hidden;box-shadow:0 22px 44px -12px rgba(0,0,0,.75);margin-bottom:20px}
+.ktv.prep{border-color:var(--saffron);background:#1F1714}
+.ktv .th{padding:18px 20px;border-bottom:1px solid rgba(255,247,236,.1);display:flex;justify-content:space-between;align-items:flex-start}
+.ktv .num{font-family:'JetBrains Mono';font-weight:800;font-size:28px}
+.ktv .meta{margin-top:5px;font-size:15px;color:rgba(255,247,236,.72)}
+.age{border-radius:12px;padding:7px 14px;font-family:'JetBrains Mono';font-weight:800;font-size:20px}
+.strip{background:rgba(244,166,42,.2);border-bottom:1px solid rgba(244,166,42,.3);padding:8px 20px;font-size:13px;font-weight:800;letter-spacing:.1em;color:var(--saffron);display:flex;align-items:center;gap:7px}
+.ktv ul{list-style:none;padding:18px 20px 10px}
+.ktv li{display:flex;gap:12px;align-items:baseline}
+.ktv li .q{font-family:'JetBrains Mono';font-weight:800;font-size:27px;color:var(--saffron)}
+.ktv li .nm{font-weight:800;font-size:24px;line-height:1.2}
+.ktv li .vr{font-size:13.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--saffron);margin-top:2px}
+.mods{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 18px 60px}
+.mods span{border-radius:8px;background:rgba(255,247,236,.1);padding:4px 11px;font-size:15px;font-weight:600;color:rgba(255,247,236,.92)}
+.acts{padding:14px;background:rgba(0,0,0,.25);border-top:1px solid rgba(255,247,236,.1);display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.acts div{height:64px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;font-family:'Barlow Condensed';font-weight:800;font-size:24px;letter-spacing:.04em}
+.acts .pp{background:rgba(244,166,42,.24);color:rgba(244,166,42,.8);border:1px solid rgba(244,166,42,.4)}
+.acts .pp.go{background:var(--saffron);color:var(--char);border:0}
+.acts .rd{background:var(--herb);color:var(--cream)}
+.stamp{position:absolute;inset:0;background:rgba(47,125,74,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;opacity:0}
+.stamp .ck{width:92px;height:92px;border-radius:50%;background:var(--cream);color:var(--herb);display:flex;align-items:center;justify-content:center;font-size:56px}
+.stamp .w{font-family:'Barlow Condensed';font-weight:800;font-size:52px;letter-spacing:.05em}
+.ttoast{position:absolute;left:130px;top:1430px;width:820px;border-radius:22px;background:var(--char);border:1.5px solid rgba(79,191,117,.7);box-shadow:0 36px 76px -18px rgba(0,0,0,.92),0 0 0 1px rgba(47,125,74,.5);overflow:hidden;opacity:0;z-index:35}
+.ttoast .in{display:flex;gap:18px;padding:22px 26px;align-items:center}
+.ttoast .ic{width:58px;height:58px;border-radius:16px;background:var(--herb);display:flex;align-items:center;justify-content:center;font-size:32px;flex-shrink:0}
+
+/* ---- S8 Phone + Dish Cards ---- */
+.phone{position:absolute;left:280px;top:540px;width:520px;height:820px;border-radius:64px;background:#050303;padding:14px;box-shadow:0 60px 120px -28px rgba(0,0,0,.95),0 0 0 2px #2a2321,inset 0 0 0 2px #3a302d}
+.phone .scr{position:relative;width:100%;height:100%;border-radius:51px;overflow:hidden;background:var(--cream)}
+.isl{position:absolute;left:50%;top:12px;width:128px;height:34px;border-radius:20px;background:#000;transform:translateX(-50%);z-index:5}
+.sbar{height:54px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 30px 6px;font-size:15px;font-weight:700;color:var(--char)}
+.pnav{height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;background:var(--char)}
+.pnav img{height:38px}
+.trk{margin:14px;border-radius:24px;background:var(--char);padding:20px 20px;color:var(--cream)}
+.trk .k{font-size:11.5px;font-weight:800;letter-spacing:.2em;color:var(--saffron)}
+.trk .o{font-family:'Barlow Condensed';font-weight:800;font-size:42px;text-transform:uppercase;margin-top:3px;letter-spacing:.02em}
+.trk .o span{color:var(--saffron);font-family:'JetBrains Mono';font-size:34px}
+.trk .sb{font-size:13.5px;color:rgba(255,247,236,.75);margin-top:2px}
+.stg{position:relative;margin-top:16px}
+.stg .ln{position:absolute;left:21px;top:22px;width:3px;height:216px;background:rgba(255,247,236,.15);border-radius:2px;overflow:hidden}
+.stg .ln i{display:block;width:100%;height:0;background:var(--saffron)}
+.sg{position:relative;display:flex;gap:14px;align-items:flex-start;height:72px}
+.sg .c{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;background:#2A1F1C;color:rgba(255,247,236,.35);border:2px solid rgba(255,247,236,.15);flex-shrink:0;position:relative}
+.sg .c .pulse{position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--ember);opacity:0}
+.sg .t1{font-family:'Barlow Condensed';font-weight:800;font-size:23px;text-transform:uppercase;letter-spacing:.02em;margin-top:2px}
+.sg .t2{font-size:13px;color:rgba(255,247,236,.65)}
+.sum{margin:0 14px;border-radius:20px;background:#fff;border:1px solid var(--border-warm);padding:13px 18px;color:var(--char)}
+.sum .r{display:flex;justify-content:space-between;font-size:14.5px;padding:4px 0;font-weight:600}
+.sum .r span:last-child{font-family:'JetBrains Mono';font-weight:700}
+.sum .tot{border-top:1px solid var(--border-warm);margin-top:5px;padding-top:8px;font-weight:800;font-size:16.5px}
+.push{position:absolute;left:12px;right:12px;top:10px;border-radius:22px;background:rgba(245,238,228,.97);box-shadow:0 20px 40px -10px rgba(0,0,0,.5);padding:14px 16px;display:flex;gap:12px;align-items:center;color:var(--char);z-index:6;opacity:0}
+.push .ap{width:44px;height:44px;border-radius:11px;background:var(--char);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}
+.push .ap img{width:40px}
+.push .a{font-size:13px;font-weight:800;display:flex;justify-content:space-between}
+.push .a span{font-weight:500;color:var(--smoke)}
+.push .b{font-size:14.5px;font-weight:600;margin-top:1px;line-height:1.25}
+.dish{position:absolute;top:1385px;width:460px;height:245px;border-radius:24px;overflow:hidden;border:1.5px solid rgba(244,166,42,.38);background:#17110F;box-shadow:0 36px 72px -20px rgba(0,0,0,.9)}
+.dish .cap{position:absolute;left:14px;right:14px;bottom:14px;border-radius:16px;border:1px solid rgba(255,247,236,.16);background:rgba(28,20,18,.92);padding:11px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dish .k{font-family:'JetBrains Mono';font-size:10.5px;font-weight:700;letter-spacing:.15em;color:var(--saffron);text-transform:uppercase}
+.dish .t{font-family:'Barlow Condensed';font-size:24px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;line-height:1.05;margin-top:2px}
+.dish .bdg{border-radius:999px;background:var(--ember);padding:5px 11px;font-family:'JetBrains Mono';font-size:11px;font-weight:700;white-space:nowrap}
+
+/* ---- S9 Owner Admin & Recipe Stock ---- */
+.kpis{position:absolute;left:68px;top:555px;width:944px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.kpi{border-radius:24px;background:#1B1513;border:1.5px solid rgba(255,247,236,.14);padding:24px 24px;box-shadow:0 28px 60px -20px rgba(0,0,0,.85)}
+.kpi .kl{font-family:'JetBrains Mono';font-size:12.5px;font-weight:700;letter-spacing:.16em;color:rgba(255,247,236,.6);text-transform:uppercase}
+.kpi .kv{margin-top:10px;font-family:'Barlow Condensed';font-size:62px;font-weight:800;line-height:1;color:var(--cream)}
+.kpi .ks{margin-top:8px;font-size:14.5px;color:var(--saffron);font-weight:600}
+.invcard{position:absolute;left:68px;top:775px;width:944px;border-radius:26px;background:#1B1513;border:1.5px solid rgba(255,247,236,.14);padding:28px 30px;box-shadow:0 36px 76px -22px rgba(0,0,0,.88)}
+.invrow{padding:18px 0;border-bottom:1px solid rgba(255,247,236,.08)}
+.invrow:last-child{border-bottom:0;padding-bottom:0}
+.invbar{margin-top:10px;height:12px;border-radius:999px;background:rgba(255,247,236,.1);overflow:hidden}
+.invbar i{display:block;height:100%;border-radius:999px}
+
+/* ---- S10 Outro ---- */
+#s10halo{position:absolute;left:140px;top:560px;width:800px;height:680px;border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(244,166,42,.32) 0%,rgba(200,64,30,.14) 45%,rgba(0,0,0,0) 72%);mix-blend-mode:screen;opacity:0}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- ============ S1 HOOK (0..4.174s) ============ -->
+<div class="scene" id="s1">
+  <div id="s1wrap" class="abs" style="inset:0">
+    <img id="s1bg" class="cover" src="img/hero-kebab-steak-bg.jpg">
+    <div class="abs" style="inset:0;background:linear-gradient(180deg,rgba(14,10,9,.88) 0%,rgba(14,10,9,.52) 45%,rgba(14,10,9,.94) 100%)"></div>
+    <div class="abs" style="left:68px;top:205px;width:944px">
+      <div id="s1eye" class="pill"><svg class="i" viewBox="0 0 24 24" style="color:var(--ember)"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg><span class="m" style="letter-spacing:.14em">FRI · 1:47 AM · KING ST, NEWTOWN</span></div>
+      <div class="d" style="margin-top:28px;font-weight:800;font-size:184px;line-height:.86;text-transform:uppercase;letter-spacing:-.01em">
+        <div style="overflow:hidden;padding-bottom:.03em"><div id="s1l1">The 2am</div></div>
+        <div style="overflow:hidden;padding-bottom:.03em"><div id="s1l2" style="color:var(--saffron)">Rush.</div></div>
+      </div>
+    </div>
+    <div id="toasts" class="abs" style="left:68px;top:790px;width:944px;height:860px"></div>
+  </div>
+</div>
+
+<!-- ============ S2 DROP 1: STOREFRONT (4.174..10.435s) ============ -->
+<div class="scene" id="s2">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="hdrcol">
+    <div class="lab"><span>01</span><span class="rule"></span><span>Online Storefront</span></div>
+    <div class="hl"><span class="ln"><span>Order in</span></span><span class="ln"><span><em>seconds.</em></span></span></div>
+    <div class="body">Pickup or delivery, straight from the real menu.</div>
+  </div>
+  <div id="s2win" class="win" style="left:68px;top:555px;width:944px">
+    <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="tab"><img src="img/logo-transparent.png">Star Kebab House</span><span class="url">starkebab.com.au</span></div>
+    <div class="s2vp">
+      <img id="s2herobg" class="cover" src="img/hero-kebab-steak-bg.jpg" style="opacity:.45">
+      <div class="abs" style="inset:0;background:linear-gradient(180deg,rgba(28,20,18,.9) 0%,rgba(28,20,18,.75) 55%,rgba(28,20,18,.96) 100%)"></div>
+      <div class="s2nav"><img src="img/logo-transparent.png"><div class="links"><span>Menu</span><span>Deals</span><span>Track</span></div><div class="cart" id="s2cart">Cart · 0</div></div>
+      <div class="s2body">
+        <div class="pill" style="font-size:13px;padding:7px 15px"><svg class="i" viewBox="0 0 24 24" style="color:var(--ember)"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>100% Halal · Ironbark Charcoal · Newtown</div>
+        <div class="d" style="margin-top:22px;font-weight:800;font-size:94px;line-height:.92;text-transform:uppercase">Carved off the <span style="color:var(--saffron)">charcoal</span> spit</div>
+        <p style="margin-top:16px;font-size:20px;line-height:1.45;color:rgba(255,247,236,.85);max-width:820px">Hand-stacked lamb &amp; chicken doner over live ironbark, loaded Halal Snack Packs, and blistered stone-baked Turkish pide.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px">
+          <div class="btn p"><svg class="i" viewBox="0 0 24 24"><path d="M3 9l1-5h16l1 5M4 9v11h16V9M9 20v-6h6v6"/></svg>Order Pickup<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="btn s" id="s2btn"><svg class="i" viewBox="0 0 24 24"><path d="M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg>Order Delivery</div>
+        </div>
+        <div style="display:flex;gap:24px;margin-top:20px;font-size:15.5px;color:rgba(255,247,236,.78)">
+          <span style="display:flex;align-items:center;gap:7px"><svg class="i" viewBox="0 0 24 24" style="color:var(--saffron)"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>100% Halal Certified</span>
+          <span style="display:flex;align-items:center;gap:7px"><svg class="i" viewBox="0 0 24 24" style="color:var(--saffron)"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Open Fri–Sat till 2am</span>
+          <span style="display:flex;align-items:center;gap:7px"><svg class="i" viewBox="0 0 24 24" style="color:var(--saffron)"><path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>148 King St, Newtown</span>
+        </div>
+        <div class="fcard" id="s2card">
+          <img class="cover" src="img/hero-grill.jpg">
+          <div class="abs" style="inset:0;background:linear-gradient(0deg,rgba(28,20,18,.78),rgba(28,20,18,0) 55%)"></div>
+          <div class="lbl"><div><div style="font-size:11px;font-weight:800;letter-spacing:.2em;color:var(--saffron)">FRESH OFF THE SPIT</div><div class="d" style="font-weight:800;font-size:28px;text-transform:uppercase;letter-spacing:.03em">Carved To Order Daily</div></div><span class="m" style="border-radius:999px;background:var(--ember);padding:6px 14px;font-size:13px;font-weight:700">100% Halal</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="confpill" id="confpill"><span class="dotck"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12l5 5 9-10"/></svg></span><span class="txt"><b>#SK-1042 Started</b> · Delivery Selected</span></div>
+</div>
+
+<!-- ============ S3 CUSTOMISE & COMBOS (10.435..16.696s) ============ -->
+<div class="scene" id="s3">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="hdrcol">
+    <div class="lab"><span>02</span><span class="rule"></span><span>Customise &amp; Deals</span></div>
+    <div class="hl"><span class="ln"><span>Built your</span></span><span class="ln"><span><em>way.</em></span></span></div>
+    <div class="body">Choose meats, sauces, extras &amp; late-night combos.</div>
+  </div>
+  <div class="modal" id="s3mod">
+    <div class="ban">
+      <img class="cover" src="img/hsp-box.jpg">
+      <div class="ov"></div>
+      <div class="bdg">BEST SELLER · HALAL SNACK PACK</div>
+      <div class="btxt"><div class="d" style="font-size:50px;font-weight:800;text-transform:uppercase;line-height:1">Holy Trinity Halal Snack Pack</div><div style="font-size:17px;color:rgba(255,247,236,.8);margin-top:4px">Golden chips, carved doner meat, melted cheese &amp; holy trinity sauces</div></div>
+    </div>
+    <div class="in">
+      <div class="m" style="font-size:13px;font-weight:700;letter-spacing:.18em;color:var(--saffron)">SELECT SIZE</div>
+      <div class="szgrid">
+        <div class="sz"><span class="sn">Small</span><span class="sp">$16.00</span></div>
+        <div class="sz on"><span class="sn">Large</span><span class="sp">$21.50</span></div>
+        <div class="sz"><span class="sn">Family Monster</span><span class="sp">$32.00</span></div>
+      </div>
+      <div class="m" style="font-size:13px;font-weight:700;letter-spacing:.18em;color:var(--saffron);margin-top:20px">MEAT, SAUCES &amp; EXTRAS</div>
+      <div class="mchips">
+        <div class="mchip" id="mc0"><span class="ckb">✓</span><span>Charcoal Lamb</span></div>
+        <div class="mchip" id="mc1"><span class="ckb">✓</span><span>Garlic Toum + House Chilli</span></div>
+        <div class="mchip" id="mc2"><span class="ckb">✓</span><span>Extra Carved Meat <b style="color:var(--saffron);margin-left:4px">+$3.50</b></span></div>
+      </div>
+      <div class="coupon"><span class="m" style="font-size:17px;font-weight:800;color:var(--saffron)">STAR15 · 15% OFF ACTIVE</span><span style="font-size:15px;font-weight:700;color:rgba(255,247,236,.8)">Applied at checkout</span></div>
+      <div class="addbtn" id="addbtn"><span>Add to Order</span><span class="m">$25.00</span></div>
+    </div>
+  </div>
+  <div class="cartbar" id="cartbar">
+    <div style="display:flex;align-items:center;gap:14px"><span style="width:36px;height:36px;border-radius:10px;background:var(--herb);display:flex;align-items:center;justify-content:center;font-size:20px"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12l5 5 9-10"/></svg></span><span style="font-size:20px;font-weight:800">5 items in bag</span><span class="m" style="font-size:20px;color:var(--saffron);font-weight:700">· $97.45</span></div>
+    <span class="d" style="font-size:24px;font-weight:800;letter-spacing:.04em;color:#4fbf75">CHECKOUT →</span>
+  </div>
+  <div class="tap" id="s3tap"></div>
+</div>
+
+<!-- ============ S4 CHECKOUT & REWARDS (16.696..20.870s) ============ -->
+<div class="scene" id="s4">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="hdrcol">
+    <div class="lab"><span>03</span><span class="rule"></span><span>Checkout &amp; Rewards</span></div>
+    <div class="hl"><span class="ln"><span>Paid. Points</span></span><span class="ln"><span><em>earned.</em></span></span></div>
+    <div class="body">Instant online checkout with Star Rewards built in.</div>
+  </div>
+  <div class="rcard" id="rcard">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid rgba(255,247,236,.12)">
+      <div><div class="m" style="font-size:32px;font-weight:800">ORDER #SK-1042</div><div style="font-size:16px;color:rgba(255,247,236,.72);margin-top:3px">Inner West Express (2042) · ~18m &nbsp;·&nbsp; Stripe · Visa •••• 4242</div></div>
+      <span class="tag" style="background:rgba(47,125,74,.25);color:#4fbf75;border:1px solid rgba(79,191,117,.5);font-size:15px;padding:7px 14px">PAID ONLINE</span>
+    </div>
+    <div style="margin-top:12px">
+      <div class="line"><span>2× Signature Charcoal Kebab · Large Jumbo</span><span class="m">$37.00</span></div>
+      <div class="line"><span>1× Holy Trinity Halal Snack Pack · Large</span><span class="m">$21.50</span></div>
+      <div class="line"><span>1× Star Kebab Meat Lovers Pizza · 13"</span><span class="m">$24.50</span></div>
+      <div class="line"><span>1× Seasoned Golden Chips · Large</span><span class="m">$9.50</span></div>
+      <div class="line"><span>Delivery · Inner West Express</span><span class="m">$4.95</span></div>
+      <div class="line" style="font-weight:800;font-size:23px;padding-top:14px;color:var(--cream)"><span>Total (GST incl.)</span><span class="m" style="color:var(--saffron)">$97.45</span></div>
+    </div>
+  </div>
+  <div class="loycard" id="loycard">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div><div class="m" style="font-size:13px;font-weight:700;letter-spacing:.18em;color:var(--saffron)">STAR REWARDS CLUB</div><div class="d" style="font-size:44px;font-weight:800;text-transform:uppercase;margin-top:4px;line-height:1">Earn Points On Every Order</div><div style="font-size:17px;color:rgba(255,247,236,.75);margin-top:6px">1 Star Point per $1 spent · 100 pts = $5 off</div></div>
+      <div style="text-align:right"><div class="m" id="ptsnum" style="font-size:46px;font-weight:800;color:var(--saffron)">+0</div><div class="m" style="font-size:13px;color:rgba(255,247,236,.6)">STAR POINTS</div></div>
+    </div>
+    <div class="pbar"><i id="loyfill"></i></div>
+    <div class="unlock" id="unlock"><span class="d" style="font-size:28px;font-weight:800;letter-spacing:.03em;color:var(--saffron)">★ $5 FEAST REWARD UNLOCKED!</span><span class="m" style="font-size:15px;font-weight:700;color:var(--cream)">112 / 100 PTS</span></div>
+  </div>
+</div>
+
+<!-- ============ S5 SMART TILL ROUTING (20.870..29.217s) ============ -->
+<div class="scene" id="s5">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="hdrcol">
+    <div class="lab"><span>04</span><span class="rule"></span><span>Smart Routing</span></div>
+    <div class="hl"><span class="ln"><span>One order.</span></span><span class="ln"><span>Every <em>station.</em></span></span></div>
+    <div class="body">Splits to Kebab, HSP, Oven &amp; Fryer automatically.</div>
+  </div>
+  <svg id="wires" viewBox="0 0 1080 1920"></svg>
+  <div class="ticket" id="tk">
+    <div class="hd">
+      <div style="display:flex;align-items:center;gap:12px"><span class="tag m" style="background:var(--char-soft);color:var(--saffron);border:1px solid rgba(244,166,42,.45)">TILL</span><span class="m" style="font-size:30px;font-weight:800">#SK-1042</span><span class="tag" style="background:var(--ember)">Delivery</span></div>
+      <div style="font-size:16px;color:rgba(255,247,236,.75)"><b style="color:var(--cream)">Liam</b> · Paid online · Due 2:05 am</div>
+    </div>
+    <div id="tkrows"></div>
+  </div>
+  <div id="stations"></div>
+  <div id="chips"></div>
+</div>
+
+<!-- ============ S6 SOLO & PRE-ORDER TILL (29.217..37.565s) ============ -->
+<div class="scene" id="s6">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div id="s6wrap" class="abs" style="inset:0">
+    <div class="hdrcol">
+      <div class="lab"><span>05</span><span class="rule"></span><span>Till Operations</span></div>
+      <div class="hl"><span class="ln"><span>Pre-orders &amp;</span></span><span class="ln"><span><em>solo mode.</em></span></span></div>
+      <div class="body">Scheduled orders auto-fire. Solo shift? One tap.</div>
+    </div>
+    <div class="tcard" id="precard" style="top:555px">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div style="display:flex;align-items:center;gap:12px"><span class="m" style="font-size:32px;font-weight:800">#SK-1048</span><span class="tag" style="background:var(--cream);color:var(--char)">Pickup</span></div>
+        <span class="tag m" id="firebadge" style="background:rgba(244,166,42,.2);color:var(--saffron);border:1px solid rgba(244,166,42,.45);font-size:14px;padding:7px 14px">SCHEDULED · 8:30 PM</span>
+      </div>
+      <div style="margin-top:18px;display:flex;align-items:center;justify-content:space-between">
+        <div><div style="font-size:24px;font-weight:800">Stone-Oven Pide &amp; Chips Deal</div><div style="font-size:16px;color:rgba(255,247,236,.72);margin-top:4px">Full Spiced Lamb Pide + Regular Chips + Garlic Toum</div></div>
+        <span class="m" style="font-size:26px;font-weight:800;color:var(--saffron)">$25.90</span>
+      </div>
+      <div style="margin-top:20px;border-top:1px solid rgba(255,247,236,.1);padding-top:14px;display:flex;align-items:center;justify-content:space-between;font-size:15px;color:rgba(255,247,236,.7)">
+        <span>Releases to Pizza &amp; Pide Oven 15m prior automatically</span>
+        <span class="m" id="firetime" style="color:var(--saffron);font-weight:700">AUTO-QUEUE ACTIVE</span>
+      </div>
+    </div>
+    <div class="tcard" id="solocard" style="top:935px">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div><div class="m" style="font-size:13px;font-weight:700;letter-spacing:.18em;color:var(--saffron)">SOLO OPERATOR MODE</div><div class="d" style="font-size:40px;font-weight:800;text-transform:uppercase;margin-top:2px">1 Staff on Shift · Unified Till</div></div>
+        <div class="sw" id="solosw"><i id="soloknob"></i></div>
+      </div>
+      <div class="chkgrid">
+        <div class="chkpill" id="cp0"><span>Kebab</span><span class="m" style="color:var(--saffron)">PREP</span></div>
+        <div class="chkpill" id="cp1"><span>HSP</span><span class="m" style="color:var(--saffron)">PREP</span></div>
+        <div class="chkpill" id="cp2"><span>Oven</span><span class="m" style="color:var(--saffron)">PREP</span></div>
+        <div class="chkpill" id="cp3"><span>Fryer</span><span class="m" style="color:var(--saffron)">PREP</span></div>
+      </div>
+      <div class="mready" id="mready"><svg class="i" viewBox="0 0 24 24" style="stroke-width:2.8"><path d="M5 12l5 5 9-10"/></svg><span id="mreadyTxt">Mark All Ready</span></div>
+    </div>
+    <div class="tap" id="s6tap"></div>
+  </div>
+</div>
+
+<!-- ============ S7 DROP 2: LIVE KITCHEN KDS (37.565..45.913s) ============ -->
+<div class="scene" id="s7">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="hdrcol">
+    <div class="lab"><span>06</span><span class="rule"></span><span>Kitchen Display</span></div>
+    <div class="hl"><span class="ln"><span>Tap <em>ready.</em></span></span><span class="ln"><span>Till knows.</span></span></div>
+    <div class="body">Every station synced — zero paper dockets.</div>
+  </div>
+  <div class="kdsframe" id="kdsframe">
+    <div class="hdr">
+      <div class="r1">
+        <div style="display:flex;align-items:center;gap:14px"><img src="img/logo-transparent.png"><div><div style="display:flex;align-items:center;gap:10px"><h1>KEBAB STATION</h1><span class="live"><b></b>LIVE</span></div><div style="font-size:13.5px;color:rgba(255,247,236,.65);margin-top:3px">Star Kebab House · Kitchen Chef</div></div></div>
+        <div class="clock"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>01:49 am</div>
+      </div>
+      <div class="tabs">
+        <div class="tb on"><b style="background:#C8401E"></b>Kebab Station<i id="kcount">3</i></div>
+        <div class="tb"><b style="background:#F4A62A"></b>Snack Pack (HSP)<i>2</i></div>
+        <div class="tb"><b style="background:#D97706"></b>Pizza &amp; Pide<i>2</i></div>
+        <div class="tb"><b style="background:#2F7D4A"></b>Fryer &amp; Entrées<i>2</i></div>
+      </div>
+      <div class="allday"><span class="k">ALL-DAY:</span><span class="c"><i>4×</i>Signature Charcoal Kebab</span><span class="c"><i>1×</i>Falafel Wrap</span><span class="c"><i>2×</i>Extra Meat</span></div>
+    </div>
+    <div class="kgridv">
+      <div class="ktv prep" id="kt0">
+        <div class="th"><div><div style="display:flex;align-items:center;gap:10px"><span class="num">#SK-1042</span><span class="tag" style="background:var(--ember)">Delivery</span></div><div class="meta"><b>Liam</b> · Due 2:05 am</div></div><div class="age" style="background:var(--herb)">2m</div></div>
+        <div class="strip"><svg class="i" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>PREPARING NOW</div>
+        <ul><li><span class="q">2×</span><div><div class="nm">Signature Charcoal Kebab</div><div class="vr">Large Jumbo</div></div></li></ul>
+        <div class="mods"><span>Charcoal Lamb</span><span>Garlic Toum</span><span>Extra Carved Meat</span></div>
+        <div class="acts"><div class="pp"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>PREPARING</div><div class="rd" id="rdbtn">READY</div></div>
+        <div class="stamp" id="stamp"><div class="ck"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12l5 5 9-10"/></svg></div><div class="w">READY</div></div>
+      </div>
+      <div class="ktv" id="kt1">
+        <div class="th"><div><div style="display:flex;align-items:center;gap:10px"><span class="num">#SK-1041</span><span class="tag" style="background:var(--cream);color:var(--char)">Pickup</span></div><div class="meta"><b>Aisha</b> · Due 2:01 am</div></div><div class="age" style="background:var(--herb)">5m</div></div>
+        <ul><li><span class="q">1×</span><div><div class="nm">Crispy Falafel &amp; Hummus Wrap</div><div class="vr">Large</div></div></li></ul>
+        <div class="mods"><span>Mint Yoghurt</span><span>Fresh Tabouli</span></div>
+        <div class="acts"><div class="pp go">PREPARING</div><div class="rd">READY</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="tap" id="s7tap"></div>
+  <div class="ttoast" id="ttoast">
+    <div class="in"><div class="ic"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12l5 5 9-10"/></svg></div>
+      <div><div class="m" style="font-size:13px;font-weight:700;letter-spacing:.18em;color:#4fbf75">TILL · ORDER READY</div><div class="d" style="font-weight:800;font-size:36px;letter-spacing:.02em">#SK-1042 <span style="color:#4fbf75">READY</span></div><div style="font-size:16px;color:rgba(255,247,236,.78)">All 4 stations done · Hand to driver</div></div></div>
+  </div>
+</div>
+
+<!-- ============ S8 LIVE TRACKER + DISHES (45.913..54.261s) ============ -->
+<div class="scene" id="s8">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="hdrcol">
+    <div class="lab"><span>07</span><span class="rule"></span><span>Live Tracking</span></div>
+    <div class="hl"><span class="ln"><span>Watch it</span></span><span class="ln"><span><em>live.</em></span></span></div>
+    <div class="body">Email, browser push &amp; real-time order link.</div>
+  </div>
+  <div class="phone" id="phone">
+    <div class="scr">
+      <div class="isl"></div>
+      <div class="push" id="push"><div class="ap"><img src="img/logo-transparent.png"></div><div style="flex:1"><div class="a">Star Kebab House<span>now</span></div><div class="b">Order #SK-1042 is hot, packed and out for delivery.</div></div></div>
+      <div class="sbar"><span>1:58</span><span style="letter-spacing:2px">●●● ▮</span></div>
+      <div class="pnav"><img src="img/logo-transparent.png"><span class="d" style="font-weight:800;font-size:18px;letter-spacing:.06em;color:var(--saffron)">TRACK ORDER</span></div>
+      <div class="trk">
+        <div class="k">LIVE ORDER TRACKER</div>
+        <div class="o">Order <span>#SK-1042</span></div>
+        <div class="sb">Delivery · Estimated ready around 2:05 am</div>
+        <div class="stg">
+          <div class="ln"><i id="pline"></i></div>
+          <div class="sg" id="sg0"><div class="c"><span class="pulse"></span><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></div><div><div class="t1">Order Received</div><div class="t2">Sent to Newtown kitchen</div></div></div>
+          <div class="sg" id="sg1"><div class="c"><span class="pulse"></span><svg class="i" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div><div><div class="t1">Preparing on the Grill</div><div class="t2">Carving off the charcoal spit</div></div></div>
+          <div class="sg" id="sg2"><div class="c"><span class="pulse"></span><svg class="i" viewBox="0 0 24 24"><path d="M1 6h13v10H1zM14 10h4l3 3v3h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg></div><div><div class="t1">Out for Delivery</div><div class="t2">Hot &amp; packed for dispatch</div></div></div>
+          <div class="sg" id="sg3" style="height:46px"><div class="c"><span class="pulse"></span><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg></div><div><div class="t1">Completed</div><div class="t2">Enjoy your charcoal feast!</div></div></div>
+        </div>
+      </div>
+      <div class="sum">
+        <div class="r"><span>2× Signature Charcoal Kebab</span><span>$37.00</span></div>
+        <div class="r"><span>1× Holy Trinity HSP · Large</span><span>$21.50</span></div>
+        <div class="r"><span>1× Meat Lovers Pizza · 13"</span><span>$24.50</span></div>
+        <div class="r tot"><span>Total (incl. Delivery)</span><span>$97.45</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="dish" id="dish0" style="left:68px">
+    <img class="cover" src="img/hsp-box.jpg">
+    <div class="abs" style="inset:0;background:linear-gradient(0deg,rgba(20,14,12,.75) 0%,rgba(20,14,12,0) 55%)"></div>
+    <div class="cap"><div><div class="k">Snack Pack</div><div class="t">Holy Trinity HSP</div></div><span class="bdg">Hot &amp; Packed</span></div>
+  </div>
+  <div class="dish" id="dish1" style="left:552px">
+    <img class="cover" src="img/kebab-wrap.jpg">
+    <div class="abs" style="inset:0;background:linear-gradient(0deg,rgba(20,14,12,.75) 0%,rgba(20,14,12,0) 55%)"></div>
+    <div class="cap"><div><div class="k">Charcoal Spit</div><div class="t">Charcoal Kebab</div></div><span class="bdg">100% Halal</span></div>
+  </div>
+</div>
+
+<!-- ============ S9 OWNER COMMAND & RECIPE STOCK (54.261..58.435s) ============ -->
+<div class="scene" id="s9">
+  <div class="sbg"></div><div class="sglow"></div>
+  <div class="hdrcol">
+    <div class="lab"><span>08</span><span class="rule"></span><span>Admin &amp; Inventory</span></div>
+    <div class="hl"><span class="ln"><span>Every dollar.</span></span><span class="ln"><span>Every <em>gram.</em></span></span></div>
+    <div class="body">Live revenue, audit trail &amp; recipe stock ledger.</div>
+  </div>
+  <div class="kpis" id="kpis">
+    <div class="kpi"><div class="kl">Today&apos;s Revenue</div><div class="kv" id="rev">$0.00</div><div class="ks">Live Stripe + Cash</div></div>
+    <div class="kpi"><div class="kl">Paid Orders</div><div class="kv" id="ordc">0</div><div class="ks">Pickup · Delivery · Dine-in</div></div>
+    <div class="kpi"><div class="kl">Avg Order Value</div><div class="kv">$33.95</div><div class="ks">Auto-upsells active</div></div>
+  </div>
+  <div class="invcard" id="invcard">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid rgba(255,247,236,.1)">
+      <div><div class="m" style="font-size:13px;font-weight:700;letter-spacing:.18em;color:var(--saffron)">RECIPE STOCK LEDGER</div><div class="d" style="font-size:38px;font-weight:800;text-transform:uppercase;margin-top:2px">Auto-Deducted Per Order</div></div>
+      <span class="tag" style="background:rgba(47,125,74,.25);color:#4fbf75;border:1px solid rgba(79,191,117,.5);font-size:14px;padding:7px 14px">0 LOW STOCK ALERTS</span>
+    </div>
+    <div id="invrows"></div>
+  </div>
+</div>
+
+<!-- ============ S10 OUTRO (58.435..62.600s) ============ -->
+<div class="scene" id="s10">
+  <img id="s10bg" class="cover" src="img/hero-kebab-steak-bg.jpg">
+  <div class="abs" style="inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(14,10,9,.45) 0%,rgba(14,10,9,.93) 72%)"></div>
+  <div id="s10halo"></div>
+  <img id="s10logo" class="abs" src="img/logo-transparent.png" style="left:210px;top:430px;width:660px">
+  <div id="s10a" class="abs d" style="left:0;right:0;top:980px;text-align:center;font-weight:800;font-size:126px;text-transform:uppercase;letter-spacing:.02em;line-height:1">Order <span style="color:var(--saffron)">online.</span></div>
+  <div id="s10cta" class="abs m" style="left:190px;width:700px;top:1145px;border-radius:999px;background:var(--ember);padding:20px 30px;text-align:center;font-size:22px;font-weight:800;letter-spacing:.12em;box-shadow:0 24px 48px -12px rgba(200,64,30,.55)">PICKUP &amp; DELIVERY · STARKEBAB.COM.AU</div>
+  <div id="s10b" class="abs m" style="left:68px;right:68px;top:1270px;text-align:center;font-size:21px;font-weight:700;letter-spacing:.14em;line-height:1.7;color:rgba(255,247,236,.84)">100% HALAL CERTIFIED · IRONBARK CHARCOAL<br>OPEN FRI–SAT TILL 2AM · 148 KING ST, NEWTOWN</div>
+</div>
+
+<canvas id="embers" width="1080" height="1920"></canvas>
+<div id="rail"></div>
+<div id="vignette"></div>
+<canvas id="grain" width="270" height="480"></canvas>
+<div id="flash"></div>
+<svg id="cursor" viewBox="0 0 24 24"><path d="M4 2l16 9.5-7 1.6 4.2 7.4-3 1.6-4.1-7.4L4 19z" fill="#fff" stroke="#1C1412" stroke-width="1.4" stroke-linejoin="round"/></svg>
+<div class="ripple" id="ripple"></div>
+<div id="fadeblack"></div>
+</div>
+
+<script src="energy.js"></script>
+<script>
+const BEAT = 60 / 115.0, BAR = 4 * BEAT, DUR = 62.60;
+const bar = k => k * BAR;
+const bt = k => k * BEAT;
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const p = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const oExpo = k => k >= 1 ? 1 : 1 - Math.pow(2, -10 * k);
+const oCub = k => 1 - Math.pow(1 - k, 3);
+const iCub = k => k * k * k;
+const ioCub = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const oBack = k => { const c = 1.5; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+const ICON_BELL = '<svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+const ICON_CHECK = '<svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12l5 5 9-10"/></svg>';
+
+const SCENES = [
+  ['s1', bar(0), bar(2)],
+  ['s2', bar(2), bar(5)],
+  ['s3', bar(5), bar(8)],
+  ['s4', bar(8), bar(10)],
+  ['s5', bar(10), bar(14)],
+  ['s6', bar(14), bar(18)],
+  ['s7', bar(18), bar(22)],
+  ['s8', bar(22), bar(26)],
+  ['s9', bar(26), bar(28)],
+  ['s10', bar(28), DUR + 1],
+];
+
+/* ---------- S1 Toasts (Beats 1, 2, 3, 4) ---------- */
+const TOASTS = [
+  ['#SK-1042', '$97.45', 'Liam · Delivery · 5 items', 'WEB'],
+  ['#SK-1043', '$18.50', 'Zara · Pickup · 1 item', 'WEB'],
+  ['#SK-1044', '$42.40', 'Omar · Delivery · 3 items', 'WEB'],
+  ['#SK-1045', '$31.00', 'Mia · Pickup · 2 items', 'PHONE'],
+];
+const TOAST_T = TOASTS.map((_, i) => bt(i + 1));
+TOASTS.forEach(([n, tot, s, ch]) => {
+  const d = document.createElement('div'); d.className = 'toast';
+  d.innerHTML = `<div class="in"><div class="ic">${ICON_BELL}<b></b></div><div style="min-width:0"><div class="k">NEW ORDER INCOMING<span>${ch}</span></div><div class="n">${n}<small>${tot}</small></div><div class="s">${s}</div></div></div><div class="pb"><i></i></div>`;
+  $('toasts').appendChild(d);
+});
+
+/* ---------- S5 Ticket + 2x2 Station Grid ---------- */
+const ITEMS = [
+  { q: '2×', n: 'Signature Charcoal Kebab', v: 'Large Jumbo', st: 'Kebab Station', c: '#C8401E', gx: 68, gy: 1045 },
+  { q: '1×', n: 'Holy Trinity Halal Snack Pack', v: 'Large', st: 'Snack Pack (HSP)', c: '#F4A62A', gx: 560, gy: 1045 },
+  { q: '1×', n: 'Star Kebab Meat Lovers Pizza', v: 'Large 13"', st: 'Pizza & Pide Oven', c: '#D97706', gx: 68, gy: 1325 },
+  { q: '1×', n: 'Seasoned Golden Chips', v: 'Large', st: 'Fryer & Entrées', c: '#2F7D4A', gx: 560, gy: 1325 },
+];
+ITEMS.forEach((it, i) => {
+  const r = document.createElement('div'); r.className = 'row'; r.id = 'row' + i;
+  r.innerHTML = `<span class="dot" style="background:${it.c}"></span><span class="q">${it.q}</span><div style="display:flex;align-items:baseline;flex-wrap:wrap"><span class="nm">${it.n}</span><span class="vr">${it.v}</span></div><span class="sent" style="color:${it.c}">${ICON_CHECK}SENT</span>`;
+  $('tkrows').appendChild(r);
+  const s = document.createElement('div'); s.className = 'st'; s.id = 'st' + i;
+  s.style.left = it.gx + 'px'; s.style.top = it.gy + 'px';
+  s.innerHTML = `<div class="glow" style="background:linear-gradient(180deg,${it.c}44,${it.c}00 75%)"></div><div class="bar" style="background:${it.c}"></div>
+    <div class="top"><div class="name"><span style="width:12px;height:12px;border-radius:50%;background:${it.c};display:inline-block"></span>${it.st}</div><span class="cnt m">0</span></div>
+    <div class="empty">Waiting for tickets…</div>
+    <div class="item"><span class="q">${it.q}</span><span class="nm">${it.n}</span><span class="new" style="background:${it.c}">NEW</span></div>`;
+  $('stations').appendChild(s);
+  const c = document.createElement('div'); c.className = 'chip'; c.id = 'chip' + i;
+  c.style.borderColor = it.c; c.style.color = '#FFF7EC';
+  c.innerHTML = `<span style="width:10px;height:10px;border-radius:50%;background:${it.c}"></span><span class="q">${it.q}</span>${it.n}`;
+  $('chips').appendChild(c);
+});
+const LAUNCH = [bt(44), bt(46), bt(48), bt(50)];
+const FLY = 0.44;
+
+/* ---------- S9 Inventory Rows ---------- */
+const INV = [
+  ['Charcoal Lamb Doner Spit', '31.4 kg', .70, '#C8401E'],
+  ['10mm Crispy Chips', '44.2 kg', .74, '#F4A62A'],
+  ['Stone-Oven Pide Flour', '38.0 kg', .76, '#D97706'],
+  ['Turkish Flatbread Wraps', '148 pcs', .74, '#2F7D4A'],
+];
+INV.forEach(([nm, val, pct, col], i) => {
+  const d = document.createElement('div'); d.className = 'invrow';
+  d.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:21px;font-weight:700">${nm}</span><span class="m" style="font-size:19px;font-weight:700;color:${col}">${val}</span></div><div class="invbar"><i id="iv${i}" style="width:0%;background:${col}"></i></div>`;
+  $('invrows').appendChild(d);
+});
+
+/* ---------- 8-segment Progress Rail (S2..S9) ---------- */
+const RAIL = [
+  ['STORE', bar(2), bar(5)],
+  ['CUSTOM', bar(5), bar(8)],
+  ['REWARD', bar(8), bar(10)],
+  ['ROUTE', bar(10), bar(14)],
+  ['SOLO', bar(14), bar(18)],
+  ['KDS', bar(18), bar(22)],
+  ['TRACK', bar(22), bar(26)],
+  ['STOCK', bar(26), bar(28)],
+];
+RAIL.forEach(([l], i) => {
+  const s = document.createElement('div'); s.className = 'seg';
+  s.innerHTML = `<div class="bar"><i id="rb${i}"></i></div><div class="t" id="rt${i}">0${i + 1} ${l}</div>`;
+  $('rail').appendChild(s);
+});
+
+/* ---------- Deterministic Random Embers & Grain ---------- */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(42);
+const EMBERS = Array.from({ length: 72 }, () => ({ x: R() * 1080, sp: 65 + R() * 145, ph: R() * 1920, sz: 1.2 + R() * 3.2, sw: 10 + R() * 38, f: .5 + R() * 1.5, a: .35 + R() * .65, hue: R() }));
+const ectx = $('embers').getContext('2d');
+function drawEmbers(t, amt) {
+  ectx.clearRect(0, 0, 1080, 1920);
+  if (amt <= 0) return;
+  ectx.globalCompositeOperation = 'lighter';
+  for (const e of EMBERS) {
+    const y = 1940 - ((e.ph + e.sp * t) % 2040);
+    const x = e.x + Math.sin(t * e.f + e.ph) * e.sw;
+    const life = clamp(Math.sin(((e.ph + e.sp * t) % 2040) / 2040 * Math.PI));
+    const flick = .65 + .35 * Math.sin(t * 9 * e.f + e.x);
+    const a = clamp(e.a * life * flick * amt);
+    const g = ectx.createRadialGradient(x, y, 0, x, y, e.sz * 4);
+    const col = e.hue > .5 ? '255,170,60' : '255,110,40';
+    g.addColorStop(0, `rgba(255,236,190,${a})`); g.addColorStop(.3, `rgba(${col},${a * .8})`); g.addColorStop(1, `rgba(${col},0)`);
+    ectx.fillStyle = g; ectx.beginPath(); ectx.arc(x, y, e.sz * 4, 0, 7); ectx.fill();
+  }
+  ectx.globalCompositeOperation = 'source-over';
+}
+const gctx = $('grain').getContext('2d'); const gimg = gctx.createImageData(270, 480);
+function drawGrain(frame) {
+  const r = rng(frame * 7919 + 1), d = gimg.data;
+  for (let i = 0; i < d.length; i += 4) { const v = r() * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  gctx.putImageData(gimg, 0, 0);
+}
+
+/* ---------- S5 Vertical Bezier Measurement (Clean Gap Routing) ---------- */
+let GEO = null;
+function measure() {
+  const s5 = $('s5'); const prev = s5.style.display; s5.style.display = 'block';
+  const tkR = $('tk').getBoundingClientRect();
+  // Ports along bottom edge of #tk: outer ports drop straight to top row; center ports (528, 552) drop cleanly down the 40px alley (520..560) to bottom row inner sides!
+  const ports = [240, 840, 528, 552];
+  GEO = ITEMS.map((it, i) => {
+    const stR = $('st' + i).getBoundingClientRect();
+    const x0 = ports[i], y0 = tkR.bottom - 2;
+    let x1, y1, path;
+    if (i < 2) {
+      x1 = stR.left + stR.width / 2; y1 = stR.top + 2;
+      const my = (y0 + y1) / 2;
+      path = `M${x0},${y0} C${x0},${my} ${x1},${my} ${x1},${y1}`;
+    } else if (i === 2) {
+      x1 = stR.right - 2; y1 = stR.top + stR.height * .48;
+      path = `M${x0},${y0} L532,${y1 - 38} Q532,${y1} ${x1},${y1}`;
+    } else {
+      x1 = stR.left + 2; y1 = stR.top + stR.height * .48;
+      path = `M${x0},${y0} L548,${y1 - 38} Q548,${y1} ${x1},${y1}`;
+    }
+    return { x0, y0, x1, y1, path, i };
+  });
+  $('wires').innerHTML = GEO.map((g, i) =>
+    `<path id="w${i}" d="${g.path}" stroke="${ITEMS[i].c}" stroke-width="3.5" fill="none" stroke-linecap="round" opacity=".9"/><circle id="wd${i}" r="6.5" fill="${ITEMS[i].c}" cx="${g.x1}" cy="${g.y1}" opacity="0"/>`
+  ).join('');
+  GEO.forEach((g, i) => { const w = $('w' + i); g.len = w.getTotalLength(); });
+  s5.style.display = prev;
+}
+
+/* ---------- Helpers ---------- */
+const S = (el, o) => { for (const k in o) el.style[k] = o[k]; };
+function colIn(scene, t, t0) {
+  const sc = $(scene);
+  const lab = sc.querySelector('.lab'), lns = sc.querySelectorAll('.hl .ln>span'), body = sc.querySelector('.body');
+  const a = oExpo(p(t, t0, t0 + .55));
+  S(lab, { opacity: a, transform: `translateX(${(1 - a) * -28}px)` });
+  lns.forEach((l, i) => { const k = oExpo(p(t, t0 + .06 + i * .09, t0 + .68 + i * .09)); l.style.transform = `translateY(${(1 - k) * 105}%)`; });
+  const b = oCub(p(t, t0 + .22, t0 + .80));
+  S(body, { opacity: b, transform: `translateY(${(1 - b) * 16}px)` });
+}
+function sceneExit(t, t1, els) {
+  const k = iCub(p(t, t1 - .18, t1));
+  els.forEach(el => S(el, { opacity: 1 - k, transform: `translateY(${-k * 20}px)` }));
+}
+function moveCursor(x, y, show, pressed) {
+  S($('cursor'), { opacity: show, transform: `translate(${x - 6}px,${y - 3}px) scale(${pressed ? .86 : 1})` });
+}
+
+/* ================= RENDER ================= */
+function render(t, frame = Math.round(t * 30), isPoster = false) {
+  for (const [id, a, b] of SCENES) $(id).style.display = (t >= a && t < b) ? 'block' : 'none';
+  let ember = 0;
+  moveCursor(0, 0, 0, 0);
+  S($('ripple'), { opacity: 0 });
+  ['s3tap', 's6tap', 's7tap'].forEach(id => $(id).style.opacity = 0);
+
+  const E = window.ENERGY || { bass: [0], rms: [0] };
+  const idx = clamp(Math.round(t * 30), 0, E.bass.length - 1);
+  const bass = E.bass[idx], rms = E.rms[idx];
+
+  document.querySelectorAll('.sglow').forEach(g => {
+    g.style.opacity = (0.9 + 0.14 * bass + 0.06 * rms).toFixed(3);
+    g.style.transform = `scale(${(1 + 0.03 * bass).toFixed(4)})`;
+  });
+
+  /* ---- S1: Hook (0..4.174s) ---- */
+  if (t < bar(2)) {
+    const fin = oCub(p(t, 0, .55));
+    const pre = iCub(p(t, 3.26, bar(2)));
+    S($('s1bg'), { transform: `scale(${1.06 + .08 * (t / bar(2))}) translateY(${-t * 4}px)`, filter: `brightness(${fin * (1 - .42 * pre)}) saturate(1.15) contrast(1.06)` });
+    S($('s1wrap'), { transform: `scale(${1 + .04 * pre})`, filter: `brightness(${1 - .38 * pre})` });
+    const e = oExpo(p(t, .14, .65)); S($('s1eye'), { opacity: e, transform: `translateY(${(1 - e) * 20}px)` });
+    const l1 = oExpo(p(t, .24, .92)), l2 = oExpo(p(t, .40, 1.08));
+    $('s1l1').style.transform = `translateY(${(1 - l1) * 102}%)`; $('s1l2').style.transform = `translateY(${(1 - l2) * 102}%)`;
+    const els = $('toasts').children;
+    for (let i = 0; i < els.length; i++) {
+      const ti = TOAST_T[i], k = oExpo(p(t, ti, ti + .42));
+      let stIdx = 0; for (let j = i + 1; j < els.length; j++) stIdx += oExpo(p(t, TOAST_T[j], TOAST_T[j] + .38));
+      const y = stIdx * 170, op = k * (1 - .07 * stIdx);
+      S(els[i], { opacity: op, transform: `translateY(${y + (1 - k) * 44}px) scale(${.95 + .05 * k})` });
+      els[i].querySelector('.pb i').style.transform = `scaleX(${clamp(1 - (t - ti) / 6)})`;
+    }
+    ember = fin * (1 - pre * .35);
+  }
+
+  /* ---- S2: Drop 1 Storefront (4.174..10.435s) ---- */
+  if (t >= bar(2) && t < bar(5)) {
+    const t0 = bar(2), t1 = bar(5);
+    colIn('s2', t, t0 + .05);
+    const w = oExpo(p(t, t0, t0 + .72));
+    S($('s2win'), { opacity: w, transform: `translateY(${(1 - w) * 64}px) scale(${lerp(.95, 1, w)})` });
+    S($('s2herobg'), { transform: `scale(${1.04 + .04 * p(t, t0, t1)})` });
+    S($('s2card'), { transform: `translateY(${Math.sin((t - t0) * 2.2) * 5}px)` });
+    const br = $('s2btn').getBoundingClientRect();
+    const tx = br.left + br.width * .55, ty = br.top + br.height * .55;
+    const clickT = bt(14); // 7.304s
+    const m = ioCub(p(t, clickT - 1.15, clickT - .12));
+    const pressed = t >= clickT && t < clickT + .12;
+    moveCursor(lerp(920, tx, m), lerp(1550, ty, m), oCub(p(t, clickT - 1.20, clickT - .92)) * (1 - iCub(p(t, t1 - .25, t1))), pressed);
+    const hov = p(t, clickT - .22, clickT - .06);
+    S($('s2btn'), { background: hov ? `rgba(244,166,42,${hov})` : 'rgba(28,20,18,.88)', color: hov > .5 ? '#1C1412' : '#F4A62A', transform: `scale(${pressed ? .96 : 1})` });
+    const rk = p(t, clickT, clickT + .5);
+    if (rk > 0 && rk < 1) S($('ripple'), { opacity: (1 - rk) * .9, transform: `translate(${tx - 11}px,${ty - 11}px) scale(${1 + rk * 5})` });
+    const cp = oExpo(p(t, clickT + .08, clickT + .55));
+    S($('confpill'), { opacity: cp, transform: `translateY(${(1 - cp) * 26}px) scale(${lerp(.94, 1, cp)})` });
+    $('s2cart').textContent = t >= clickT + .08 ? 'Cart · 5' : 'Cart · 0';
+    if (t > t1 - .18) { sceneExit(t, t1, [$('s2').querySelector('.hdrcol'), $('s2win'), $('confpill')]); moveCursor(0, 0, 0, 0); }
+    else { $('s2').querySelector('.hdrcol').style.opacity = 1; $('s2').querySelector('.hdrcol').style.transform = 'none'; }
+    ember = .32;
+  }
+
+  /* ---- S3: Customise & Deals (10.435..16.696s) ---- */
+  if (t >= bar(5) && t < bar(8)) {
+    const t0 = bar(5), t1 = bar(8);
+    colIn('s3', t, t0 + .05);
+    const m = oExpo(p(t, t0, t0 + .70));
+    S($('s3mod'), { opacity: m, transform: `translateY(${(1 - m) * 60}px) scale(${lerp(.95, 1, m)})` });
+    [bt(23), bt(24), bt(25)].forEach((ct, i) => {
+      $('mc' + i).className = t >= ct ? 'mchip on' : 'mchip';
+      const pop = t >= ct ? oBack(p(t, ct, ct + .28)) : 1;
+      $('mc' + i).style.transform = `scale(${t >= ct && t < ct + .3 ? lerp(.92, 1, pop) : 1})`;
+    });
+    const tapT = bt(28); // 14.609s
+    const ab = $('addbtn').getBoundingClientRect();
+    const tk = p(t, tapT - .22, tapT + .42);
+    const tw = t >= tapT - .22 && t < tapT + .42;
+    S($('s3tap'), { opacity: tw ? (tk < .36 ? oCub(tk / .36) : 1 - p(tk, .36, 1)) : 0, left: `${ab.left + ab.width * .5 - 36}px`, top: `${ab.top + ab.height * .5 - 36}px`, transform: `scale(${t < tapT ? 1.3 - .3 * oCub(tk / .36) : .8 + .9 * p(t, tapT, tapT + .42)})` });
+    S($('addbtn'), { transform: `scale(${t >= tapT && t < tapT + .14 ? .97 : 1})`, filter: `brightness(${t >= tapT - .06 && t < tapT + .25 ? 1.2 : 1})` });
+    const cb = oExpo(p(t, tapT + .08, tapT + .55));
+    S($('cartbar'), { opacity: cb, transform: `translateY(${(1 - cb) * 32}px)` });
+    if (t > t1 - .18) sceneExit(t, t1, [$('s3').querySelector('.hdrcol'), $('s3mod'), $('cartbar')]);
+    else { $('s3').querySelector('.hdrcol').style.opacity = 1; $('s3').querySelector('.hdrcol').style.transform = 'none'; }
+    ember = .24;
+  }
+
+  /* ---- S4: Checkout & Rewards (16.696..20.870s) ---- */
+  if (t >= bar(8) && t < bar(10)) {
+    const t0 = bar(8), t1 = bar(10);
+    colIn('s4', t, t0 + .05);
+    const r1 = oExpo(p(t, t0, t0 + .65));
+    const r2 = oExpo(p(t, t0 + .16, t0 + .82));
+    S($('rcard'), { opacity: r1, transform: `translateY(${(1 - r1) * 52}px)` });
+    S($('loycard'), { opacity: r2, transform: `translateY(${(1 - r2) * 58}px)` });
+    const fp = ioCub(p(t, t0 + .45, bt(35)));
+    $('loyfill').style.width = (15 + fp * 85) + '%';
+    $('ptsnum').textContent = '+' + Math.round(fp * 97);
+    const ul = oBack(p(t, bt(35), bt(35) + .42));
+    S($('unlock'), { opacity: clamp(p(t, bt(35), bt(35) + .22)), transform: `scale(${lerp(.9, 1, ul)})` });
+    if (t > t1 - .18) sceneExit(t, t1, [$('s4').querySelector('.hdrcol'), $('rcard'), $('loycard')]);
+    else { $('s4').querySelector('.hdrcol').style.opacity = 1; $('s4').querySelector('.hdrcol').style.transform = 'none'; }
+    ember = .25;
+  }
+
+  /* ---- S5: Smart Till Routing (20.870..29.217s) ---- */
+  if (t >= bar(10) && t < bar(14)) {
+    const t0 = bar(10), t1 = bar(14);
+    colIn('s5', t, t0 + .05);
+    const c = oExpo(p(t, t0, t0 + .65));
+    S($('tk'), { opacity: c, transform: `translateY(${(1 - c) * 48}px)` });
+    ITEMS.forEach((it, i) => {
+      const s = oExpo(p(t, t0 + .14 + i * .07, t0 + .74 + i * .07));
+      const st = $('st' + i);
+      const L = LAUNCH[i], A = L + FLY;
+      const arrive = p(t, A, A + .42);
+      const glow = t >= A ? Math.exp(-(t - A) * 3.4) : 0;
+      S(st, { opacity: s, transform: `translateY(${(1 - s) * 48}px) scale(${1 + glow * .03})`, borderColor: glow > .02 ? `${it.c}` : 'rgba(255,247,236,.12)', boxShadow: `0 28px 60px -22px rgba(0,0,0,.85), 0 0 ${38 * glow}px ${it.c}` });
+      st.querySelector('.glow').style.opacity = glow * .9 + (t >= A ? .24 : 0);
+      st.querySelector('.cnt').textContent = t >= A ? '1' : '0';
+      st.querySelector('.empty').style.opacity = 1 - oCub(p(t, A, A + .14));
+      const ia = oExpo(arrive); S(st.querySelector('.item'), { opacity: ia, transform: `translateX(${(1 - ia) * -24}px)` });
+      const w = $('w' + i), g = GEO[i];
+      const wd = oCub(p(t, L - .04, L + FLY));
+      w.style.strokeDasharray = g.len; w.style.strokeDashoffset = g.len * (1 - wd);
+      w.style.opacity = .9 * (t1 - t > .18 ? 1 : 1 - iCub(p(t, t1 - .18, t1)));
+      $('wd' + i).setAttribute('opacity', t >= A ? 1 : 0);
+      const row = $('row' + i), sent = oCub(p(t, L, L + .28));
+      row.style.opacity = 1 - .42 * sent; row.querySelector('.sent').style.opacity = sent;
+      row.style.background = t > L - .08 && t < A + .18 ? `${it.c}22` : 'transparent';
+      const f = p(t, L, A); const chip = $('chip' + i);
+      if (f > 0 && f < 1) {
+        const pt = w.getPointAtLength(ioCub(f) * g.len);
+        const sc = 1 + Math.sin(f * Math.PI) * .08;
+        S(chip, { opacity: clamp(f * 6) * clamp((1 - f) * 6), transform: `translate(${pt.x - 140}px,${pt.y - 26}px) scale(${sc})` });
+      } else chip.style.opacity = 0;
+    });
+    if (t > t1 - .18) sceneExit(t, t1, [$('s5').querySelector('.hdrcol'), $('tk'), $('stations'), $('wires')]);
+    else { $('s5').querySelector('.hdrcol').style.opacity = 1; $('s5').querySelector('.hdrcol').style.transform = 'none'; $('stations').style.opacity = 1; $('wires').style.opacity = 1; }
+    ember = .22;
+  }
+
+  /* ---- S6: Solo & Pre-Order Till (29.217..37.565s) ---- */
+  if (t >= bar(14) && t < bar(18)) {
+    const t0 = bar(14), t1 = bar(18);
+    colIn('s6', t, t0 + .05);
+    const pre = iCub(p(t, 36.65, t1));
+    S($('s6wrap'), { transform: `scale(${1 + .03 * pre})`, filter: `brightness(${1 - .3 * pre})` });
+    const c1 = oExpo(p(t, t0, t0 + .65)), c2 = oExpo(p(t, t0 + .16, t0 + .82));
+    S($('precard'), { opacity: c1, transform: `translateY(${(1 - c1) * 52}px)` });
+    S($('solocard'), { opacity: c2, transform: `translateY(${(1 - c2) * 58}px)` });
+    // Auto-fire at Beat 60 (31.304s)
+    const fired = t >= bt(60);
+    const fb = $('firebadge');
+    if (fired) {
+      fb.textContent = '🔥 AUTO-FIRED TO OVEN';
+      S(fb, { background: 'var(--ember)', color: 'var(--cream)', borderColor: 'var(--saffron)' });
+      $('firetime').textContent = 'SENT TO STONE-DECK OVEN';
+    } else {
+      fb.textContent = 'SCHEDULED · 8:30 PM';
+      S(fb, { background: 'rgba(244,166,42,.2)', color: 'var(--saffron)', borderColor: 'rgba(244,166,42,.45)' });
+      $('firetime').textContent = 'AUTO-QUEUE ACTIVE';
+    }
+    // Solo toggle switch ON at 33.20s
+    const sw = oCub(p(t, 33.10, 33.42));
+    S($('solosw'), { background: sw > .5 ? 'var(--herb)' : '#3a2d29' });
+    S($('soloknob'), { transform: `translateX(${sw * 36}px)` });
+    // Tap Mark All Ready at Beat 65 (33.913s)
+    const tapT = bt(65);
+    const mr = $('mready').getBoundingClientRect();
+    const tk = p(t, tapT - .22, tapT + .42);
+    const tw = t >= tapT - .22 && t < tapT + .42;
+    S($('s6tap'), { opacity: tw ? (tk < .36 ? oCub(tk / .36) : 1 - p(tk, .36, 1)) : 0, left: `${mr.left + mr.width * .5 - 36}px`, top: `${mr.top + mr.height * .5 - 36}px`, transform: `scale(${t < tapT ? 1.3 - .3 * oCub(tk / .36) : .8 + .9 * p(t, tapT, tapT + .42)})` });
+    const done = t >= tapT + .05;
+    S($('mready'), { background: done ? 'var(--herb)' : 'var(--ember)', transform: `scale(${t >= tapT && t < tapT + .14 ? .97 : 1})` });
+    $('mreadyTxt').textContent = done ? 'All 4 Stations Ready' : 'Mark All Ready';
+    for (let i = 0; i < 4; i++) {
+      const cp = $('cp' + i);
+      const isD = t >= tapT + .05 + i * .06;
+      S(cp, { borderColor: isD ? 'rgba(79,191,117,.65)' : 'rgba(255,247,236,.15)', background: isD ? 'rgba(47,125,74,.22)' : '#241A17' });
+      cp.lastElementChild.textContent = isD ? '✓ DONE' : 'PREP';
+      cp.lastElementChild.style.color = isD ? '#4fbf75' : 'var(--saffron)';
+    }
+    if (t > t1 - .18) sceneExit(t, t1, [$('s6').querySelector('.hdrcol'), $('precard'), $('solocard')]);
+    else { $('s6').querySelector('.hdrcol').style.opacity = 1; $('s6').querySelector('.hdrcol').style.transform = 'none'; }
+    ember = .25;
+  }
+
+  /* ---- S7: Drop 2 Live Kitchen KDS (37.565..45.913s) ---- */
+  if (t >= bar(18) && t < bar(22)) {
+    const t0 = bar(18), t1 = bar(22);
+    colIn('s7', t, t0 + .05);
+    const kf = oExpo(p(t, t0, t0 + .68));
+    S($('kdsframe'), { opacity: kf, transform: `translateY(${(1 - kf) * 60}px) scale(${lerp(.95, 1, kf)})` });
+    const tapT = bt(78); // 40.696s
+    const rd = $('rdbtn').getBoundingClientRect();
+    const tk = p(t, tapT - .22, tapT + .42);
+    const tw = t >= tapT - .22 && t < tapT + .42;
+    S($('s7tap'), { opacity: tw ? (tk < .36 ? oCub(tk / .36) : 1 - p(tk, .36, 1)) : 0, left: `${rd.left + rd.width * .5 - 36}px`, top: `${rd.top + rd.height * .5 - 36}px`, transform: `scale(${t < tapT ? 1.3 - .3 * oCub(tk / .36) : .8 + .9 * p(t, tapT, tapT + .42)})` });
+    S($('rdbtn'), { transform: `scale(${t >= tapT && t < tapT + .14 ? .95 : 1})`, filter: `brightness(${t >= tapT - .08 && t < tapT + .28 ? 1.25 : 1})` });
+    const sp = oBack(p(t, tapT + .04, tapT + .36));
+    S($('stamp'), { opacity: clamp(p(t, tapT + .02, tapT + .16)) });
+    $('stamp').querySelector('.ck').style.transform = `scale(${sp})`;
+    $('kt0').style.borderColor = t > tapT ? '#2F7D4A' : '';
+    const colT = bt(80); // 41.739s
+    const col = ioCub(p(t, colT, colT + .48));
+    S($('kt0'), { opacity: 1 - col, transform: `scale(${1 - .06 * col})`, marginBottom: `${20 * (1 - col)}px`, height: `${360 * (1 - col)}px`, borderWidth: `${2 * (1 - col)}px` });
+    $('kcount').textContent = t > colT + .2 ? '2' : '3';
+    const tt = oExpo(p(t, colT, colT + .52));
+    S($('ttoast'), { opacity: tt, transform: `translateY(${(1 - tt) * 44}px) scale(${lerp(.95, 1, tt)})` });
+    if (t > t1 - .18) sceneExit(t, t1, [$('s7').querySelector('.hdrcol'), $('kdsframe'), $('ttoast')]);
+    else { $('s7').querySelector('.hdrcol').style.opacity = 1; $('s7').querySelector('.hdrcol').style.transform = 'none'; }
+    ember = .28;
+  }
+
+  /* ---- S8: Customer Live Tracker (45.913..54.261s) ---- */
+  if (t >= bar(22) && t < bar(26)) {
+    const t0 = bar(22), t1 = bar(26);
+    colIn('s8', t, t0 + .05);
+    const ph = oExpo(p(t, t0, t0 + .72));
+    const fl = Math.sin((t - t0) * 1.8) * 5;
+    S($('phone'), { opacity: ph, transform: `translateY(${(1 - ph) * 90 + fl}px) scale(${lerp(.95, 1, ph)})` });
+    ['dish0', 'dish1'].forEach((id, i) => {
+      const dk = oExpo(p(t, t0 + .16 + i * .12, t0 + .78 + i * .12));
+      S($(id), { opacity: dk, transform: `translateY(${(1 - dk) * 48}px)` });
+    });
+    const s2 = bt(92), s3 = bt(94); // 48.00s, 49.043s
+    const fill = 72 * oCub(p(t, t0 + .2, t0 + .6)) + 72 * oCub(p(t, s2 - .22, s2 + .18));
+    $('pline').style.height = fill + 'px';
+    const doneAt = [t0, s2 - .04, 99, 99], activeAt = [t0 - 1, t0 + .35, s2 + .08, 99];
+    for (let i = 0; i < 4; i++) {
+      const c = $('sg' + i).querySelector('.c'), pu = c.querySelector('.pulse');
+      const done = (t >= doneAt[i] && i < 2) || i === 0, active = !done && t >= activeAt[i];
+      if (done) S(c, { background: 'var(--saffron)', color: 'var(--char)', borderColor: 'var(--saffron)' });
+      else if (active) S(c, { background: 'var(--ember)', color: 'var(--cream)', borderColor: 'var(--ember)' });
+      else S(c, { background: '#2A1F1C', color: 'rgba(255,247,236,.35)', borderColor: 'rgba(255,247,236,.15)' });
+      const ph2 = ((t - activeAt[i]) % 1.2) / 1.2;
+      S(pu, { opacity: active ? (1 - ph2) * .8 : 0, transform: `scale(${1 + ph2 * .5})` });
+      $('sg' + i).style.opacity = (done || active) ? 1 : .55;
+      const pop = active ? oBack(p(t, activeAt[i], activeAt[i] + .32)) : 1;
+      c.style.transform = `scale(${active ? lerp(.7, 1, pop) : 1})`;
+    }
+    const pu = oExpo(p(t, s3, s3 + .48));
+    S($('push'), { opacity: clamp(pu * 1.5), transform: `translateY(${(1 - pu) * -110}px)` });
+    if (t > t1 - .18) sceneExit(t, t1, [$('s8').querySelector('.hdrcol'), $('phone'), $('dish0'), $('dish1')]);
+    else { $('s8').querySelector('.hdrcol').style.opacity = 1; $('s8').querySelector('.hdrcol').style.transform = 'none'; }
+    ember = .26;
+  }
+
+  /* ---- S9: Owner Command & Recipe Stock (54.261..58.435s) ---- */
+  if (t >= bar(26) && t < bar(28)) {
+    const t0 = bar(26), t1 = bar(28);
+    colIn('s9', t, t0 + .05);
+    const k1 = oExpo(p(t, t0, t0 + .62)), k2 = oExpo(p(t, t0 + .14, t0 + .78));
+    S($('kpis'), { opacity: k1, transform: `translateY(${(1 - k1) * 48}px)` });
+    S($('invcard'), { opacity: k2, transform: `translateY(${(1 - k2) * 54}px)` });
+    const cu = oCub(p(t, t0 + .12, t0 + 1.45));
+    $('rev').textContent = '$' + (4820.50 * cu).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    $('ordc').textContent = Math.round(142 * cu);
+    INV.forEach(([, , pct], i) => {
+      const bf = oCub(p(t, t0 + .25 + i * .12, t0 + 1.05 + i * .12));
+      $('iv' + i).style.width = (pct * 100 * bf) + '%';
+    });
+    if (t > t1 - .18) sceneExit(t, t1, [$('s9').querySelector('.hdrcol'), $('kpis'), $('invcard')]);
+    else { $('s9').querySelector('.hdrcol').style.opacity = 1; $('s9').querySelector('.hdrcol').style.transform = 'none'; }
+    ember = .25;
+  }
+
+  /* ---- S10: Brand Outro (58.435..62.600s) ---- */
+  if (t >= bar(28)) {
+    const t0 = bar(28);
+    const k = oExpo(p(t, t0, t0 + .55));
+    const chord = bt(118); // 61.565s final stinger chord
+    const flare = Math.exp(-Math.max(0, t - chord) * 4.0) * (t >= chord ? 1 : 0);
+    S($('s10bg'), { transform: `scale(${1.14 - .05 * p(t, t0, DUR)})`, filter: `brightness(${(.75 + .14 * flare) * k}) saturate(1.12)` });
+    S($('s10logo'), { opacity: clamp(k * 2), transform: `scale(${lerp(1.20, 1, k) * (1 + .02 * p(t, t0, DUR))})`, filter: `blur(${(1 - k) * 9}px) drop-shadow(0 20px 50px rgba(0,0,0,.7))` });
+    const a = oExpo(p(t, t0 + .12, t0 + .62)), c = oExpo(p(t, t0 + .22, t0 + .72)), b = oCub(p(t, t0 + .32, t0 + .82));
+    S($('s10a'), { opacity: a, transform: `translateY(${(1 - a) * 26}px)`, textShadow: `0 0 ${42 * flare}px rgba(244,166,42,${0.55 * flare})` });
+    S($('s10cta'), { opacity: c, transform: `translateY(${(1 - c) * 22}px) scale(${1 + 0.02 * flare})` });
+    S($('s10b'), { opacity: b, transform: `translateY(${(1 - b) * 18}px)` });
+    S($('s10halo'), { opacity: clamp(k * 0.45 + 0.55 * flare), transform: `scale(${1 + 0.14 * flare})` });
+    ember = 1 + 0.45 * flare;
+  }
+
+  /* ---- Progress Rail (S2..S9) ---- */
+  const r0 = bar(2), r1 = bar(28);
+  const rv = t >= r0 && t < r1 ? oCub(p(t, r0 + .18, r0 + .55)) * (1 - iCub(p(t, r1 - .18, r1))) : 0;
+  $('rail').style.opacity = rv;
+  for (let i = 0; i < RAIL.length; i++) {
+    const [, a, b] = RAIL[i];
+    $('rb' + i).style.width = (p(t, a, b) * 100) + '%';
+    $('rt' + i).style.color = t >= a && t < b ? '#F4A62A' : (t >= b ? 'rgba(255,247,236,.65)' : 'rgba(255,247,236,.35)');
+  }
+
+  /* ---- Global Layers ---- */
+  drawEmbers(t, ember * (1 + 0.14 * bass));
+  drawGrain(frame);
+
+  let fl = 0;
+  if (!isPoster) {
+    if (t >= bar(2)) fl = Math.max(fl, .88 * Math.exp(-(t - bar(2)) * 7));
+    if (t >= bar(18)) fl = Math.max(fl, .82 * Math.exp(-(t - bar(18)) * 7));
+    if (t >= bar(28)) fl = Math.max(fl, .45 * Math.exp(-(t - bar(28)) * 7));
+  }
+  $('flash').style.opacity = fl;
+
+  if (isPoster) {
+    $('fadeblack').style.opacity = 0;
+  } else {
+    const finFade = 1 - oCub(p(t, 0, .20));
+    const foutFade = iCub(p(t, 62.25, DUR));
+    $('fadeblack').style.opacity = clamp(finFade + foutFade);
+  }
+}
+
+window.__ready = (async () => {
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+  measure();
+  render(0);
+  return true;
+})();
+</script>
+</body>
+</html>

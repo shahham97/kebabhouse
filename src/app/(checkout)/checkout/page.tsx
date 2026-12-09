@@ -38,7 +38,7 @@ export default async function CheckoutPage({
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-12">
       <div className="mb-8">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-ember">
-          Star Kebab Newtown
+          Star Kebab House Gungahlin
         </p>
         <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-wide text-char">
           Checkout

@@ -689,7 +689,7 @@ function BasketDrawer({
                 ? postcode
                   ? `Delivery · ${postcode}`
                   : 'Delivery'
-                : 'Pickup · Newtown'}
+                : 'Pickup · Gungahlin'}
             </span>
             <span className="text-smoke">· {timing === 'ASAP' ? 'ASAP' : 'Scheduled'}</span>
           </div>
@@ -1032,7 +1032,7 @@ function FulfilmentModal({ onClose }: { onClose: () => void }) {
             <div className="rounded-2xl border border-border-warm bg-white/80 p-4 text-sm">
               <p className="font-semibold text-char flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-ember" />
-                Star Kebab — 148 King Street, Newtown NSW 2042
+                Star Kebab House — Shop 9, 33 Hibberson Street, Gungahlin ACT 2912
               </p>
               <p className="mt-1 text-xs text-smoke">
                 Ready in ~15–20 mins for ASAP pickup. No delivery fee.
@@ -1041,7 +1041,7 @@ function FulfilmentModal({ onClose }: { onClose: () => void }) {
           ) : (
             <div className="space-y-2.5">
               <label className="block text-xs font-bold uppercase tracking-wider text-smoke">
-                Check Your Sydney Postcode
+                Check Your Canberra / Gungahlin Postcode
               </label>
               <div className="flex gap-2">
                 <input
@@ -1050,7 +1050,7 @@ function FulfilmentModal({ onClose }: { onClose: () => void }) {
                   maxLength={6}
                   value={localPostcode}
                   onChange={(e) => setLocalPostcode(e.target.value)}
-                  placeholder="e.g. 2042, 2000, 2010"
+                  placeholder="e.g. 2912, 2913, 2914"
                   className="flex-1 rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm font-mono text-char focus:border-ember focus:outline-none"
                 />
                 <button
