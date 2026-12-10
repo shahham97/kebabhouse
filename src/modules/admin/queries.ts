@@ -4,6 +4,7 @@ import {
   getCashCollectionLabel,
   isCashToCollectOrder,
 } from '@/modules/orders/payment-helpers';
+import { CACHE_TAGS, withMemoryCache } from '@/lib/cache';
 import { getMaskedPaymentSettings } from '@/lib/secrets';
 import { parseStoreFeatureConfig } from '@/lib/store-config';
 import { db } from '@/lib/db';
@@ -52,6 +53,7 @@ function getStartOfToday(): Date {
 export async function getAdminDashboardData(storeId: string) {
   const startOfToday = getStartOfToday();
   const now = new Date();
+  const featureConfig = await getStoreFeatureConfigForAdmin(storeId);
 
   const [
     todayPaymentsAgg,
@@ -117,17 +119,44 @@ export async function getAdminDashboardData(storeId: string) {
       _sum: { amountCents: true },
       _count: { id: true },
     }),
-    db.inventoryItem.findMany({
-      where: { storeId },
-      include: { vendor: { select: { name: true } } },
-      orderBy: { name: 'asc' },
-    }),
+    featureConfig.inventoryTrackingEnabled
+      ? db.inventoryItem.findMany({
+          where: { storeId },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            unit: true,
+            onHand: true,
+            minThreshold: true,
+            vendor: { select: { name: true } },
+          },
+          orderBy: { name: 'asc' },
+        })
+      : Promise.resolve(
+          [] as Array<{
+            id: string;
+            code: string;
+            name: string;
+            unit: string;
+            onHand: unknown;
+            minThreshold: unknown;
+            vendor: { name: string } | null;
+          }>
+        ),
     db.purchaseOrder.findMany({
       where: {
         storeId,
         status: { in: ['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED'] },
       },
-      include: { vendor: { select: { name: true } } },
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        totalCents: true,
+        orderedAt: true,
+        vendor: { select: { name: true } },
+      },
       orderBy: { orderedAt: 'desc' },
       take: 10,
     }),
@@ -256,11 +285,44 @@ export async function getAdminOrders(storeId: string, statusFilter?: string, pag
   const [orders, totalCount] = await Promise.all([
     db.order.findMany({
       where,
-      include: {
-        items: true,
-        payments: true,
+      select: {
+        id: true,
+        publicId: true,
+        number: true,
+        channel: true,
+        fulfilment: true,
+        tableNumber: true,
+        timing: true,
+        scheduledFor: true,
+        status: true,
+        paymentStatus: true,
+        customerName: true,
+        customerPhone: true,
+        subtotalCents: true,
+        discountCents: true,
+        deliveryFeeCents: true,
+        surchargeCents: true,
+        gstCents: true,
+        totalCents: true,
+        amountPaidCents: true,
+        createdAt: true,
+        items: {
+          select: {
+            quantity: true,
+            productName: true,
+            variantName: true,
+          },
+        },
+        payments: {
+          select: {
+            status: true,
+            method: true,
+          },
+        },
         tickets: {
-          include: {
+          select: {
+            id: true,
+            status: true,
             station: { select: { name: true, code: true, color: true } },
           },
         },
@@ -368,20 +430,45 @@ export async function getAdminStations(storeId: string) {
 }
 
 export async function getStoreFeatureConfigForAdmin(storeId: string) {
-  const store = await db.store.findUnique({
-    where: { id: storeId },
-    select: { brandingJson: true },
-  });
-  return parseStoreFeatureConfig(store?.brandingJson);
+  return withMemoryCache(
+    `admin-feature-config:${storeId}`,
+    { ttlMs: 600_000, staleMs: 600_000, tags: [CACHE_TAGS.settings] },
+    async () => {
+      const store = await db.store.findUnique({
+        where: { id: storeId },
+        select: { brandingJson: true },
+      });
+      return parseStoreFeatureConfig(store?.brandingJson);
+    }
+  );
 }
 
 export async function getAdminCatalog(storeId: string) {
-  const [storeRow, categories, products, modifierGroups, stations] = await Promise.all([
-    db.store.findUnique({ where: { id: storeId }, select: { brandingJson: true } }),
+  const featureConfig = await getStoreFeatureConfigForAdmin(storeId);
+  const inventoryTrackingEnabled = featureConfig.inventoryTrackingEnabled;
+
+  const [
+    categories,
+    products,
+    variants,
+    productModifierGroups,
+    modifierGroups,
+    modifierOptions,
+    stations,
+    recipeLines,
+  ] = await Promise.all([
     db.category.findMany({
       where: { storeId },
       orderBy: { sortOrder: 'asc' },
-      include: {
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        imageUrl: true,
+        sortOrder: true,
+        showInMenu: true,
+        defaultStationId: true,
         defaultStation: { select: { id: true, name: true, code: true } },
         _count: { select: { products: true } },
       },
@@ -389,34 +476,76 @@ export async function getAdminCatalog(storeId: string) {
     db.product.findMany({
       where: { storeId },
       orderBy: [{ category: { sortOrder: 'asc' } }, { sortOrder: 'asc' }, { name: 'asc' }],
-      include: {
+      select: {
+        id: true,
+        categoryId: true,
+        stationId: true,
+        name: true,
+        slug: true,
+        description: true,
+        imageUrl: true,
+        spicyLevel: true,
+        taxCode: true,
+        visibility: true,
+        active: true,
+        soldOut: true,
+        isBestSeller: true,
+        isMultiVariant: true,
+        pricingMode: true,
+        minQuantity: true,
+        baseGroupSize: true,
         category: { select: { id: true, name: true } },
         station: { select: { id: true, name: true, code: true } },
-        variants: {
-          orderBy: { sortOrder: 'asc' },
-          include: {
-            recipeLines: {
-              include: {
-                inventoryItem: { select: { onHand: true } },
-              },
-            },
-          },
-        },
-        modifierGroups: {
-          orderBy: { sortOrder: 'asc' },
-          select: {
-            modifierGroupId: true,
-            scaleWithGuests: true,
-          },
-        },
+      },
+    }),
+    db.variant.findMany({
+      where: { product: { storeId } },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        id: true,
+        productId: true,
+        name: true,
+        sku: true,
+        priceCents: true,
+        prepMinutes: true,
+        active: true,
+        soldOut: true,
+        comingSoon: true,
+      },
+    }),
+    db.productModifierGroup.findMany({
+      where: { product: { storeId } },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        productId: true,
+        modifierGroupId: true,
+        scaleWithGuests: true,
       },
     }),
     db.modifierGroup.findMany({
       where: { storeId },
       orderBy: { sortOrder: 'asc' },
-      include: {
-        options: { orderBy: { sortOrder: 'asc' } },
+      select: {
+        id: true,
+        name: true,
+        minSelect: true,
+        maxSelect: true,
+        required: true,
+        allowDuplicates: true,
         _count: { select: { products: true } },
+      },
+    }),
+    db.modifierOption.findMany({
+      where: { group: { storeId } },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        id: true,
+        modifierGroupId: true,
+        name: true,
+        priceDeltaCents: true,
+        isDefault: true,
+        active: true,
+        soldOut: true,
       },
     }),
     db.station.findMany({
@@ -424,10 +553,79 @@ export async function getAdminCatalog(storeId: string) {
       orderBy: { sortOrder: 'asc' },
       select: { id: true, name: true, code: true },
     }),
+    inventoryTrackingEnabled
+      ? db.recipeLine.findMany({
+          where: {
+            variantId: { not: null },
+            inventoryItem: { storeId },
+          },
+          select: {
+            variantId: true,
+            quantity: true,
+            inventoryItem: { select: { onHand: true } },
+          },
+        })
+      : Promise.resolve(
+          [] as Array<{
+            variantId: string | null;
+            quantity: unknown;
+            inventoryItem: { onHand: unknown };
+          }>
+        ),
   ]);
 
-  const featureConfig = parseStoreFeatureConfig(storeRow?.brandingJson);
-  const inventoryTrackingEnabled = featureConfig.inventoryTrackingEnabled;
+  const recipeLinesByVariantId = new Map<
+    string,
+    Array<{ quantity: number; onHand: number }>
+  >();
+  for (const rl of recipeLines) {
+    if (!rl.variantId) continue;
+    let list = recipeLinesByVariantId.get(rl.variantId);
+    if (!list) {
+      list = [];
+      recipeLinesByVariantId.set(rl.variantId, list);
+    }
+    list.push({
+      quantity: Number(rl.quantity),
+      onHand: Number(rl.inventoryItem.onHand),
+    });
+  }
+
+  const variantsByProductId = new Map<string, typeof variants>();
+  for (const v of variants) {
+    let list = variantsByProductId.get(v.productId);
+    if (!list) {
+      list = [];
+      variantsByProductId.set(v.productId, list);
+    }
+    list.push(v);
+  }
+
+  const pmgByProductId = new Map<
+    string,
+    Array<{ modifierGroupId: string; scaleWithGuests: boolean }>
+  >();
+  for (const pmg of productModifierGroups) {
+    let list = pmgByProductId.get(pmg.productId);
+    if (!list) {
+      list = [];
+      pmgByProductId.set(pmg.productId, list);
+    }
+    list.push({
+      modifierGroupId: pmg.modifierGroupId,
+      scaleWithGuests: pmg.scaleWithGuests,
+    });
+  }
+
+  const optionsByGroupId = new Map<string, typeof modifierOptions>();
+  for (const opt of modifierOptions) {
+    let list = optionsByGroupId.get(opt.modifierGroupId);
+    if (!list) {
+      list = [];
+      optionsByGroupId.set(opt.modifierGroupId, list);
+    }
+    list.push(opt);
+  }
 
   return {
     inventoryTrackingEnabled,
@@ -463,21 +661,13 @@ export async function getAdminCatalog(storeId: string) {
       pricingMode: (p.pricingMode === 'PER_PERSON' ? 'PER_PERSON' : 'UNIT') as 'UNIT' | 'PER_PERSON',
       minQuantity: p.minQuantity,
       baseGroupSize: p.baseGroupSize,
-      linkedModifierGroups: p.modifierGroups.map((pmg) => ({
-        modifierGroupId: pmg.modifierGroupId,
-        scaleWithGuests: pmg.scaleWithGuests,
-      })),
-      variants: p.variants.map((v) => {
+      linkedModifierGroups: pmgByProductId.get(p.id) ?? [],
+      variants: (variantsByProductId.get(p.id) ?? []).map((v) => {
         const avail = computeVariantAvailability({
           active: v.active,
           soldOut: v.soldOut || p.soldOut,
           comingSoon: v.comingSoon,
-          recipeLines: inventoryTrackingEnabled
-            ? v.recipeLines.map((rl) => ({
-                quantity: Number(rl.quantity),
-                onHand: Number(rl.inventoryItem.onHand),
-              }))
-            : [],
+          recipeLines: inventoryTrackingEnabled ? (recipeLinesByVariantId.get(v.id) ?? []) : [],
         });
         return {
           id: v.id,
@@ -502,7 +692,7 @@ export async function getAdminCatalog(storeId: string) {
       required: mg.required,
       allowDuplicates: mg.allowDuplicates,
       linkedProductsCount: mg._count.products,
-      options: mg.options.map((opt) => ({
+      options: (optionsByGroupId.get(mg.id) ?? []).map((opt) => ({
         id: opt.id,
         name: opt.name,
         priceDeltaCents: opt.priceDeltaCents,
@@ -816,33 +1006,61 @@ export async function getAdminDealsAndCoupons(storeId: string) {
 }
 
 export async function getAdminCustomers(storeId: string) {
-  const customers = await db.customer.findMany({
-    orderBy: { createdAt: 'desc' },
-    include: {
-      loyaltyAccount: true,
-      orders: {
-        where: { storeId },
-        select: { id: true, totalCents: true, paymentStatus: true, createdAt: true },
+  const [customers, orderStats] = await Promise.all([
+    db.customer.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        createdAt: true,
+        loyaltyAccount: { select: { balance: true } },
       },
-    },
-  });
+    }),
+    db.order.groupBy({
+      by: ['customerId', 'paymentStatus'],
+      where: { storeId, customerId: { not: null } },
+      _count: { id: true },
+      _sum: { totalCents: true },
+      _max: { createdAt: true },
+    }),
+  ]);
+
+  const statsByCustomer = new Map<
+    string,
+    { orderCount: number; totalSpentCents: number; lastOrderAt: Date | null }
+  >();
+
+  for (const row of orderStats) {
+    if (!row.customerId) continue;
+    let agg = statsByCustomer.get(row.customerId);
+    if (!agg) {
+      agg = { orderCount: 0, totalSpentCents: 0, lastOrderAt: null };
+      statsByCustomer.set(row.customerId, agg);
+    }
+    agg.orderCount += row._count.id;
+    if (row.paymentStatus === 'PAID' || row.paymentStatus === 'PARTIALLY_PAID') {
+      agg.totalSpentCents += row._sum.totalCents ?? 0;
+    }
+    const maxAt = row._max.createdAt;
+    if (maxAt && (!agg.lastOrderAt || maxAt.getTime() > agg.lastOrderAt.getTime())) {
+      agg.lastOrderAt = maxAt;
+    }
+  }
 
   return customers.map((c) => {
-    const paidOrders = c.orders.filter(
-      (o) => o.paymentStatus === 'PAID' || o.paymentStatus === 'PARTIALLY_PAID'
-    );
-    const totalSpentCents = paidOrders.reduce((sum, o) => sum + o.totalCents, 0);
-    const lastOrder = c.orders.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-
+    const agg = statsByCustomer.get(c.id);
     return {
       id: c.id,
       name: c.name,
       email: c.email,
       phone: c.phone,
       loyaltyPoints: c.loyaltyAccount?.balance ?? 0,
-      orderCount: c.orders.length,
-      totalSpentCents,
-      lastOrderAt: lastOrder?.createdAt.toISOString() ?? null,
+      orderCount: agg?.orderCount ?? 0,
+      totalSpentCents: agg?.totalSpentCents ?? 0,
+      lastOrderAt: agg?.lastOrderAt ? agg.lastOrderAt.toISOString() : null,
       createdAt: c.createdAt.toISOString(),
     };
   });

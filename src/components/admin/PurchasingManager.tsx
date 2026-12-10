@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Plus, PackageCheck, Truck } from 'lucide-react';
+import { Plus, PackageCheck, Truck, ClipboardList } from 'lucide-react';
 import {
   createVendorAction,
   createPurchaseOrderAction,
@@ -9,6 +9,7 @@ import {
 } from '@/modules/admin/actions';
 import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime } from '@/lib/time';
+import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 
 interface PurchasingData {
   vendors: Array<{
@@ -49,7 +50,21 @@ interface PurchasingData {
   }>;
 }
 
-export function PurchasingManager({ data }: { data: PurchasingData }) {
+const PURCHASING_TAB_KEYS = ['orders', 'create-po', 'vendors'] as const;
+type PurchasingTabKey = (typeof PURCHASING_TAB_KEYS)[number];
+
+export function PurchasingManager({
+  data,
+  initialTab,
+}: {
+  data: PurchasingData;
+  initialTab?: string;
+}) {
+  const [activeTab, setActiveTab] = useAdminTab<PurchasingTabKey>(
+    PURCHASING_TAB_KEYS,
+    'orders',
+    initialTab
+  );
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -154,8 +169,38 @@ export function PurchasingManager({ data }: { data: PurchasingData }) {
     });
   };
 
+  const tabs: AdminSubTabItem[] = [
+    {
+      key: 'orders',
+      label: 'Purchase Orders',
+      description: 'Review active and completed supplier purchase orders and receive goods into stock.',
+      icon: ClipboardList,
+      badge: data.purchaseOrders.length,
+    },
+    {
+      key: 'create-po',
+      label: 'Raise PO',
+      description: 'Create a new purchase order for an approved supplier and ingredient line.',
+      icon: PackageCheck,
+    },
+    {
+      key: 'vendors',
+      label: 'Suppliers & Vendors',
+      description: 'Add suppliers and view supplier ABN, contacts, and order counts.',
+      icon: Truck,
+      badge: data.vendors.length,
+    },
+  ];
+
   return (
     <div className="space-y-6">
+      <AdminSubTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={(key) => setActiveTab(key as PurchasingTabKey)}
+        ariaLabel="Vendors and purchasing tabs"
+      />
+
       {feedback && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -169,7 +214,8 @@ export function PurchasingManager({ data }: { data: PurchasingData }) {
       )}
 
       {/* Forms */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      {activeTab === 'vendors' && (
+      <div className="space-y-6">
         {/* Create Vendor */}
         <form
           onSubmit={handleCreateVendor}
@@ -244,7 +290,31 @@ export function PurchasingManager({ data }: { data: PurchasingData }) {
           </div>
         </form>
 
-        {/* Create PO */}
+        {/* Vendors Directory */}
+        <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
+          <h2 className="font-display text-lg font-bold text-char">
+            Suppliers ({data.vendors.length})
+          </h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {data.vendors.map((v) => (
+              <div key={v.id} className="rounded-xl border border-border-warm bg-cream/40 p-3.5">
+                <div className="font-semibold text-char">{v.name}</div>
+                {v.abn && <div className="font-mono text-[11px] text-smoke">ABN {v.abn}</div>}
+                <div className="mt-1 text-xs text-smoke">
+                  {[v.contact, v.phone, v.email].filter(Boolean).join(' · ') || 'No contact details'}
+                </div>
+                <div className="mt-2 font-mono text-[11px] text-ember">
+                  {v.poCount} POs · {v.itemCount} items
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      )}
+
+      {/* Create PO */}
+      {activeTab === 'create-po' && (
         <form
           onSubmit={handleCreatePO}
           className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs"
@@ -334,9 +404,10 @@ export function PurchasingManager({ data }: { data: PurchasingData }) {
             </button>
           </div>
         </form>
-      </div>
+      )}
 
       {/* Purchase Orders List */}
+      {activeTab === 'orders' && (
       <div className="space-y-4">
         <h2 className="font-display text-lg font-bold text-char">
           Purchase Orders ({data.purchaseOrders.length})
@@ -451,27 +522,7 @@ export function PurchasingManager({ data }: { data: PurchasingData }) {
           })
         )}
       </div>
-
-      {/* Vendors Directory */}
-      <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
-        <h2 className="font-display text-lg font-bold text-char">
-          Suppliers ({data.vendors.length})
-        </h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {data.vendors.map((v) => (
-            <div key={v.id} className="rounded-xl border border-border-warm bg-cream/40 p-3.5">
-              <div className="font-semibold text-char">{v.name}</div>
-              {v.abn && <div className="font-mono text-[11px] text-smoke">ABN {v.abn}</div>}
-              <div className="mt-1 text-xs text-smoke">
-                {[v.contact, v.phone, v.email].filter(Boolean).join(' · ') || 'No contact details'}
-              </div>
-              <div className="mt-2 font-mono text-[11px] text-ember">
-                {v.poCount} POs · {v.itemCount} items
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -77,6 +77,7 @@ test.describe('Dynamic Client Features: Dips Upsell, Paid Salads & Lunch Boxes, 
     await expect(page).toHaveURL(/\/admin$/, { timeout: 45000 });
 
     await page.goto('/admin/catalog');
+    await page.getByRole('tab', { name: /Modifiers & Extras/i }).click();
     await expect(page.getByText(/Modifiers, Salads, Sauces & Paid Extras/i)).toBeVisible();
     await expect(page.getByText(/Bulk Assign Group to Category/i)).toBeVisible();
 

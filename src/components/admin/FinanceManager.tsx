@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Plus, ArrowDownLeft, ArrowUpRight, Banknote } from 'lucide-react';
+import { Plus, ArrowDownLeft, ArrowUpRight, Banknote, Landmark, Receipt, BookOpen } from 'lucide-react';
 import { createExpenseAction } from '@/modules/admin/actions';
 import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime } from '@/lib/time';
+import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 import { DataTable, type DataTableColumn } from './DataTable';
 
 interface FinanceData {
@@ -46,7 +47,21 @@ interface FinanceData {
   }>;
 }
 
-export function FinanceManager({ data }: { data: FinanceData }) {
+const FINANCE_TAB_KEYS = ['overview', 'expenses', 'cash-sessions', 'ledger'] as const;
+type FinanceTabKey = (typeof FINANCE_TAB_KEYS)[number];
+
+export function FinanceManager({
+  data,
+  initialTab,
+}: {
+  data: FinanceData;
+  initialTab?: string;
+}) {
+  const [activeTab, setActiveTab] = useAdminTab<FinanceTabKey>(
+    FINANCE_TAB_KEYS,
+    'overview',
+    initialTab
+  );
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -145,8 +160,45 @@ export function FinanceManager({ data }: { data: FinanceData }) {
     },
   ];
 
+  const tabs: AdminSubTabItem[] = [
+    {
+      key: 'overview',
+      label: 'Summary & Payments',
+      description: 'Inflows, outflows, net position, and revenue split by payment method.',
+      icon: Landmark,
+    },
+    {
+      key: 'expenses',
+      label: 'Operating Expenses',
+      description: 'Post operating expenses to the financial ledger and review recent expenses.',
+      icon: Receipt,
+      badge: data.expenses.length,
+    },
+    {
+      key: 'cash-sessions',
+      label: 'Till Cash Sessions',
+      description: 'Review cash drawer floats, expected cash, counted totals, and Z-Report variances.',
+      icon: Banknote,
+      badge: data.cashSessions.length,
+    },
+    {
+      key: 'ledger',
+      label: 'Financial Ledger',
+      description: 'Search and export all recorded inflow and outflow financial transactions.',
+      icon: BookOpen,
+      badge: data.financialTransactions.length,
+    },
+  ];
+
   return (
     <div className="space-y-6">
+      <AdminSubTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={(key) => setActiveTab(key as FinanceTabKey)}
+        ariaLabel="Finance and cash management tabs"
+      />
+
       {feedback && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -160,6 +212,8 @@ export function FinanceManager({ data }: { data: FinanceData }) {
       )}
 
       {/* KPI Summary */}
+      {activeTab === 'overview' && (
+      <>
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
           <div className="text-xs font-semibold uppercase tracking-wider text-smoke">
@@ -187,30 +241,33 @@ export function FinanceManager({ data }: { data: FinanceData }) {
         </div>
       </div>
 
-      {/* Payment Method Breakdown + Record Expense */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
-          <h2 className="font-display text-lg font-bold text-char">
-            Payment Method Breakdown
-          </h2>
-          <div className="mt-4 space-y-3">
-            {data.revenueByMethod.map((m) => (
-              <div
-                key={m.method}
-                className="flex items-center justify-between rounded-xl border border-border-warm bg-cream/60 px-4 py-3"
-              >
-                <div>
-                  <div className="font-semibold text-char">{m.method.replace('_', ' ')}</div>
-                  <div className="font-mono text-xs text-smoke">{m.count} transactions</div>
-                </div>
-                <div className="font-mono text-lg font-bold text-char tabular-nums">
-                  {formatAUD(m.amountCents)}
-                </div>
+      {/* Payment Method Breakdown */}
+      <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
+        <h2 className="font-display text-lg font-bold text-char">
+          Payment Method Breakdown
+        </h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          {data.revenueByMethod.map((m) => (
+            <div
+              key={m.method}
+              className="flex items-center justify-between rounded-xl border border-border-warm bg-cream/60 px-4 py-3"
+            >
+              <div>
+                <div className="font-semibold text-char">{m.method.replace('_', ' ')}</div>
+                <div className="font-mono text-xs text-smoke">{m.count} transactions</div>
               </div>
-            ))}
-          </div>
+              <div className="font-mono text-lg font-bold text-char tabular-nums">
+                {formatAUD(m.amountCents)}
+              </div>
+            </div>
+          ))}
         </div>
+      </div>
+      </>
+      )}
 
+      {activeTab === 'expenses' && (
+      <div className="grid gap-6 lg:grid-cols-2">
         <form
           onSubmit={handleCreateExpense}
           className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs"
@@ -284,9 +341,39 @@ export function FinanceManager({ data }: { data: FinanceData }) {
             </button>
           </div>
         </form>
+
+        <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
+          <h2 className="font-display text-lg font-bold text-char">
+            Recent Operating Expenses ({data.expenses.length})
+          </h2>
+          {data.expenses.length === 0 ? (
+            <p className="mt-3 text-sm text-smoke">No expenses recorded yet.</p>
+          ) : (
+            <div className="mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
+              {data.expenses.map((exp) => (
+                <div
+                  key={exp.id}
+                  className="flex items-center justify-between rounded-xl border border-border-warm bg-cream/50 px-3.5 py-2.5 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold text-char">{exp.description}</div>
+                    <div className="text-smoke">
+                      {exp.category} · {formatStoreDateTime(exp.incurredAt)}
+                    </div>
+                  </div>
+                  <span className="font-mono font-bold text-chilli tabular-nums">
+                    -{formatAUD(exp.amountCents)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+      )}
 
       {/* Cash Drawer Z-Report */}
+      {activeTab === 'cash-sessions' && (
       <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
         <div className="flex items-center gap-2">
           <Banknote className="h-4 w-4 text-ember" />
@@ -355,8 +442,10 @@ export function FinanceManager({ data }: { data: FinanceData }) {
           </div>
         )}
       </div>
+      )}
 
       {/* Financial Ledger with CSV Export */}
+      {activeTab === 'ledger' && (
       <div>
         <h2 className="mb-3 font-display text-lg font-bold text-char">Financial Ledger</h2>
         <DataTable
@@ -367,6 +456,7 @@ export function FinanceManager({ data }: { data: FinanceData }) {
           csvFilename="star-kebab-finance-ledger.csv"
         />
       </div>
+      )}
     </div>
   );
 }

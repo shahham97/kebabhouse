@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { ShieldCheck, Lock, Plus, Save } from 'lucide-react';
 import { createRoleAction, updateRolePermissionsAction } from '@/modules/admin/actions';
+import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 
 interface RoleRow {
   id: string;
@@ -22,15 +23,25 @@ interface PermissionItem {
   description: string;
 }
 
+const ROLES_TAB_KEYS = ['matrix', 'create'] as const;
+type RolesTabKey = (typeof ROLES_TAB_KEYS)[number];
+
 export function RolesMatrix({
   roles,
   permissionsByModule,
   currentRoleId,
+  initialTab,
 }: {
   roles: RoleRow[];
   permissionsByModule: Record<string, PermissionItem[]>;
   currentRoleId: string;
+  initialTab?: string;
 }) {
+  const [activeTab, setActiveTab] = useAdminTab<RolesTabKey>(
+    ROLES_TAB_KEYS,
+    'matrix',
+    initialTab
+  );
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -112,8 +123,31 @@ export function RolesMatrix({
   const isLocked = selectedRole ? selectedRole.isSystem || selectedRole.id === currentRoleId : true;
   const moduleNames = Object.keys(permissionsByModule).sort();
 
+  const tabs: AdminSubTabItem[] = [
+    {
+      key: 'matrix',
+      label: 'Permission Matrix',
+      description: 'Inspect and configure module permissions and max discount caps per role.',
+      icon: ShieldCheck,
+      badge: roles.length,
+    },
+    {
+      key: 'create',
+      label: 'Create Role',
+      description: 'Define a new dynamic staff role with custom discount limit.',
+      icon: Plus,
+    },
+  ];
+
   return (
     <div className="space-y-6">
+      <AdminSubTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={(key) => setActiveTab(key as RolesTabKey)}
+        ariaLabel="Roles and permissions tabs"
+      />
+
       {feedback && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -127,6 +161,7 @@ export function RolesMatrix({
       )}
 
       {/* Create Role Form */}
+      {activeTab === 'create' && (
       <form
         onSubmit={handleCreateRole}
         className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs"
@@ -180,8 +215,11 @@ export function RolesMatrix({
           </button>
         </div>
       </form>
+      )}
 
       {/* Role selector pills */}
+      {activeTab === 'matrix' && (
+      <>
       <div className="flex flex-wrap gap-2">
         {roles.map((r) => {
           const isSelected = selectedRole?.id === r.id;
@@ -291,6 +329,8 @@ export function RolesMatrix({
             ))}
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

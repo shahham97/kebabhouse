@@ -38,7 +38,13 @@ interface SettingsData {
   }>;
 }
 
-export function SettingsManager({ data }: { data: SettingsData }) {
+export function SettingsManager({
+  data,
+  section = 'all',
+}: {
+  data: SettingsData;
+  section?: 'all' | 'business' | 'delivery';
+}) {
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -133,6 +139,7 @@ export function SettingsManager({ data }: { data: SettingsData }) {
       )}
 
       {/* Store Settings Form */}
+      {(section === 'all' || section === 'business') && (
       <form
         onSubmit={handleSaveSettings}
         className="rounded-2xl border border-border-warm bg-white p-6 shadow-xs space-y-6"
@@ -315,8 +322,10 @@ export function SettingsManager({ data }: { data: SettingsData }) {
           </button>
         </div>
       </form>
+      )}
 
       {/* Delivery Zones */}
+      {(section === 'all' || section === 'delivery') && (
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
           <div className="flex items-center gap-2">
@@ -426,6 +435,7 @@ export function SettingsManager({ data }: { data: SettingsData }) {
           </div>
         </form>
       </div>
+      )}
     </div>
   );
 }

@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { ReceiptText, CheckCircle2, AlertCircle, Printer } from 'lucide-react';
+import { ReceiptText, CheckCircle2, AlertCircle, Printer, History } from 'lucide-react';
 import { saveReceiptTemplateAction } from '@/modules/admin/actions';
 import { formatAUD, calcInclusiveGst } from '@/lib/money';
+import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 
 interface TemplateRow {
   id: string;
@@ -28,10 +29,19 @@ interface BillingManagerProps {
     gstRegistered: boolean;
   };
   templates: TemplateRow[];
+  initialTab?: string;
 }
 
-export function BillingManager({ store, templates }: BillingManagerProps) {
+const BILLING_TAB_KEYS = ['designer', 'history'] as const;
+type BillingTabKey = (typeof BILLING_TAB_KEYS)[number];
+
+export function BillingManager({ store, templates, initialTab }: BillingManagerProps) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useAdminTab<BillingTabKey>(
+    BILLING_TAB_KEYS,
+    'designer',
+    initialTab
+  );
   const activeTpl = templates.find((t) => t.active) ?? templates[0];
 
   const [headerText, setHeaderText] = useState(activeTpl?.headerText ?? 'TAX INVOICE — STAR KEBAB');
@@ -68,10 +78,37 @@ export function BillingManager({ store, templates }: BillingManagerProps) {
   const sampleTotal = 3650;
   const sampleGst = calcInclusiveGst(sampleTotal, store.gstRatePct);
 
+  const tabs: AdminSubTabItem[] = [
+    {
+      key: 'designer',
+      label: 'Template & Live Preview',
+      description: 'Edit AU GST tax invoice headers, footers, ABN visibility, and preview 80mm thermal output.',
+      icon: Printer,
+      badge: activeTpl ? `v${activeTpl.version}` : undefined,
+      badgeTone: 'ok',
+    },
+    {
+      key: 'history',
+      label: 'Version History',
+      description: 'Inspect archived and active tax invoice template versions.',
+      icon: History,
+      badge: templates.length,
+    },
+  ];
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* Editor Form */}
-      <div className="lg:col-span-7 space-y-6">
+    <div className="space-y-6">
+      <AdminSubTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={(key) => setActiveTab(key as BillingTabKey)}
+        ariaLabel="Bill and receipt customization tabs"
+      />
+
+      {activeTab === 'designer' && (
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Editor Form */}
+        <div className="lg:col-span-7 space-y-6">
         <form
           onSubmit={handleSave}
           className="rounded-2xl border border-border-warm bg-white p-6 shadow-xs space-y-5"
@@ -172,8 +209,73 @@ export function BillingManager({ store, templates }: BillingManagerProps) {
             {isPending ? 'Saving Template…' : 'Save & Publish Bill Template'}
           </button>
         </form>
+        </div>
 
-        {/* Version History */}
+        {/* Live 80mm Thermal Receipt Preview */}
+        <div className="lg:col-span-5">
+          <div className="rounded-2xl border border-border-warm bg-char p-6 text-cream sticky top-6">
+            <div className="flex items-center justify-between mb-4">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-saffron">
+                <Printer className="h-4 w-4" /> Live 80mm Bill Preview
+              </span>
+              <span className="font-mono text-[11px] text-cream/60">AUD · en-AU</span>
+            </div>
+
+            <div className="mx-auto max-w-[300px] rounded-xl bg-white p-5 text-char font-mono text-xs shadow-xl space-y-3">
+              <div className="text-center border-b border-dashed border-char/30 pb-3 space-y-1">
+                <p className="font-extrabold text-sm uppercase">{headerText || 'TAX INVOICE'}</p>
+                <p className="font-bold">{store.name}</p>
+                <p className="text-[10px] text-smoke">{store.address}</p>
+                <p className="text-[10px] text-smoke">{store.phone}</p>
+                {showAbn && store.abn && (
+                  <p className="text-[10px] font-semibold">ABN: {store.abn}</p>
+                )}
+              </div>
+
+              <div className="flex justify-between text-[11px] border-b border-dashed border-char/30 pb-2">
+                <span>Order #SK-0042</span>
+                <span>DINE-IN · T5</span>
+              </div>
+
+              <div className="space-y-1.5 border-b border-dashed border-char/30 pb-3">
+                <div className="flex justify-between">
+                  <span>1× Signature Kebab (Reg)</span>
+                  <span>{formatAUD(1450)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>1× Spiced Lamb Pide</span>
+                  <span>{formatAUD(2200)}</span>
+                </div>
+              </div>
+
+              <div className="space-y-1 border-b border-dashed border-char/30 pb-3">
+                <div className="flex justify-between font-extrabold text-sm">
+                  <span>TOTAL (AUD)</span>
+                  <span>{formatAUD(sampleTotal)}</span>
+                </div>
+                {showGstLine && store.gstRegistered && (
+                  <div className="flex justify-between text-[11px] text-smoke">
+                    <span>Includes GST ({store.gstRatePct}%)</span>
+                    <span>{formatAUD(sampleGst)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[11px]">
+                  <span>Paid: CASH</span>
+                  <span>$40.00 (Chg $3.50)</span>
+                </div>
+              </div>
+
+              <p className="text-center text-[10px] text-smoke leading-relaxed pt-1">
+                {footerText}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+      )}
+
+      {/* Version History */}
+      {activeTab === 'history' && (
         <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs space-y-3">
           <h3 className="font-display text-lg font-bold uppercase tracking-wide text-char">
             Template Version History
@@ -212,68 +314,7 @@ export function BillingManager({ store, templates }: BillingManagerProps) {
             </table>
           </div>
         </div>
-      </div>
-
-      {/* Live 80mm Thermal Receipt Preview */}
-      <div className="lg:col-span-5">
-        <div className="rounded-2xl border border-border-warm bg-char p-6 text-cream sticky top-6">
-          <div className="flex items-center justify-between mb-4">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-saffron">
-              <Printer className="h-4 w-4" /> Live 80mm Bill Preview
-            </span>
-            <span className="font-mono text-[11px] text-cream/60">AUD · en-AU</span>
-          </div>
-
-          <div className="mx-auto max-w-[300px] rounded-xl bg-white p-5 text-char font-mono text-xs shadow-xl space-y-3">
-            <div className="text-center border-b border-dashed border-char/30 pb-3 space-y-1">
-              <p className="font-extrabold text-sm uppercase">{headerText || 'TAX INVOICE'}</p>
-              <p className="font-bold">{store.name}</p>
-              <p className="text-[10px] text-smoke">{store.address}</p>
-              <p className="text-[10px] text-smoke">{store.phone}</p>
-              {showAbn && store.abn && (
-                <p className="text-[10px] font-semibold">ABN: {store.abn}</p>
-              )}
-            </div>
-
-            <div className="flex justify-between text-[11px] border-b border-dashed border-char/30 pb-2">
-              <span>Order #SK-0042</span>
-              <span>DINE-IN · T5</span>
-            </div>
-
-            <div className="space-y-1.5 border-b border-dashed border-char/30 pb-3">
-              <div className="flex justify-between">
-                <span>1× Signature Kebab (Reg)</span>
-                <span>{formatAUD(1450)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>1× Spiced Lamb Pide</span>
-                <span>{formatAUD(2200)}</span>
-              </div>
-            </div>
-
-            <div className="space-y-1 border-b border-dashed border-char/30 pb-3">
-              <div className="flex justify-between font-extrabold text-sm">
-                <span>TOTAL (AUD)</span>
-                <span>{formatAUD(sampleTotal)}</span>
-              </div>
-              {showGstLine && store.gstRegistered && (
-                <div className="flex justify-between text-[11px] text-smoke">
-                  <span>Includes GST ({store.gstRatePct}%)</span>
-                  <span>{formatAUD(sampleGst)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-[11px]">
-                <span>Paid: CASH</span>
-                <span>$40.00 (Chg $3.50)</span>
-              </div>
-            </div>
-
-            <p className="text-center text-[10px] text-smoke leading-relaxed pt-1">
-              {footerText}
-            </p>
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

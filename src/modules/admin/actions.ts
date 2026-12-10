@@ -416,6 +416,7 @@ export const createInventoryItemAction = defineAction({
         });
       }
 
+      safeRevalidateTag(CACHE_TAGS.menu);
       revalidatePath('/admin/inventory');
       return { id: item.id, code: item.code };
     } catch (err) {
@@ -487,6 +488,7 @@ export const postInventoryAdjustmentAction = defineAction({
       data: { onHand: { increment: delta } },
     });
 
+    safeRevalidateTag(CACHE_TAGS.menu);
     revalidatePath('/admin/inventory');
     return { id: txn.id, newOnHand: Number(updated.onHand) };
   },
@@ -666,6 +668,7 @@ export const receivePoGoodsAction = defineAction({
       lines: nonZeroLines,
     });
 
+    safeRevalidateTag(CACHE_TAGS.menu);
     revalidatePath('/admin/purchasing');
     revalidatePath('/admin/inventory');
     return result;

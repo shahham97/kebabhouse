@@ -73,6 +73,7 @@ export interface PublicProduct {
   pricingMode: 'UNIT' | 'PER_PERSON';
   minQuantity: number;
   baseGroupSize: number;
+  sortOrder: number;
   variants: PublicVariant[];
   modifierGroups: PublicModifierGroup[];
   upsellRules: PublicUpsellRule[];
@@ -109,6 +110,7 @@ function mapProduct(
     pricingMode?: string;
     minQuantity?: number;
     baseGroupSize?: number;
+    sortOrder?: number;
     category?: { name: string };
     variants: Array<{
       id: string;
@@ -164,6 +166,7 @@ function mapProduct(
     pricingMode: p.pricingMode === 'PER_PERSON' ? 'PER_PERSON' : 'UNIT',
     minQuantity: Math.max(1, p.minQuantity ?? 1),
     baseGroupSize: Math.max(1, p.baseGroupSize ?? 1),
+    sortOrder: p.sortOrder ?? 0,
     upsellRules,
     variants: p.variants.map((v) => {
       const avail = computeVariantAvailability({
@@ -217,12 +220,13 @@ export interface PublicFeaturedCategory {
   fallbackProductImageUrl: string | null;
 }
 
-const L1_STOREFRONT_TTL_MS = 120_000;
+const L1_STOREFRONT_TTL_MS = 300_000;
+const L1_STOREFRONT_STALE_MS = 600_000;
 
 async function getStoreMeta(): Promise<{ id: string; inventoryTrackingEnabled: boolean } | null> {
   return withMemoryCache(
     `store-meta:${STORE_SLUG}`,
-    { ttlMs: 600_000, tags: [CACHE_TAGS.settings] },
+    { ttlMs: 600_000, staleMs: 600_000, tags: [CACHE_TAGS.settings] },
     async () => {
       const store = await db.store.findUnique({
         where: { slug: STORE_SLUG },
@@ -309,7 +313,11 @@ const getStorefrontContextL2 = unstable_cache(
 export function getStorefrontContext() {
   return withMemoryCache(
     'storefront-context',
-    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.settings, CACHE_TAGS.cms] },
+    {
+      ttlMs: L1_STOREFRONT_TTL_MS,
+      staleMs: L1_STOREFRONT_STALE_MS,
+      tags: [CACHE_TAGS.settings, CACHE_TAGS.cms],
+    },
     getStorefrontContextL2
   );
 }
@@ -320,7 +328,16 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
   const storeId = store.id;
   const inventoryTrackingEnabled = store.inventoryTrackingEnabled;
 
-  const [categories, rawUpsells] = await Promise.all([
+  const [
+    categories,
+    products,
+    variants,
+    productModifierGroups,
+    modifierGroups,
+    modifierOptions,
+    rawUpsells,
+    recipeLines,
+  ] = await Promise.all([
     db.category.findMany({
       where: { storeId, showInMenu: true },
       orderBy: { sortOrder: 'asc' },
@@ -330,86 +347,117 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
         slug: true,
         description: true,
         imageUrl: true,
-        products: {
-          where: {
-            active: true,
-            visibility: { in: ['WEB', 'BOTH'] },
-          },
-          orderBy: { sortOrder: 'asc' },
-          select: {
-            id: true,
-            categoryId: true,
-            name: true,
-            slug: true,
-            description: true,
-            imageUrl: true,
-            tagsJson: true,
-            allergensJson: true,
-            spicyLevel: true,
-            soldOut: true,
-            isBestSeller: true,
-            isMultiVariant: true,
-            pricingMode: true,
-            minQuantity: true,
-            baseGroupSize: true,
-            variants: {
-              orderBy: { sortOrder: 'asc' },
-              select: {
-                id: true,
-                name: true,
-                sku: true,
-                priceCents: true,
-                prepMinutes: true,
-                active: true,
-                soldOut: true,
-                comingSoon: true,
-                recipeLines: {
-                  select: {
-                    quantity: true,
-                    inventoryItem: { select: { onHand: true } },
-                  },
-                },
-              },
-            },
-            modifierGroups: {
-              orderBy: { sortOrder: 'asc' },
-              select: {
-                scaleWithGuests: true,
-                modifierGroup: {
-                  select: {
-                    id: true,
-                    name: true,
-                    minSelect: true,
-                    maxSelect: true,
-                    required: true,
-                    allowDuplicates: true,
-                    options: {
-                      where: { active: true },
-                      orderBy: { sortOrder: 'asc' },
-                      select: {
-                        id: true,
-                        name: true,
-                        priceDeltaCents: true,
-                        isDefault: true,
-                        soldOut: true,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
+        sortOrder: true,
+      },
+    }),
+    db.product.findMany({
+      where: {
+        storeId,
+        active: true,
+        visibility: { in: ['WEB', 'BOTH'] },
+      },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        id: true,
+        categoryId: true,
+        name: true,
+        slug: true,
+        description: true,
+        imageUrl: true,
+        tagsJson: true,
+        allergensJson: true,
+        spicyLevel: true,
+        soldOut: true,
+        isBestSeller: true,
+        isMultiVariant: true,
+        pricingMode: true,
+        minQuantity: true,
+        baseGroupSize: true,
+        sortOrder: true,
+      },
+    }),
+    db.variant.findMany({
+      where: {
+        product: {
+          storeId,
+          active: true,
+          visibility: { in: ['WEB', 'BOTH'] },
         },
+      },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        id: true,
+        productId: true,
+        name: true,
+        sku: true,
+        priceCents: true,
+        prepMinutes: true,
+        active: true,
+        soldOut: true,
+        comingSoon: true,
+      },
+    }),
+    db.productModifierGroup.findMany({
+      where: {
+        product: {
+          storeId,
+          active: true,
+          visibility: { in: ['WEB', 'BOTH'] },
+        },
+      },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        productId: true,
+        modifierGroupId: true,
+        scaleWithGuests: true,
+      },
+    }),
+    db.modifierGroup.findMany({
+      where: { storeId },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        minSelect: true,
+        maxSelect: true,
+        required: true,
+        allowDuplicates: true,
+      },
+    }),
+    db.modifierOption.findMany({
+      where: {
+        group: { storeId },
+        active: true,
+      },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        id: true,
+        modifierGroupId: true,
+        name: true,
+        priceDeltaCents: true,
+        isDefault: true,
+        soldOut: true,
       },
     }),
     db.productUpsellRule.findMany({
       where: {
         storeId,
         active: true,
-        offerVariant: { active: true, soldOut: false, comingSoon: false, product: { active: true, soldOut: false } },
+        offerVariant: {
+          active: true,
+          soldOut: false,
+          comingSoon: false,
+          product: { active: true, soldOut: false },
+        },
       },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
-      include: {
+      select: {
+        id: true,
+        title: true,
+        badgeText: true,
+        offerPriceCents: true,
+        triggerCategoryId: true,
+        triggerProductId: true,
         offerVariant: {
           select: {
             id: true,
@@ -420,7 +468,145 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
         },
       },
     }),
+    inventoryTrackingEnabled
+      ? db.recipeLine.findMany({
+          where: {
+            variantId: { not: null },
+            inventoryItem: { storeId },
+          },
+          select: {
+            variantId: true,
+            quantity: true,
+            inventoryItem: { select: { onHand: true } },
+          },
+        })
+      : Promise.resolve(
+          [] as Array<{
+            variantId: string | null;
+            quantity: unknown;
+            inventoryItem: { onHand: unknown };
+          }>
+        ),
   ]);
+
+  const optionsByGroupId = new Map<string, PublicModifierOption[]>();
+  for (const opt of modifierOptions) {
+    let list = optionsByGroupId.get(opt.modifierGroupId);
+    if (!list) {
+      list = [];
+      optionsByGroupId.set(opt.modifierGroupId, list);
+    }
+    list.push({
+      id: opt.id,
+      name: opt.name,
+      priceDeltaCents: opt.priceDeltaCents,
+      isDefault: opt.isDefault,
+      soldOut: opt.soldOut,
+    });
+  }
+
+  const groupById = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      minSelect: number;
+      maxSelect: number;
+      required: boolean;
+      allowDuplicates: boolean;
+      options: PublicModifierOption[];
+    }
+  >();
+  for (const g of modifierGroups) {
+    groupById.set(g.id, {
+      id: g.id,
+      name: g.name,
+      minSelect: g.minSelect,
+      maxSelect: g.maxSelect,
+      required: g.required,
+      allowDuplicates: g.allowDuplicates,
+      options: optionsByGroupId.get(g.id) ?? [],
+    });
+  }
+
+  const recipeLinesByVariantId = new Map<
+    string,
+    Array<{ quantity: unknown; inventoryItem: { onHand: unknown } }>
+  >();
+  for (const rl of recipeLines) {
+    if (!rl.variantId) continue;
+    let list = recipeLinesByVariantId.get(rl.variantId);
+    if (!list) {
+      list = [];
+      recipeLinesByVariantId.set(rl.variantId, list);
+    }
+    list.push({
+      quantity: rl.quantity,
+      inventoryItem: rl.inventoryItem,
+    });
+  }
+
+  const variantsByProductId = new Map<
+    string,
+    Array<{
+      id: string;
+      name: string;
+      sku: string;
+      priceCents: number;
+      prepMinutes: number;
+      active: boolean;
+      soldOut: boolean;
+      comingSoon: boolean;
+      recipeLines?: Array<{ quantity: unknown; inventoryItem: { onHand: unknown } }>;
+    }>
+  >();
+  for (const v of variants) {
+    let list = variantsByProductId.get(v.productId);
+    if (!list) {
+      list = [];
+      variantsByProductId.set(v.productId, list);
+    }
+    list.push({
+      id: v.id,
+      name: v.name,
+      sku: v.sku,
+      priceCents: v.priceCents,
+      prepMinutes: v.prepMinutes,
+      active: v.active,
+      soldOut: v.soldOut,
+      comingSoon: v.comingSoon,
+      recipeLines: recipeLinesByVariantId.get(v.id),
+    });
+  }
+
+  const pmgByProductId = new Map<
+    string,
+    Array<{
+      scaleWithGuests: boolean;
+      modifierGroup: {
+        id: string;
+        name: string;
+        minSelect: number;
+        maxSelect: number;
+        required: boolean;
+        allowDuplicates: boolean;
+        options: PublicModifierOption[];
+      };
+    }>
+  >();
+  for (const pmg of productModifierGroups) {
+    const group = groupById.get(pmg.modifierGroupId);
+    if (!group) continue;
+    let list = pmgByProductId.get(pmg.productId);
+    if (!list) {
+      list = [];
+      pmgByProductId.set(pmg.productId, list);
+    }
+    list.push({
+      scaleWithGuests: pmg.scaleWithGuests,
+      modifierGroup: group,
+    });
+  }
 
   const toPublicUpsell = (u: (typeof rawUpsells)[number]): PublicUpsellRule => ({
     id: u.id,
@@ -436,26 +622,60 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
     savingsCents: Math.max(0, u.offerVariant.priceCents - u.offerPriceCents),
   });
 
+  const mappedUpsells = rawUpsells.map((u) => ({
+    raw: u,
+    dto: toPublicUpsell(u),
+  }));
+
+  const productsByCategoryId = new Map<string, typeof products>();
+  for (const p of products) {
+    let list = productsByCategoryId.get(p.categoryId);
+    if (!list) {
+      list = [];
+      productsByCategoryId.set(p.categoryId, list);
+    }
+    list.push(p);
+  }
+
   return categories
-    .map((cat) => ({
-      id: cat.id,
-      name: cat.name,
-      slug: cat.slug,
-      description: cat.description,
-      imageUrl: cat.imageUrl,
-      products: cat.products
-        .filter((p) => p.variants.length > 0)
+    .map((cat) => {
+      const catProducts = (productsByCategoryId.get(cat.id) ?? [])
         .map((p) => {
-          const matchedUpsells = rawUpsells
-            .filter(
-              (u) =>
-                (u.triggerProductId === p.id || u.triggerCategoryId === cat.id) &&
-                u.offerVariant.product.id !== p.id
-            )
-            .map(toPublicUpsell);
-          return mapProduct(p, cat.name, inventoryTrackingEnabled, matchedUpsells);
-        }),
-    }))
+          const prodVariants = variantsByProductId.get(p.id) ?? [];
+          if (prodVariants.length === 0) return null;
+
+          const matchedUpsells: PublicUpsellRule[] = [];
+          for (const item of mappedUpsells) {
+            if (
+              (item.raw.triggerProductId === p.id || item.raw.triggerCategoryId === cat.id) &&
+              item.dto.offerProductId !== p.id
+            ) {
+              matchedUpsells.push(item.dto);
+            }
+          }
+
+          return mapProduct(
+            {
+              ...p,
+              variants: prodVariants,
+              modifierGroups: pmgByProductId.get(p.id) ?? [],
+            },
+            cat.name,
+            inventoryTrackingEnabled,
+            matchedUpsells
+          );
+        })
+        .filter((p): p is PublicProduct => p !== null);
+
+      return {
+        id: cat.id,
+        name: cat.name,
+        slug: cat.slug,
+        description: cat.description,
+        imageUrl: cat.imageUrl,
+        products: catProducts,
+      };
+    })
     .filter((cat) => cat.products.length > 0);
 }
 
@@ -468,61 +688,21 @@ const getPublicMenuL2 = unstable_cache(
 export function getPublicMenu(): Promise<PublicMenuCategory[]> {
   return withMemoryCache(
     'storefront-public-menu',
-    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.menu] },
+    { ttlMs: L1_STOREFRONT_TTL_MS, staleMs: L1_STOREFRONT_STALE_MS, tags: [CACHE_TAGS.menu] },
     getPublicMenuL2
   );
 }
 
-async function fetchFeaturedCategories(): Promise<PublicFeaturedCategory[]> {
-  const storeId = await getStoreId();
-  if (!storeId) return [];
-
-  const categories = await db.category.findMany({
-    where: { storeId, showInMenu: true },
-    orderBy: { sortOrder: 'asc' },
-    take: 6,
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      imageUrl: true,
-      products: {
-        where: {
-          active: true,
-          visibility: { in: ['WEB', 'BOTH'] },
-          variants: { some: {} },
-        },
-        orderBy: { sortOrder: 'asc' },
-        select: { imageUrl: true },
-      },
-    },
-  });
-
-  return categories
-    .filter((cat) => cat.products.length > 0)
-    .slice(0, 4)
-    .map((cat) => ({
-      id: cat.id,
-      name: cat.name,
-      slug: cat.slug,
-      imageUrl: cat.imageUrl,
-      productCount: cat.products.length,
-      fallbackProductImageUrl: cat.products[0]?.imageUrl ?? null,
-    }));
-}
-
-const getFeaturedCategoriesL2 = unstable_cache(
-  fetchFeaturedCategories,
-  ['storefront-featured-categories'],
-  { revalidate: 300, tags: [CACHE_TAGS.menu] }
-);
-
-export function getFeaturedCategories(): Promise<PublicFeaturedCategory[]> {
-  return withMemoryCache(
-    'storefront-featured-categories',
-    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.menu] },
-    getFeaturedCategoriesL2
-  );
+export async function getFeaturedCategories(): Promise<PublicFeaturedCategory[]> {
+  const menu = await getPublicMenu();
+  return menu.slice(0, 4).map((cat) => ({
+    id: cat.id,
+    name: cat.name,
+    slug: cat.slug,
+    imageUrl: cat.imageUrl,
+    productCount: cat.products.length,
+    fallbackProductImageUrl: cat.products[0]?.imageUrl ?? null,
+  }));
 }
 
 async function fetchActiveDeals() {
@@ -564,7 +744,7 @@ const getActiveDealsL2 = unstable_cache(
 export function getActiveDeals() {
   return withMemoryCache(
     'storefront-active-deals',
-    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.deals] },
+    { ttlMs: L1_STOREFRONT_TTL_MS, staleMs: L1_STOREFRONT_STALE_MS, tags: [CACHE_TAGS.deals] },
     getActiveDealsL2
   );
 }
@@ -596,109 +776,18 @@ const getActiveCouponsL2 = unstable_cache(
 export function getActiveCoupons() {
   return withMemoryCache(
     'storefront-active-coupons',
-    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.deals] },
+    { ttlMs: L1_STOREFRONT_TTL_MS, staleMs: L1_STOREFRONT_STALE_MS, tags: [CACHE_TAGS.deals] },
     getActiveCouponsL2
   );
 }
 
-async function fetchBestSellers(): Promise<PublicProduct[]> {
-  const store = await getStoreMeta();
-  if (!store) return [];
-  const storeId = store.id;
-  const inventoryTrackingEnabled = store.inventoryTrackingEnabled;
-
-  const products = await db.product.findMany({
-    where: {
-      storeId,
-      active: true,
-      isBestSeller: true,
-      visibility: { in: ['WEB', 'BOTH'] },
-    },
-    orderBy: { sortOrder: 'asc' },
-    take: 8,
-    select: {
-      id: true,
-      categoryId: true,
-      name: true,
-      slug: true,
-      description: true,
-      imageUrl: true,
-      tagsJson: true,
-      allergensJson: true,
-      spicyLevel: true,
-      soldOut: true,
-      isBestSeller: true,
-      isMultiVariant: true,
-      pricingMode: true,
-      minQuantity: true,
-      baseGroupSize: true,
-      category: { select: { name: true } },
-      variants: {
-        orderBy: { sortOrder: 'asc' },
-        select: {
-          id: true,
-          name: true,
-          sku: true,
-          priceCents: true,
-          prepMinutes: true,
-          active: true,
-          soldOut: true,
-          comingSoon: true,
-          recipeLines: {
-            select: {
-              quantity: true,
-              inventoryItem: { select: { onHand: true } },
-            },
-          },
-        },
-      },
-      modifierGroups: {
-        orderBy: { sortOrder: 'asc' },
-        select: {
-          scaleWithGuests: true,
-          modifierGroup: {
-            select: {
-              id: true,
-              name: true,
-              minSelect: true,
-              maxSelect: true,
-              required: true,
-              allowDuplicates: true,
-              options: {
-                where: { active: true },
-                orderBy: { sortOrder: 'asc' },
-                select: {
-                  id: true,
-                  name: true,
-                  priceDeltaCents: true,
-                  isDefault: true,
-                  soldOut: true,
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-
-  return products
-    .filter((p) => p.variants.length > 0)
-    .map((p) => mapProduct(p, '', inventoryTrackingEnabled));
-}
-
-const getBestSellersL2 = unstable_cache(
-  fetchBestSellers,
-  ['storefront-best-sellers'],
-  { revalidate: 300, tags: [CACHE_TAGS.menu] }
-);
-
-export function getBestSellers(): Promise<PublicProduct[]> {
-  return withMemoryCache(
-    'storefront-best-sellers',
-    { ttlMs: L1_STOREFRONT_TTL_MS, tags: [CACHE_TAGS.menu] },
-    getBestSellersL2
-  );
+export async function getBestSellers(): Promise<PublicProduct[]> {
+  const menu = await getPublicMenu();
+  return menu
+    .flatMap((cat) => cat.products)
+    .filter((p) => p.isBestSeller)
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .slice(0, 8);
 }
 
 export async function getOrderForTracking(publicId: string, token?: string | null) {

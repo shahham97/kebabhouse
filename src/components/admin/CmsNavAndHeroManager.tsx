@@ -29,9 +29,11 @@ const IMAGE_PRESETS = [
 export function CmsNavAndHeroManager({
   heroImageUrl,
   navItems,
+  section = 'all',
 }: {
   heroImageUrl: string;
   navItems: NavRow[];
+  section?: 'all' | 'navigation' | 'hero';
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -211,6 +213,9 @@ export function CmsNavAndHeroManager({
     );
   }
 
+  const showHero = section === 'all' || section === 'hero';
+  const showNavigation = section === 'all' || section === 'navigation';
+
   return (
     <div className="space-y-6">
       {feedback && (
@@ -232,6 +237,7 @@ export function CmsNavAndHeroManager({
       )}
 
       {/* DB-Backed Storefront Hero Image Editor */}
+      {showHero && (
       <form
         onSubmit={handleSaveHero}
         className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs space-y-4"
@@ -282,9 +288,10 @@ export function CmsNavAndHeroManager({
           </div>
         </div>
       </form>
+      )}
 
       {/* Edit Modal for Nav Item */}
-      {editing && (
+      {showNavigation && editing && (
         <form
           onSubmit={handleUpdateNav}
           className="rounded-2xl border-2 border-ember bg-cream p-5 shadow-md space-y-4"
@@ -344,10 +351,12 @@ export function CmsNavAndHeroManager({
       )}
 
       {/* Separate Header & Footer Navigation Panels */}
+      {showNavigation && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {renderNavPanel('Header Navigation', 'HEADER', headerItems)}
         {renderNavPanel('Footer Navigation', 'FOOTER', footerItems)}
       </div>
+      )}
     </div>
   );
 }

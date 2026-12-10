@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, AlertTriangle, Scale, BookOpen, Pencil, X } from 'lucide-react';
+import { Plus, AlertTriangle, Scale, BookOpen, Pencil, X, Boxes, ClipboardList } from 'lucide-react';
 import {
   createInventoryItemAction,
   postInventoryAdjustmentAction,
@@ -11,6 +11,7 @@ import {
 } from '@/modules/admin/actions';
 import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime } from '@/lib/time';
+import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 import { DataTable, type DataTableColumn } from './DataTable';
 
 interface InventoryData {
@@ -52,14 +53,24 @@ interface InventoryData {
 
 const UNITS = ['kg', 'g', 'L', 'ml', 'piece', 'unit', 'packet', 'box'] as const;
 
+const INVENTORY_TAB_KEYS = ['stock', 'adjustments', 'recipes', 'ledger'] as const;
+type InventoryTabKey = (typeof INVENTORY_TAB_KEYS)[number];
+
 export function InventoryManager({
   data,
   canAdjust,
+  initialTab,
 }: {
   data: InventoryData;
   canAdjust: boolean;
+  initialTab?: string;
 }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useAdminTab<InventoryTabKey>(
+    INVENTORY_TAB_KEYS,
+    'stock',
+    initialTab
+  );
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [editingIng, setEditingIng] = useState<InventoryData['inventoryItems'][number] | null>(null);
@@ -260,8 +271,52 @@ export function InventoryManager({
     },
   ];
 
+  const tabs: AdminSubTabItem[] = [
+    {
+      key: 'stock',
+      label: 'Stock On Hand',
+      description: 'Search ingredient balances, low-stock alerts, and edit ingredient details.',
+      icon: Boxes,
+      badge: data.inventoryItems.length,
+    },
+    ...(canAdjust
+      ? [
+          {
+            key: 'adjustments',
+            label: 'Stock Movements & Add',
+            description: 'Log waste, stocktake counts, manual adjustments, or create new ingredients.',
+            icon: Scale,
+          } satisfies AdminSubTabItem,
+        ]
+      : []),
+    {
+      key: 'recipes',
+      label: 'Recipe Links',
+      description: 'Link menu variants to ingredient deductions per serving.',
+      icon: BookOpen,
+      badge: data.recipeLines.length,
+    },
+    {
+      key: 'ledger',
+      label: 'Stock Ledger',
+      description: 'Audit the latest 40 append-only inventory movements and CSV export.',
+      icon: ClipboardList,
+      badge: data.transactions.length,
+    },
+  ];
+
+  const effectiveTab: InventoryTabKey =
+    !canAdjust && activeTab === 'adjustments' ? 'stock' : activeTab;
+
   return (
     <div className="space-y-6">
+      <AdminSubTabs
+        tabs={tabs}
+        activeTab={effectiveTab}
+        onChange={(key) => setActiveTab(key as InventoryTabKey)}
+        ariaLabel="Inventory and recipes tabs"
+      />
+
       {feedback && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -275,17 +330,19 @@ export function InventoryManager({
       )}
 
       {/* Stock table */}
-      <DataTable
-        rows={data.inventoryItems}
-        columns={itemColumns}
-        rowKey={(r) => r.id}
-        searchPlaceholder="Search ingredients or codes…"
-        csvFilename="star-kebab-inventory.csv"
-      />
+      {effectiveTab === 'stock' && (
+        <DataTable
+          rows={data.inventoryItems}
+          columns={itemColumns}
+          rowKey={(r) => r.id}
+          searchPlaceholder="Search ingredients or codes…"
+          csvFilename="star-kebab-inventory.csv"
+        />
+      )}
 
       {/* Action forms (only if staff has inventory.adjust) */}
-      {canAdjust && (
-        <div className="grid gap-6 lg:grid-cols-3">
+      {canAdjust && effectiveTab === 'adjustments' && (
+        <div className="grid gap-6 lg:grid-cols-2">
           {/* Post Adjustment / Waste / Stocktake */}
           <form
             onSubmit={handlePostAdjustment}
@@ -473,8 +530,12 @@ export function InventoryManager({
               </button>
             </div>
           </form>
+        </div>
+      )}
 
-          {/* Link Recipe Line */}
+      {effectiveTab === 'recipes' && (
+        <div className="space-y-6">
+          {canAdjust && (
           <form
             onSubmit={handleAddRecipe}
             className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs"
@@ -538,11 +599,39 @@ export function InventoryManager({
               </button>
             </div>
           </form>
+          )}
+
+          {/* Recipes List */}
+          <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
+            <h2 className="font-display text-lg font-bold text-char">
+              Active Recipe BOM ({data.recipeLines.length})
+            </h2>
+            {data.recipeLines.length === 0 ? (
+              <p className="mt-2 text-sm text-smoke">No recipe lines configured yet.</p>
+            ) : (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {data.recipeLines.map((rl) => (
+                  <div
+                    key={rl.id}
+                    className="flex items-center justify-between rounded-xl border border-border-warm bg-cream/50 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 pr-2">
+                      <div className="truncate font-semibold text-char">{rl.targetLabel}</div>
+                      <div className="text-smoke">{rl.inventoryItemName}</div>
+                    </div>
+                    <span className="shrink-0 font-mono font-bold text-ember tabular-nums">
+                      {rl.quantity} {rl.unit}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {/* Edit Ingredients Strip (with Picture URL) */}
-      {canAdjust && (
+      {canAdjust && effectiveTab === 'stock' && (
         <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs space-y-3">
           <h2 className="font-display text-lg font-bold text-char">Edit Ingredients &amp; Pictures</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -680,34 +769,8 @@ export function InventoryManager({
         </div>
       )}
 
-      {/* Recipes List */}
-      <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
-        <h2 className="font-display text-lg font-bold text-char">
-          Active Recipe BOM ({data.recipeLines.length})
-        </h2>
-        {data.recipeLines.length === 0 ? (
-          <p className="mt-2 text-sm text-smoke">No recipe lines configured yet.</p>
-        ) : (
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {data.recipeLines.map((rl) => (
-              <div
-                key={rl.id}
-                className="flex items-center justify-between rounded-xl border border-border-warm bg-cream/50 px-3 py-2 text-xs"
-              >
-                <div className="min-w-0 pr-2">
-                  <div className="truncate font-semibold text-char">{rl.targetLabel}</div>
-                  <div className="text-smoke">{rl.inventoryItemName}</div>
-                </div>
-                <span className="shrink-0 font-mono font-bold text-ember tabular-nums">
-                  {rl.quantity} {rl.unit}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
       {/* Append-only Ledger */}
+      {effectiveTab === 'ledger' && (
       <div>
         <h2 className="mb-3 font-display text-lg font-bold text-char">
           Append-Only Stock Ledger (Latest 40)
@@ -720,6 +783,7 @@ export function InventoryManager({
           csvFilename="star-kebab-stock-ledger.csv"
         />
       </div>
+      )}
     </div>
   );
 }

@@ -4,14 +4,21 @@ import { getAdminStaffAndRoles } from '@/modules/admin/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { RolesMatrix } from '@/components/admin/RolesMatrix';
 
-export default async function AdminRolesPage() {
+export default async function AdminRolesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const actor = await getStaffActor();
   if (!actor) redirect('/admin/login');
   if (!actor.isSuperAdmin && !actor.permissions.has('roles.manage')) {
     return <AccessDenied permission="roles.manage" />;
   }
 
-  const data = await getAdminStaffAndRoles(actor.storeId);
+  const [data, sp] = await Promise.all([
+    getAdminStaffAndRoles(actor.storeId),
+    searchParams,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -27,6 +34,7 @@ export default async function AdminRolesPage() {
         roles={data.roles}
         permissionsByModule={data.permissionsByModule}
         currentRoleId={actor.roleId}
+        initialTab={sp.tab}
       />
     </div>
   );

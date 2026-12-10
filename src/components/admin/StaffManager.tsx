@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { UserPlus, Power, KeyRound, Pencil, X } from 'lucide-react';
+import { UserPlus, Power, KeyRound, Pencil, X, Users } from 'lucide-react';
 import {
   createStaffUserAction,
   toggleStaffActiveAction,
   updateStaffCredentialsAction,
 } from '@/modules/admin/actions';
 import { formatStoreDateTime } from '@/lib/time';
+import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 
 interface StaffRow {
   id: string;
@@ -29,16 +30,26 @@ interface RoleOption {
   isSystem: boolean;
 }
 
+const STAFF_TAB_KEYS = ['directory', 'add'] as const;
+type StaffTabKey = (typeof STAFF_TAB_KEYS)[number];
+
 export function StaffManager({
   staffUsers,
   roles,
   currentStaffId,
+  initialTab,
 }: {
   staffUsers: StaffRow[];
   roles: RoleOption[];
   currentStaffId: string;
+  initialTab?: string;
 }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useAdminTab<StaffTabKey>(
+    STAFF_TAB_KEYS,
+    'directory',
+    initialTab
+  );
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -124,8 +135,31 @@ export function StaffManager({
     });
   };
 
+  const tabs: AdminSubTabItem[] = [
+    {
+      key: 'directory',
+      label: 'Staff Directory & PINs',
+      description: 'Edit staff credentials, till PINs, assigned roles, and active status.',
+      icon: Users,
+      badge: staffUsers.length,
+    },
+    {
+      key: 'add',
+      label: 'Add Staff Member',
+      description: 'Create a new staff account with password, till PIN, and RBAC role.',
+      icon: UserPlus,
+    },
+  ];
+
   return (
     <div className="space-y-6">
+      <AdminSubTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={(key) => setActiveTab(key as StaffTabKey)}
+        ariaLabel="Staff and PINs tabs"
+      />
+
       {feedback && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -139,6 +173,7 @@ export function StaffManager({
       )}
 
       {/* Create Staff Form */}
+      {activeTab === 'add' && (
       <form
         onSubmit={handleCreate}
         className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs"
@@ -220,8 +255,10 @@ export function StaffManager({
           </button>
         </div>
       </form>
+      )}
 
       {/* Staff List */}
+      {activeTab === 'directory' && (
       <div className="overflow-hidden rounded-2xl border border-border-warm bg-white shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
@@ -302,6 +339,7 @@ export function StaffManager({
           </table>
         </div>
       </div>
+      )}
 
       {/* Edit Staff Credentials Modal */}
       {editingStaff && (

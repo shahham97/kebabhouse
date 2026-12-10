@@ -12,13 +12,15 @@ import {
   Mail,
 } from 'lucide-react';
 import type { AdminMailData } from '@/modules/mail/queries';
+import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from '../AdminSubTabs';
 import { InquiriesTab } from './InquiriesTab';
 import { OffersDesignerTab } from './OffersDesignerTab';
 import { SubscribersTab } from './SubscribersTab';
 import { TemplatesTab } from './TemplatesTab';
 import { MailSettingsTab } from './MailSettingsTab';
 
-type MailTabKey = 'inquiries' | 'offers' | 'subscribers' | 'templates' | 'settings';
+const MAIL_TAB_KEYS = ['inquiries', 'offers', 'subscribers', 'templates', 'settings'] as const;
+type MailTabKey = (typeof MAIL_TAB_KEYS)[number];
 
 interface MailCenterClientProps {
   data: AdminMailData;
@@ -31,15 +33,11 @@ export function MailCenterClient({
   initialTab,
   initialThreadId,
 }: MailCenterClientProps) {
-  const normalizedInitialTab: MailTabKey =
-    initialTab === 'offers' ||
-    initialTab === 'subscribers' ||
-    initialTab === 'templates' ||
-    initialTab === 'settings'
-      ? initialTab
-      : 'inquiries';
-
-  const [activeTab, setActiveTab] = useState<MailTabKey>(normalizedInitialTab);
+  const [activeTab, setActiveTab] = useAdminTab<MailTabKey>(
+    MAIL_TAB_KEYS,
+    'inquiries',
+    initialTab
+  );
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const unreadCount = useMemo(
@@ -51,15 +49,10 @@ export function MailCenterClient({
     [data.subscribers]
   );
 
-  const tabs: Array<{
-    key: MailTabKey;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
-  }> = [
-    { key: 'inquiries', label: 'Inquiries Inbox', icon: Inbox, badge: unreadCount },
+  const tabs: AdminSubTabItem[] = [
+    { key: 'inquiries', label: 'Inquiries Inbox', icon: Inbox, badge: unreadCount, badgeTone: unreadCount > 0 ? 'warn' : 'default' },
     { key: 'offers', label: 'Offers & Campaigns', icon: Sparkles },
-    { key: 'subscribers', label: 'Subscribers', icon: Users, badge: activeSubscribersCount },
+    { key: 'subscribers', label: 'Subscribers', icon: Users, badge: activeSubscribersCount, badgeTone: 'ok' },
     { key: 'templates', label: 'Templates', icon: FileText },
     { key: 'settings', label: 'Mail Settings', icon: Settings },
   ];
@@ -101,6 +94,18 @@ export function MailCenterClient({
         </div>
       </div>
 
+      {/* First-Row Sub-Tab Navigation */}
+      <AdminSubTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={(key) => {
+          setActiveTab(key as MailTabKey);
+          setFeedback(null);
+        }}
+        ariaLabel="Mail and campaigns tabs"
+        itemRole="button"
+      />
+
       {/* Summary KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-border-warm bg-white p-4 shadow-xs">
@@ -135,41 +140,6 @@ export function MailCenterClient({
             {data.campaigns.length}
           </div>
         </div>
-      </div>
-
-      {/* Tab Navigation */}
-      <div className="flex flex-wrap gap-2 border-b border-border-warm pb-3">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab.key);
-                setFeedback(null);
-              }}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                isActive
-                  ? 'bg-ember text-cream shadow-xs'
-                  : 'border border-border-warm bg-white text-char hover:bg-cream'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{tab.label}</span>
-              {typeof tab.badge === 'number' && tab.badge > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
-                    isActive ? 'bg-cream text-ember' : 'bg-ember/15 text-ember'
-                  }`}
-                >
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
       </div>
 
       {feedback && (

@@ -6,7 +6,11 @@ import { getAdminInventory, getStoreFeatureConfigForAdmin } from '@/modules/admi
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { InventoryManager } from '@/components/admin/InventoryManager';
 
-export default async function AdminInventoryPage() {
+export default async function AdminInventoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const actor = await getStaffActor();
   if (!actor) redirect('/admin/login');
   if (!actor.isSuperAdmin && !actor.permissions.has('inventory.view')) {
@@ -50,7 +54,10 @@ export default async function AdminInventoryPage() {
     );
   }
 
-  const data = await getAdminInventory(actor.storeId);
+  const [data, sp] = await Promise.all([
+    getAdminInventory(actor.storeId),
+    searchParams,
+  ]);
   const canAdjust = actor.isSuperAdmin || actor.permissions.has('inventory.adjust');
 
   return (
@@ -63,7 +70,7 @@ export default async function AdminInventoryPage() {
         </p>
       </div>
 
-      <InventoryManager data={data} canAdjust={canAdjust} />
+      <InventoryManager data={data} canAdjust={canAdjust} initialTab={sp.tab} />
     </div>
   );
 }

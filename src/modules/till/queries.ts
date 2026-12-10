@@ -1,7 +1,7 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { db } from '@/lib/db';
-import { CACHE_TAGS } from '@/lib/cache';
+import { CACHE_TAGS, withMemoryCache } from '@/lib/cache';
 
 export interface TillModifierSnapshot {
   groupName: string;
@@ -415,9 +415,19 @@ function mapOrder(o: {
   };
 }
 
-const getCachedTillStatic = unstable_cache(
+const getCachedTillStaticL2 = unstable_cache(
   async (storeId: string) => {
-    const [receiptTemplate, stations, deliveryZones, categories] = await Promise.all([
+    const [
+      receiptTemplate,
+      stations,
+      deliveryZones,
+      categories,
+      products,
+      variants,
+      productModifierGroups,
+      modifierGroups,
+      modifierOptions,
+    ] = await Promise.all([
       db.receiptTemplate.findFirst({
         where: { storeId, active: true },
         orderBy: { version: 'desc' },
@@ -436,57 +446,196 @@ const getCachedTillStatic = unstable_cache(
       db.category.findMany({
         where: { storeId },
         orderBy: { sortOrder: 'asc' },
-        include: {
-          products: {
-            where: { active: true, visibility: { in: ['TILL', 'BOTH'] } },
-            orderBy: { sortOrder: 'asc' },
-            include: {
-              variants: {
-                where: { active: true },
-                orderBy: { sortOrder: 'asc' },
-              },
-              modifierGroups: {
-                orderBy: { sortOrder: 'asc' },
-                include: {
-                  modifierGroup: {
-                    include: {
-                      options: {
-                        where: { active: true },
-                        orderBy: { sortOrder: 'asc' },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
+        select: { id: true, name: true, slug: true },
+      }),
+      db.product.findMany({
+        where: { storeId, active: true, visibility: { in: ['TILL', 'BOTH'] } },
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          id: true,
+          categoryId: true,
+          name: true,
+          slug: true,
+          description: true,
+          soldOut: true,
+          isBestSeller: true,
+          spicyLevel: true,
+        },
+      }),
+      db.variant.findMany({
+        where: {
+          active: true,
+          product: { storeId, active: true, visibility: { in: ['TILL', 'BOTH'] } },
+        },
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          id: true,
+          productId: true,
+          name: true,
+          sku: true,
+          priceCents: true,
+          prepMinutes: true,
+          soldOut: true,
+        },
+      }),
+      db.productModifierGroup.findMany({
+        where: {
+          product: { storeId, active: true, visibility: { in: ['TILL', 'BOTH'] } },
+        },
+        orderBy: { sortOrder: 'asc' },
+        select: { productId: true, modifierGroupId: true },
+      }),
+      db.modifierGroup.findMany({
+        where: { storeId },
+        orderBy: { sortOrder: 'asc' },
+        select: { id: true, name: true, minSelect: true, maxSelect: true, required: true },
+      }),
+      db.modifierOption.findMany({
+        where: { group: { storeId }, active: true },
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          id: true,
+          modifierGroupId: true,
+          name: true,
+          priceDeltaCents: true,
+          isDefault: true,
+          soldOut: true,
         },
       }),
     ]);
-    return { receiptTemplate, stations, deliveryZones, categories };
+
+    const optionsByGroupId = new Map<string, TillModifierOptionDTO[]>();
+    for (const opt of modifierOptions) {
+      let list = optionsByGroupId.get(opt.modifierGroupId);
+      if (!list) {
+        list = [];
+        optionsByGroupId.set(opt.modifierGroupId, list);
+      }
+      list.push({
+        id: opt.id,
+        name: opt.name,
+        priceDeltaCents: opt.priceDeltaCents,
+        isDefault: opt.isDefault,
+        soldOut: opt.soldOut,
+      });
+    }
+
+    const groupById = new Map<string, TillModifierGroupDTO>();
+    for (const g of modifierGroups) {
+      groupById.set(g.id, {
+        id: g.id,
+        name: g.name,
+        minSelect: g.minSelect,
+        maxSelect: g.maxSelect,
+        required: g.required,
+        options: optionsByGroupId.get(g.id) ?? [],
+      });
+    }
+
+    const variantsByProductId = new Map<string, TillVariantDTO[]>();
+    for (const v of variants) {
+      let list = variantsByProductId.get(v.productId);
+      if (!list) {
+        list = [];
+        variantsByProductId.set(v.productId, list);
+      }
+      list.push({
+        id: v.id,
+        name: v.name,
+        sku: v.sku,
+        priceCents: v.priceCents,
+        prepMinutes: v.prepMinutes,
+        soldOut: v.soldOut,
+      });
+    }
+
+    const pmgByProductId = new Map<string, TillModifierGroupDTO[]>();
+    for (const pmg of productModifierGroups) {
+      const group = groupById.get(pmg.modifierGroupId);
+      if (!group) continue;
+      let list = pmgByProductId.get(pmg.productId);
+      if (!list) {
+        list = [];
+        pmgByProductId.set(pmg.productId, list);
+      }
+      list.push(group);
+    }
+
+    const productsByCategoryId = new Map<string, TillProductDTO[]>();
+    for (const p of products) {
+      let list = productsByCategoryId.get(p.categoryId);
+      if (!list) {
+        list = [];
+        productsByCategoryId.set(p.categoryId, list);
+      }
+      list.push({
+        id: p.id,
+        categoryId: p.categoryId,
+        name: p.name,
+        slug: p.slug,
+        description: p.description,
+        soldOut: p.soldOut,
+        isBestSeller: p.isBestSeller,
+        spicyLevel: p.spicyLevel,
+        variants: variantsByProductId.get(p.id) ?? [],
+        modifierGroups: pmgByProductId.get(p.id) ?? [],
+      });
+    }
+
+    const mappedCategories: TillCategoryDTO[] = categories
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        slug: c.slug,
+        products: productsByCategoryId.get(c.id) ?? [],
+      }))
+      .filter((c) => c.products.length > 0);
+
+    return { receiptTemplate, stations, deliveryZones, categories: mappedCategories };
   },
   ['till-static-catalogue'],
   { revalidate: 300, tags: [CACHE_TAGS.menu, CACHE_TAGS.stations, CACHE_TAGS.settings] }
 );
 
+function getCachedTillStatic(storeId: string) {
+  return withMemoryCache(
+    `till-static:${storeId}`,
+    {
+      ttlMs: 300_000,
+      staleMs: 600_000,
+      tags: [CACHE_TAGS.menu, CACHE_TAGS.stations, CACHE_TAGS.settings],
+    },
+    () => getCachedTillStaticL2(storeId)
+  );
+}
+
+function getCachedTillStore(storeId: string) {
+  return withMemoryCache(
+    `till-store:${storeId}`,
+    { ttlMs: 120_000, staleMs: 300_000, tags: [CACHE_TAGS.settings] },
+    () =>
+      db.store.findUniqueOrThrow({
+        where: { id: storeId },
+        select: {
+          id: true,
+          name: true,
+          abn: true,
+          phone: true,
+          address: true,
+          timezone: true,
+          soloMode: true,
+          onlinePaused: true,
+          pauseMessage: true,
+          gstRatePct: true,
+          gstRegistered: true,
+        },
+      })
+  );
+}
+
 export async function getTillWorkspaceData(storeId: string): Promise<TillWorkspaceData> {
   const [store, staticData, openCashSession, liveOrders, historyOrders] = await Promise.all([
-    db.store.findUniqueOrThrow({
-      where: { id: storeId },
-      select: {
-        id: true,
-        name: true,
-        abn: true,
-        phone: true,
-        address: true,
-        timezone: true,
-        soloMode: true,
-        onlinePaused: true,
-        pauseMessage: true,
-        gstRatePct: true,
-        gstRegistered: true,
-      },
-    }),
+    getCachedTillStore(storeId),
     getCachedTillStatic(storeId),
     db.cashSession.findFirst({
       where: { storeId, status: 'OPEN' },
@@ -555,45 +704,7 @@ export async function getTillWorkspaceData(storeId: string): Promise<TillWorkspa
     },
     stations,
     deliveryZones,
-    categories: categories
-      .filter((c) => c.products.length > 0)
-      .map((c) => ({
-        id: c.id,
-        name: c.name,
-        slug: c.slug,
-        products: c.products.map((p) => ({
-          id: p.id,
-          categoryId: p.categoryId,
-          name: p.name,
-          slug: p.slug,
-          description: p.description,
-          soldOut: p.soldOut,
-          isBestSeller: p.isBestSeller,
-          spicyLevel: p.spicyLevel,
-          variants: p.variants.map((v) => ({
-            id: v.id,
-            name: v.name,
-            sku: v.sku,
-            priceCents: v.priceCents,
-            prepMinutes: v.prepMinutes,
-            soldOut: v.soldOut,
-          })),
-          modifierGroups: p.modifierGroups.map((pmg) => ({
-            id: pmg.modifierGroup.id,
-            name: pmg.modifierGroup.name,
-            minSelect: pmg.modifierGroup.minSelect,
-            maxSelect: pmg.modifierGroup.maxSelect,
-            required: pmg.modifierGroup.required,
-            options: pmg.modifierGroup.options.map((o) => ({
-              id: o.id,
-              name: o.name,
-              priceDeltaCents: o.priceDeltaCents,
-              isDefault: o.isDefault,
-              soldOut: o.soldOut,
-            })),
-          })),
-        })),
-      })),
+    categories,
     activeCashSession,
     orders: {
       kitchen: mappedLive.filter((o) => o.status === 'IN_KITCHEN' || o.status === 'PREPARING'),

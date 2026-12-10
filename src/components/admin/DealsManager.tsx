@@ -40,7 +40,13 @@ interface DealsData {
   } | null;
 }
 
-export function DealsManager({ data }: { data: DealsData }) {
+export function DealsManager({
+  data,
+  view = 'all',
+}: {
+  data: DealsData;
+  view?: 'all' | 'deals' | 'coupons' | 'loyalty';
+}) {
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -105,6 +111,10 @@ export function DealsManager({ data }: { data: DealsData }) {
     });
   };
 
+  const showLoyalty = view === 'all' || view === 'loyalty';
+  const showDeals = view === 'all' || view === 'deals';
+  const showCoupons = view === 'all' || view === 'coupons';
+
   return (
     <div className="space-y-6">
       {feedback && (
@@ -120,23 +130,33 @@ export function DealsManager({ data }: { data: DealsData }) {
       )}
 
       {/* Loyalty summary banner */}
-      {data.loyaltyRule && (
-        <div className="rounded-2xl border border-saffron/40 bg-saffron/15 px-5 py-4 text-sm text-char">
-          <span className="font-display font-bold">Loyalty Program Active:</span> Earn{' '}
-          <span className="font-mono font-bold">{data.loyaltyRule.pointsPerDollar} pt</span> per
-          $1 spent · Redeem{' '}
-          <span className="font-mono font-bold">{data.loyaltyRule.redeemPointsBlock} pts</span>{' '}
-          for{' '}
-          <span className="font-mono font-bold">
-            {formatAUD(data.loyaltyRule.redeemValueCents)}
-          </span>{' '}
-          off.
-        </div>
+      {showLoyalty && (
+        data.loyaltyRule ? (
+          <div className="rounded-2xl border border-saffron/40 bg-saffron/15 px-5 py-4 text-sm text-char">
+            <span className="font-display font-bold">Loyalty Program Active:</span> Earn{' '}
+            <span className="font-mono font-bold">{data.loyaltyRule.pointsPerDollar} pt</span> per
+            $1 spent · Redeem{' '}
+            <span className="font-mono font-bold">{data.loyaltyRule.redeemPointsBlock} pts</span>{' '}
+            for{' '}
+            <span className="font-mono font-bold">
+              {formatAUD(data.loyaltyRule.redeemValueCents)}
+            </span>{' '}
+            off.
+          </div>
+        ) : (
+          view === 'loyalty' && (
+            <div className="rounded-2xl border border-border-warm bg-white px-5 py-6 text-sm text-smoke">
+              No loyalty program rules configured yet.
+            </div>
+          )
+        )
       )}
 
       {/* Forms */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      {(showDeals || showCoupons) && (
+      <div className={view === 'all' ? 'grid gap-6 lg:grid-cols-2' : 'space-y-6'}>
         {/* Create Deal */}
+        {showDeals && (
         <form
           onSubmit={handleCreateDeal}
           className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs"
@@ -212,8 +232,10 @@ export function DealsManager({ data }: { data: DealsData }) {
             </button>
           </div>
         </form>
+        )}
 
         {/* Create Coupon */}
+        {showCoupons && (
         <form
           onSubmit={handleCreateCoupon}
           className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs"
@@ -304,9 +326,12 @@ export function DealsManager({ data }: { data: DealsData }) {
             </button>
           </div>
         </form>
+        )}
       </div>
+      )}
 
       {/* Deals List */}
+      {showDeals && (
       <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
         <h2 className="font-display text-lg font-bold text-char">
           Combo Deals ({data.deals.length})
@@ -359,8 +384,10 @@ export function DealsManager({ data }: { data: DealsData }) {
           ))}
         </div>
       </div>
+      )}
 
       {/* Coupons List */}
+      {showCoupons && (
       <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
         <h2 className="font-display text-lg font-bold text-char">
           Coupons ({data.coupons.length})
@@ -414,6 +441,7 @@ export function DealsManager({ data }: { data: DealsData }) {
           ))}
         </div>
       </div>
+      )}
     </div>
   );
 }

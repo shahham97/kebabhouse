@@ -19,16 +19,20 @@ import {
 import type { MaskedPaymentSettings } from '@/lib/secrets';
 import type { StoreFeatureConfig } from '@/lib/store-config';
 
+export type AdvancedSettingsSection = 'all' | 'payments' | 'modules' | 'popup' | 'format';
+
 interface AdvancedSettingsPanelsProps {
   paymentSettings: MaskedPaymentSettings;
   featureConfig: StoreFeatureConfig;
   initialCardSurchargeBps: number;
+  section?: AdvancedSettingsSection;
 }
 
 export function AdvancedSettingsPanels({
   paymentSettings,
   featureConfig,
   initialCardSurchargeBps,
+  section = 'all',
 }: AdvancedSettingsPanelsProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -142,37 +146,79 @@ export function AdvancedSettingsPanels({
     });
   };
 
-  const handleSavePopupAndFormat = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-
+  const buildPopupPayload = () => {
     const parsedDiscountValue =
       popupDiscountType === 'FIXED'
         ? Math.round((Number(popupDiscountValue) || 0) * 100)
         : Math.round(Number(popupDiscountValue) || 0);
     const parsedMinSpendCents = Math.round((Number(popupMinSpendDollars) || 0) * 100);
+    return {
+      enabled: popupEnabled,
+      badgeText: popupBadge,
+      title: popupTitle,
+      subtitle: popupSubtitle,
+      ctaLabel: popupCta,
+      discountType: popupDiscountType,
+      discountValue: Math.max(0, parsedDiscountValue),
+      minSpendCents: Math.max(0, parsedMinSpendCents),
+      couponCode: popupCouponCode.trim().toUpperCase(),
+    };
+  };
 
+  const buildSiteFormatPayload = () => ({
+    showGstNote,
+    showHalalBadge,
+    showSpicyBadges,
+    timeFormat,
+    heroEyebrow,
+    menuLayout,
+  });
+
+  const handleSavePopup = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
     startTransition(async () => {
       const res = await updateFeatureConfigAction({
-        checkoutPromoPopup: {
-          enabled: popupEnabled,
-          badgeText: popupBadge,
-          title: popupTitle,
-          subtitle: popupSubtitle,
-          ctaLabel: popupCta,
-          discountType: popupDiscountType,
-          discountValue: Math.max(0, parsedDiscountValue),
-          minSpendCents: Math.max(0, parsedMinSpendCents),
-          couponCode: popupCouponCode.trim().toUpperCase(),
-        },
-        siteFormat: {
-          showGstNote,
-          showHalalBadge,
-          showSpicyBadges,
-          timeFormat,
-          heroEyebrow,
-          menuLayout,
-        },
+        checkoutPromoPopup: buildPopupPayload(),
+      });
+      if (res.ok) {
+        setFeedback({
+          type: 'ok',
+          text: 'Checkout pop-up promo rules saved live.',
+        });
+        router.refresh();
+      } else {
+        setFeedback({ type: 'err', text: res.error.message });
+      }
+    });
+  };
+
+  const handleSaveSiteFormat = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await updateFeatureConfigAction({
+        siteFormat: buildSiteFormatPayload(),
+      });
+      if (res.ok) {
+        setFeedback({
+          type: 'ok',
+          text: 'Site display & format settings saved live.',
+        });
+        router.refresh();
+      } else {
+        setFeedback({ type: 'err', text: res.error.message });
+      }
+    });
+  };
+
+  const handleSavePopupAndFormat = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await updateFeatureConfigAction({
+        checkoutPromoPopup: buildPopupPayload(),
+        siteFormat: buildSiteFormatPayload(),
       });
       if (res.ok) {
         setFeedback({
@@ -185,6 +231,11 @@ export function AdvancedSettingsPanels({
       }
     });
   };
+
+  const showPayments = section === 'all' || section === 'payments';
+  const showModules = section === 'all' || section === 'modules';
+  const showPopup = section === 'all' || section === 'popup';
+  const showFormat = section === 'all' || section === 'format';
 
   return (
     <div className="space-y-6">
@@ -206,6 +257,7 @@ export function AdvancedSettingsPanels({
       )}
 
       {/* 1. Payment Gateway & Stripe Webhook Settings (Admin Password Required) */}
+      {showPayments && (
       <form
         onSubmit={handleSavePaymentSettings}
         className="rounded-2xl border border-border-warm bg-white p-6 shadow-xs space-y-5"
@@ -377,8 +429,10 @@ export function AdvancedSettingsPanels({
           </button>
         </div>
       </form>
+      )}
 
       {/* 2. Ingredients & Inventory Module Isolation Toggle */}
+      {showModules && (
       <div className="rounded-2xl border border-border-warm bg-white p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="max-w-2xl space-y-1">
@@ -413,13 +467,22 @@ export function AdvancedSettingsPanels({
           </button>
         </div>
       </div>
+      )}
 
       {/* 3 & 4. Checkout Pop-Up Auto-Promos + Site Format Controls */}
+      {(showPopup || showFormat) && (
       <form
-        onSubmit={handleSavePopupAndFormat}
-        className="grid gap-6 lg:grid-cols-2"
+        onSubmit={
+          section === 'popup'
+            ? handleSavePopup
+            : section === 'format'
+              ? handleSaveSiteFormat
+              : handleSavePopupAndFormat
+        }
+        className={section === 'all' ? 'grid gap-6 lg:grid-cols-2' : 'space-y-6'}
       >
         {/* Checkout Pop-Up & Runtime Auto-Discount */}
+        {showPopup && (
         <div className="rounded-2xl border border-border-warm bg-white p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -545,9 +608,24 @@ export function AdvancedSettingsPanels({
               />
             </div>
           </div>
+
+          {section === 'popup' && (
+            <div className="flex justify-end pt-3 border-t border-border-warm">
+              <button
+                type="submit"
+                disabled={isPending}
+                className="inline-flex items-center gap-2 rounded-xl bg-ember px-5 py-2.5 text-sm font-semibold text-cream hover:bg-ember-dark disabled:opacity-60 transition cursor-pointer"
+              >
+                <Save className="h-4 w-4" />
+                {isPending ? 'Saving…' : 'Save Checkout Pop-Up Settings'}
+              </button>
+            </div>
+          )}
         </div>
+        )}
 
         {/* Site Format & Display Controls */}
+        {showFormat && (
         <div className="rounded-2xl border border-border-warm bg-white p-6 shadow-xs flex flex-col justify-between space-y-4">
           <div className="space-y-4">
             <div className="flex items-center gap-2">
@@ -637,11 +715,17 @@ export function AdvancedSettingsPanels({
               className="inline-flex items-center gap-2 rounded-xl bg-char px-5 py-2.5 text-sm font-semibold text-saffron hover:bg-ember hover:text-cream disabled:opacity-60 transition cursor-pointer"
             >
               <Save className="h-4 w-4" />
-              {isPending ? 'Saving…' : 'Save Pop-Up & Site Format'}
+              {isPending
+                ? 'Saving…'
+                : section === 'format'
+                  ? 'Save Site Display & Format'
+                  : 'Save Pop-Up & Site Format'}
             </button>
           </div>
         </div>
+        )}
       </form>
+      )}
     </div>
   );
 }

@@ -4,14 +4,21 @@ import { getAdminStaffAndRoles } from '@/modules/admin/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { StaffManager } from '@/components/admin/StaffManager';
 
-export default async function AdminStaffPage() {
+export default async function AdminStaffPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const actor = await getStaffActor();
   if (!actor) redirect('/admin/login');
   if (!actor.isSuperAdmin && !actor.permissions.has('staff.manage')) {
     return <AccessDenied permission="staff.manage" />;
   }
 
-  const data = await getAdminStaffAndRoles(actor.storeId);
+  const [data, sp] = await Promise.all([
+    getAdminStaffAndRoles(actor.storeId),
+    searchParams,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -27,6 +34,7 @@ export default async function AdminStaffPage() {
         staffUsers={data.staffUsers}
         roles={data.roles}
         currentStaffId={actor.id}
+        initialTab={sp.tab}
       />
     </div>
   );

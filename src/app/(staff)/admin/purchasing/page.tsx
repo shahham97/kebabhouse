@@ -4,14 +4,21 @@ import { getAdminPurchasing } from '@/modules/admin/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { PurchasingManager } from '@/components/admin/PurchasingManager';
 
-export default async function AdminPurchasingPage() {
+export default async function AdminPurchasingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const actor = await getStaffActor();
   if (!actor) redirect('/admin/login');
   if (!actor.isSuperAdmin && !actor.permissions.has('vendors.manage')) {
     return <AccessDenied permission="vendors.manage" />;
   }
 
-  const data = await getAdminPurchasing(actor.storeId);
+  const [data, sp] = await Promise.all([
+    getAdminPurchasing(actor.storeId),
+    searchParams,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -23,7 +30,7 @@ export default async function AdminPurchasingPage() {
         </p>
       </div>
 
-      <PurchasingManager data={data} />
+      <PurchasingManager data={data} initialTab={sp.tab} />
     </div>
   );
 }

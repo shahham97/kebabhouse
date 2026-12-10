@@ -4,14 +4,21 @@ import { getAdminStations } from '@/modules/admin/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { StationsManager } from '@/components/admin/StationsManager';
 
-export default async function AdminStationsPage() {
+export default async function AdminStationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const actor = await getStaffActor();
   if (!actor) redirect('/admin/login');
   if (!actor.isSuperAdmin && !actor.permissions.has('kitchen.configure')) {
     return <AccessDenied permission="kitchen.configure" />;
   }
 
-  const stations = await getAdminStations(actor.storeId);
+  const [stations, sp] = await Promise.all([
+    getAdminStations(actor.storeId),
+    searchParams,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -23,7 +30,7 @@ export default async function AdminStationsPage() {
         </p>
       </div>
 
-      <StationsManager stations={stations} />
+      <StationsManager stations={stations} initialTab={sp.tab} />
     </div>
   );
 }

@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Power, Flame, Layers, Pencil, X, Clock } from 'lucide-react';
+import { Plus, Power, Flame, Layers, Pencil, X, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   createCategoryAction,
   createProductAction,
@@ -83,13 +83,26 @@ const IMAGE_PRESETS = [
   '/images/hero-grill.jpg',
 ];
 
-export function CatalogManager({ data }: { data: CatalogData }) {
+const CATALOG_PAGE_SIZE = 24;
+
+export type CatalogManagerView = 'all' | 'products' | 'categories' | 'add-product';
+
+export function CatalogManager({
+  data,
+  view = 'all',
+}: {
+  data: CatalogData;
+  view?: CatalogManagerView;
+}) {
   const router = useRouter();
   const inventoryTrackingEnabled = data.inventoryTrackingEnabled ?? true;
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('ALL');
   const [productSearch, setProductSearch] = useState('');
+  const deferredSearch = useDeferredValue(productSearch);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [showAllProducts, setShowAllProducts] = useState(false);
 
   // Edit modals state
   const [editingCat, setEditingCat] = useState<CatalogData['categories'][number] | null>(null);
@@ -193,16 +206,35 @@ export function CatalogManager({ data }: { data: CatalogData }) {
     });
   };
 
-  const filteredProducts = data.products.filter((p) => {
-    if (selectedCategoryFilter !== 'ALL' && p.categoryId !== selectedCategoryFilter) return false;
-    const q = productSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.categoryName.toLowerCase().includes(q) ||
-      p.description.toLowerCase().includes(q)
-    );
-  });
+  const filteredProducts = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
+    return data.products.filter((p) => {
+      if (selectedCategoryFilter !== 'ALL' && p.categoryId !== selectedCategoryFilter) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.categoryName.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q)
+      );
+    });
+  }, [data.products, selectedCategoryFilter, deferredSearch]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCategoryFilter, deferredSearch]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / CATALOG_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const visibleProducts = useMemo(() => {
+    if (showAllProducts) return filteredProducts;
+    const start = (safePage - 1) * CATALOG_PAGE_SIZE;
+    return filteredProducts.slice(start, start + CATALOG_PAGE_SIZE);
+  }, [filteredProducts, safePage, showAllProducts]);
+
+  const showAddCategory = view === 'all' || view === 'categories';
+  const showAddProduct = view === 'all' || view === 'add-product';
+  const showProductsSection = view === 'all' || view === 'products';
+  const showCategoriesList = view === 'all' || view === 'categories';
 
   return (
     <div className="space-y-6">
@@ -219,8 +251,10 @@ export function CatalogManager({ data }: { data: CatalogData }) {
       )}
 
       {/* Creation forms */}
-      <div className="grid gap-6 lg:grid-cols-3">
+      {(showAddCategory || showAddProduct) && (
+      <div className={view === 'all' ? 'grid gap-6 lg:grid-cols-3' : 'space-y-6'}>
         {/* Add Category */}
+        {showAddCategory && (
         <form
           onSubmit={handleCreateCategory}
           className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs"
@@ -263,11 +297,15 @@ export function CatalogManager({ data }: { data: CatalogData }) {
             </button>
           </div>
         </form>
+        )}
 
         {/* Add Product */}
+        {showAddProduct && (
         <form
           onSubmit={handleCreateProduct}
-          className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs lg:col-span-2"
+          className={`rounded-2xl border border-border-warm bg-white p-5 shadow-xs ${
+            view === 'all' ? 'lg:col-span-2' : ''
+          }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-lg font-bold text-char">New Menu Product</h2>
@@ -426,17 +464,42 @@ export function CatalogManager({ data }: { data: CatalogData }) {
             </button>
           </div>
         </form>
+        )}
       </div>
+      )}
 
       {/* Search & Category Filter Pills */}
+      {showProductsSection && (
+      <>
       <div className="space-y-3">
-        <input
-          type="search"
-          value={productSearch}
-          onChange={(e) => setProductSearch(e.target.value)}
-          placeholder="Search products by name, category, or description..."
-          className="w-full max-w-md rounded-xl border border-border-warm bg-white px-3.5 py-2 text-sm text-char placeholder:text-smoke/70 focus:border-ember focus:outline-none"
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <input
+            type="search"
+            value={productSearch}
+            onChange={(e) => setProductSearch(e.target.value)}
+            placeholder="Search products by name, category, or description..."
+            className="w-full max-w-md rounded-xl border border-border-warm bg-white px-3.5 py-2 text-sm text-char placeholder:text-smoke/70 focus:border-ember focus:outline-none"
+          />
+          {filteredProducts.length > CATALOG_PAGE_SIZE && (
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-mono text-smoke tabular-nums">
+                {showAllProducts
+                  ? `Showing all ${filteredProducts.length}`
+                  : `${(safePage - 1) * CATALOG_PAGE_SIZE + 1}–${Math.min(
+                      safePage * CATALOG_PAGE_SIZE,
+                      filteredProducts.length
+                    )} of ${filteredProducts.length}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAllProducts((v) => !v)}
+                className="rounded-lg border border-border-warm bg-white px-2.5 py-1 font-semibold text-char hover:bg-cream-deep cursor-pointer"
+              >
+                {showAllProducts ? 'Paginate (24)' : 'Show All'}
+              </button>
+            </div>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -468,12 +531,13 @@ export function CatalogManager({ data }: { data: CatalogData }) {
 
       {/* Products List */}
       <div className="space-y-4">
-        {filteredProducts.map((p) => {
+        {visibleProducts.map((p) => {
           const isAtomic = !p.isMultiVariant && p.variants.length === 1;
           const atomicVar = isAtomic ? p.variants[0] : null;
           return (
           <div
             key={p.id}
+            style={{ contentVisibility: 'auto', containIntrinsicSize: '0 220px' }}
             className={`rounded-2xl border bg-white p-5 shadow-xs transition ${
               !p.active ? 'border-border-warm/60 opacity-65' : 'border-border-warm'
             }`}
@@ -941,8 +1005,37 @@ export function CatalogManager({ data }: { data: CatalogData }) {
           </div>
           );
         })}
+
+        {!showAllProducts && totalPages > 1 && (
+          <div className="flex items-center justify-between rounded-2xl border border-border-warm bg-white px-4 py-3 text-xs">
+            <span className="font-mono text-smoke tabular-nums">
+              Page {safePage} of {totalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-cream px-3 py-1.5 font-semibold text-char hover:bg-cream-deep disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Prev
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-cream px-3 py-1.5 font-semibold text-char hover:bg-cream-deep disabled:opacity-40 cursor-pointer"
+              >
+                Next <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+      </>
+      )}
       {/* Category Edit Strip */}
+      {showCategoriesList && (
       <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs space-y-3">
         <h3 className="font-display text-lg font-bold text-char">Edit Categories</h3>
         <div className="flex flex-wrap gap-2">
@@ -960,6 +1053,7 @@ export function CatalogManager({ data }: { data: CatalogData }) {
           ))}
         </div>
       </div>
+      )}
 
       {/* Edit Category Modal */}
       {editingCat && (

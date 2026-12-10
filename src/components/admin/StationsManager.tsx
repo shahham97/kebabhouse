@@ -7,6 +7,7 @@ import {
   createStationAction,
   toggleStationAutoCompleteAction,
 } from '@/modules/admin/actions';
+import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 
 export interface StationRow {
   id: string;
@@ -23,7 +24,21 @@ export interface StationRow {
   categoriesCount: number;
 }
 
-export function StationsManager({ stations }: { stations: StationRow[] }) {
+const STATIONS_TAB_KEYS = ['stations', 'add'] as const;
+type StationsTabKey = (typeof STATIONS_TAB_KEYS)[number];
+
+export function StationsManager({
+  stations,
+  initialTab,
+}: {
+  stations: StationRow[];
+  initialTab?: string;
+}) {
+  const [activeTab, setActiveTab] = useAdminTab<StationsTabKey>(
+    STATIONS_TAB_KEYS,
+    'stations',
+    initialTab
+  );
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [color, setColor] = useState('#C8401E');
@@ -57,8 +72,31 @@ export function StationsManager({ stations }: { stations: StationRow[] }) {
     });
   };
 
+  const tabs: AdminSubTabItem[] = [
+    {
+      key: 'stations',
+      label: 'Active Stations & KDS',
+      description: 'Launch combined or per-station KDS displays and toggle auto-complete routing.',
+      icon: Flame,
+      badge: stations.length,
+    },
+    {
+      key: 'add',
+      label: 'Add Station',
+      description: 'Create a new kitchen prep station and URL screen code.',
+      icon: Plus,
+    },
+  ];
+
   return (
     <div className="space-y-6">
+      <AdminSubTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onChange={(key) => setActiveTab(key as StationsTabKey)}
+        ariaLabel="Kitchen stations tabs"
+      />
+
       {feedback && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -72,6 +110,7 @@ export function StationsManager({ stations }: { stations: StationRow[] }) {
       )}
 
       {/* Station Launch Cards */}
+      {activeTab === 'stations' && (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {/* All-stations overview card */}
         <div className="flex flex-col justify-between rounded-2xl border border-char bg-char p-5 text-cream shadow-xs">
@@ -183,8 +222,10 @@ export function StationsManager({ stations }: { stations: StationRow[] }) {
           </div>
         ))}
       </div>
+      )}
 
       {/* Create Station Form */}
+      {activeTab === 'add' && (
       <form
         onSubmit={handleCreate}
         className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs"
@@ -271,6 +312,7 @@ export function StationsManager({ stations }: { stations: StationRow[] }) {
           </button>
         </div>
       </form>
+      )}
     </div>
   );
 }

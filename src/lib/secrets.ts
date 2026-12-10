@@ -145,11 +145,19 @@ async function fetchPaymentSecrets(storeId?: string): Promise<ResolvedPaymentSec
   };
 }
 
-export const getResolvedPaymentSecrets = unstable_cache(
+const getResolvedPaymentSecretsL2 = unstable_cache(
   fetchPaymentSecrets,
   ['resolved-payment-secrets'],
   { revalidate: 120, tags: [CACHE_TAGS.settings] }
 );
+
+export function getResolvedPaymentSecrets(storeId?: string): Promise<ResolvedPaymentSecrets> {
+  return withMemoryCache(
+    `resolved-payment-secrets:${storeId ?? 'default'}`,
+    { ttlMs: 120_000, staleMs: 300_000, tags: [CACHE_TAGS.settings] },
+    () => getResolvedPaymentSecretsL2(storeId)
+  );
+}
 
 export async function getMaskedPaymentSettings(storeId: string): Promise<MaskedPaymentSettings> {
   const resolved = await fetchPaymentSecrets(storeId);

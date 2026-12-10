@@ -2,17 +2,23 @@ import { redirect } from 'next/navigation';
 import { getStaffActor } from '@/lib/auth';
 import { getAdminCatalog } from '@/modules/admin/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
-import { CatalogManager } from '@/components/admin/CatalogManager';
-import { ModifiersManager } from '@/components/admin/ModifiersManager';
+import { CatalogWorkspace } from '@/components/admin/CatalogWorkspace';
 
-export default async function AdminCatalogPage() {
+export default async function AdminCatalogPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const actor = await getStaffActor();
   if (!actor) redirect('/admin/login');
   if (!actor.isSuperAdmin && !actor.permissions.has('catalog.manage')) {
     return <AccessDenied permission="catalog.manage" />;
   }
 
-  const data = await getAdminCatalog(actor.storeId);
+  const [data, sp] = await Promise.all([
+    getAdminCatalog(actor.storeId),
+    searchParams,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -20,7 +26,7 @@ export default async function AdminCatalogPage() {
         <p className="font-mono text-xs uppercase tracking-widest text-ember">Catalogue &amp; Stock</p>
         <h1 className="font-display text-3xl font-bold text-char">Catalogue &amp; Menu</h1>
         <p className="mt-1 text-sm text-smoke">
-          Manage categories, products, variants, pricing, GST codes, and sold-out flags.
+          Manage categories, products, variants, modifiers, GST codes, and sold-out flags.
         </p>
       </div>
 
@@ -32,15 +38,10 @@ export default async function AdminCatalogPage() {
         </div>
       )}
 
-      <CatalogManager data={data} />
-
-      <ModifiersManager
+      <CatalogWorkspace
+        data={data}
         modifierGroups={data.modifierGroups}
-        categories={data.categories.map((c) => ({
-          id: c.id,
-          name: c.name,
-          productCount: c.productCount,
-        }))}
+        initialTab={sp.tab}
       />
     </div>
   );

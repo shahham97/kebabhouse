@@ -23,16 +23,15 @@ export default async function CheckoutPage({
     getActiveCoupons(),
   ]);
 
-  const paymentSecrets = await getResolvedPaymentSecrets(ctx.store.id);
-
-  let customerDefaults: { name: string; email: string; phone: string } | null = null;
-  if (customerActor) {
-    const cust = await db.customer.findUnique({
-      where: { id: customerActor.id },
-      select: { name: true, email: true, phone: true },
-    });
-    if (cust) customerDefaults = cust;
-  }
+  const [paymentSecrets, customerDefaults] = await Promise.all([
+    getResolvedPaymentSecrets(ctx.store.id),
+    customerActor
+      ? db.customer.findUnique({
+          where: { id: customerActor.id },
+          select: { name: true, email: true, phone: true },
+        })
+      : Promise.resolve(null),
+  ]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-12">
