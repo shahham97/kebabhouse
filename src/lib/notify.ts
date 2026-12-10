@@ -84,6 +84,18 @@ export async function notifyOrder(
     return;
   }
 
+  // Email delivery runs in the background so checkout / payment / kitchen responses
+  // never wait on Resend or extra DB reads (persistent Node server on the VPS).
+  const job = sendOrderEmails(event, order);
+  if (process.env.NOTIFY_AWAIT_EMAILS === '1') {
+    await job;
+  }
+}
+
+async function sendOrderEmails(
+  event: NotifyEvent,
+  order: { id: string; number: string; publicId: string; customerEmail: string; customerName: string }
+): Promise<void> {
   try {
     const fullOrder = await db.order.findUnique({
       where: { id: order.id },

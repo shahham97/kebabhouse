@@ -95,8 +95,16 @@ export interface AdminMailData {
   activeCoupons: Array<{ id: string; code: string; kind: string; value: number; minSpendCents: number }>;
 }
 
-export async function getAdminMailData(storeId: string): Promise<AdminMailData> {
+const defaultTemplatesChecked = new Set<string>();
+
+async function ensureDefaultTemplatesOnce(storeId: string): Promise<void> {
+  if (defaultTemplatesChecked.has(storeId)) return;
   await ensureDefaultMailTemplates(storeId);
+  defaultTemplatesChecked.add(storeId);
+}
+
+export async function getAdminMailData(storeId: string): Promise<AdminMailData> {
+  await ensureDefaultTemplatesOnce(storeId);
 
   const [store, threads, templates, subscribers, campaigns, activeCoupons, mailSecretsMasked] =
     await Promise.all([
@@ -116,10 +124,11 @@ export async function getAdminMailData(storeId: string): Promise<AdminMailData> 
       db.mailThread.findMany({
         where: { storeId },
         orderBy: { lastMessageAt: 'desc' },
-        take: 200,
+        take: 100,
         include: {
           messages: {
             orderBy: { createdAt: 'asc' },
+            take: 60,
           },
         },
       }),
@@ -134,7 +143,7 @@ export async function getAdminMailData(storeId: string): Promise<AdminMailData> 
       db.mailCampaign.findMany({
         where: { storeId },
         orderBy: { sentAt: 'desc' },
-        take: 40,
+        take: 20,
       }),
       db.coupon.findMany({
         where: { storeId, active: true },
