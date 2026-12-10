@@ -14,6 +14,7 @@ export interface RealtimeEvent {
     totalCents?: number;
     itemCount?: number;
     customerName?: string;
+    email?: string;
   };
   at: number;
 }

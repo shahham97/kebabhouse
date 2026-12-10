@@ -1,4 +1,4 @@
-import { z } from 'zod';
+﻿import { z } from 'zod';
 import type { Permission } from '@/config/permissions';
 
 export type StaffPortalKind = 'admin' | 'staff';
@@ -47,7 +47,7 @@ export const staffLoginSchema = z.object({
   portal: z.enum(['admin', 'staff']).optional().default('staff'),
 });
 
-/** Shared Zod schema for 4–6 digit Till PIN quick-switch. */
+/** Shared Zod schema for 4â€“6 digit Till PIN quick-switch. */
 export const staffPinSchema = z.object({
   pin: z.string().regex(/^\d{4,6}$/, 'PIN must be 4 to 6 digits'),
 });
@@ -61,7 +61,7 @@ export const auPhoneSchema = z
       const digits = v.replace(/\D/g, '');
       return digits.length >= 8 && digits.length <= 12;
     },
-    { message: 'Enter a valid Australian phone number (e.g. 0412 345 678)' }
+    { message: 'Enter a valid mobile number (e.g. 0412 345 678)' }
   );
 
 /** Shared Zod schema for Customer Registration. */

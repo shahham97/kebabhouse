@@ -11,7 +11,18 @@ import {
 } from '@/lib/auth';
 import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '@/lib/errors';
 import { confirmWebOrderPayment, createOrder } from '@/modules/orders/service';
-import { getResolvedPaymentSecrets } from '@/lib/secrets';
+import { getResolvedPaymentSecrets, getResolvedMailSecrets } from '@/lib/secrets';
+import { sendResendEmail } from '@/lib/email/resend';
+import { publishRealtime } from '@/lib/realtime';
+import {
+  OTP_RESEND_COOLDOWN_MS,
+  OTP_TTL_MS,
+  checkOtp,
+  clearPending,
+  generateOtp,
+  getPending,
+  savePending,
+} from './signup-otp';
 import { parseStoreFeatureConfig } from '@/lib/store-config';
 import { ensureSubscriber, ingestInboundEmail } from '@/modules/mail/service';
 import { STORE_SLUG } from './queries';
@@ -231,6 +242,9 @@ const registerSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters').max(100),
 });
 
+const ACCOUNTS_NOTIFY_EMAIL = process.env.ACCOUNTS_NOTIFY_EMAIL || 'accounts@starkebabhouse.com.au';
+
+/** Step 1: validate details, email a 6-digit OTP (valid 5 minutes). No account is created yet. */
 export const customerRegisterAction = defineAction({
   name: 'customer.register',
   permission: 'public',
@@ -244,25 +258,97 @@ export const customerRegisterAction = defineAction({
       throw new ConflictError('An account with this email already exists. Please sign in.');
     }
 
-    const passwordHash = await hashSecret(input.password);
+    const prev = getPending(email);
+    if (prev && Date.now() - prev.sentAt < OTP_RESEND_COOLDOWN_MS) {
+      throw new ValidationError('A code was just sent. Please wait a few seconds before requesting another.');
+    }
+
+    const store = await db.store.findUnique({
+      where: { slug: STORE_SLUG },
+      select: { id: true, name: true, brandingJson: true },
+    });
+    if (!store) throw new NotFoundError('Store not found');
+
+    const secrets = await getResolvedMailSecrets(store.id);
+    const { mailConfig } = parseStoreFeatureConfig(store.brandingJson);
+    if (!secrets.resendApiKey) {
+      throw new ValidationError('Email verification is temporarily unavailable. Please try again later.');
+    }
+
+    const otp = generateOtp();
+    const sent = await sendResendEmail(secrets.resendApiKey, {
+      from: `${store.name} <${mailConfig.orderFromEmail}>`,
+      to: email,
+      subject: `${otp} is your ${store.name} verification code`,
+      text: `Your ${store.name} verification code is ${otp}. It expires in 5 minutes. If you didn't request this, ignore this email.`,
+      html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px"><h2 style="margin:0 0 8px">${store.name}</h2><p>Use this code to finish creating your account:</p><p style="font-size:34px;font-weight:700;letter-spacing:8px;margin:16px 0">${otp}</p><p style="color:#666">This code expires in <b>5 minutes</b>. If you didn't request it, you can ignore this email.</p></div>`,
+    });
+    if (!sent.ok) {
+      throw new ValidationError('We could not send the verification email. Please check the address and try again.');
+    }
+
+    savePending(email, otp, {
+      name: input.name,
+      phone: input.phone,
+      passwordHash: await hashSecret(input.password),
+    });
+
+    return { email, otpRequired: true as const, expiresInSeconds: OTP_TTL_MS / 1000 };
+  },
+});
+
+const verifyOtpSchema = z.object({
+  email: z.string().trim().email(),
+  otp: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});
+
+/** Step 2: verify the OTP; only then is the account created and signed in. */
+export const customerVerifyOtpAction = defineAction({
+  name: 'customer.verifyOtp',
+  permission: 'public',
+  rateLimit: 'login',
+  schema: verifyOtpSchema,
+  audit: false,
+  handler: async (input, { db }) => {
+    const email = input.email.toLowerCase();
+    const result = checkOtp(email, input.otp);
+    if (result.status === 'expired') {
+      throw new ValidationError('This code has expired. Account creation failed - please start again.');
+    }
+    if (result.status === 'locked') {
+      throw new ValidationError('Too many incorrect attempts. Account creation failed - please start again.');
+    }
+    if (result.status !== 'ok') {
+      throw new ValidationError('Incorrect code. Please check the email and try again.');
+    }
+
+    const existing = await db.customer.findUnique({ where: { email } });
+    if (existing) {
+      clearPending(email);
+      throw new ConflictError('An account with this email already exists. Please sign in.');
+    }
+
+    const { name, phone, passwordHash } = result.entry;
     const customer = await db.customer.create({
       data: {
         email,
-        name: input.name,
-        phone: input.phone,
+        name,
+        phone,
         passwordHash,
+        emailVerified: true,
         loyaltyAccount: {
           create: { balance: 0 },
         },
       },
     });
+    clearPending(email);
 
     await createCustomerSession(customer.id, customer.sessionVersion);
 
     try {
       const store = await db.store.findUnique({
         where: { slug: STORE_SLUG },
-        select: { id: true },
+        select: { id: true, name: true, brandingJson: true },
       });
       if (store) {
         await ensureSubscriber(store.id, {
@@ -271,6 +357,25 @@ export const customerRegisterAction = defineAction({
           phone: customer.phone,
           source: 'CUSTOMER',
         });
+
+        await publishRealtime(`store:${store.id}:till`, 'customer.registered', {
+          orderId: customer.id,
+          customerName: customer.name,
+          email: customer.email,
+        });
+
+        // Forward the new customer's email to the accounts mailbox.
+        const secrets = await getResolvedMailSecrets(store.id);
+        if (secrets.resendApiKey) {
+          const { mailConfig } = parseStoreFeatureConfig(store.brandingJson);
+          await sendResendEmail(secrets.resendApiKey, {
+            from: `${store.name} <${mailConfig.orderFromEmail}>`,
+            to: ACCOUNTS_NOTIFY_EMAIL,
+            reply_to: customer.email,
+            subject: `New customer account: ${customer.email}`,
+            text: `A new customer registered.\nName: ${customer.name}\nEmail: ${customer.email}\nPhone: ${customer.phone}`,
+          });
+        }
       }
     } catch {
       // Non-fatal: never block customer registration

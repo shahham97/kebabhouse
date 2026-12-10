@@ -21,6 +21,9 @@ interface IncomingOrderToast {
   itemCount?: number;
   customerName?: string;
   receivedAt: string;
+  kind: 'order' | 'update' | 'customer';
+  status?: string;
+  email?: string;
 }
 
 interface StaffOrderNotifierProps {
@@ -29,8 +32,8 @@ interface StaffOrderNotifierProps {
   ordersHref?: string;
 }
 
-const AUTO_DISMISS_MS = 12_000;
-const MAX_VISIBLE_TOASTS = 3;
+// Notifications stay on screen until dismissed (or the page is refreshed).
+const MAX_VISIBLE_TOASTS = 20;
 
 function formatFulfilmentLabel(raw?: string): string {
   if (!raw) return 'Order';
@@ -55,19 +58,15 @@ export function StaffOrderNotifier({
   const [muted, setMuted] = useState(false);
 
   const seenOrderIdsRef = useRef<Set<string>>(new Set());
-  const timersRef = useRef<Map<string, number>>(new Map());
 
   const dismissToast = useCallback((toastId: string) => {
-    const timer = timersRef.current.get(toastId);
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-      timersRef.current.delete(toastId);
-    }
     setToasts((prev) => prev.filter((t) => t.id !== toastId));
   }, []);
 
   const pushIncomingOrder = useCallback(
-    (payload: {
+    (kind: 'order' | 'update' | 'customer', payload: {
+      status?: string;
+      email?: string;
       orderId?: string;
       orderNumber?: string;
       fulfilment?: string;
@@ -77,8 +76,10 @@ export function StaffOrderNotifier({
       customerName?: string;
     }) => {
       const orderId = payload.orderId || `evt_${Date.now()}`;
-      if (seenOrderIdsRef.current.has(orderId)) return;
-      seenOrderIdsRef.current.add(orderId);
+      const dedupKey =
+        kind === 'update' ? `upd:${orderId}:${payload.status ?? ''}:${Date.now()}` : `${kind}:${orderId}`;
+      if (seenOrderIdsRef.current.has(dedupKey)) return;
+      seenOrderIdsRef.current.add(dedupKey);
 
       // Keep deduplication cache bounded
       if (seenOrderIdsRef.current.size > 200) {
@@ -104,19 +105,17 @@ export function StaffOrderNotifier({
         itemCount: typeof payload.itemCount === 'number' ? payload.itemCount : undefined,
         customerName: payload.customerName || undefined,
         receivedAt: timeLabel,
+        kind,
+        status: payload.status,
+        email: payload.email,
       };
 
       // Play distinct service-bell double chime for incoming orders
       playIncomingOrderAlertSound();
 
       setToasts((prev) => [nextToast, ...prev].slice(0, MAX_VISIBLE_TOASTS));
-
-      const timer = window.setTimeout(() => {
-        dismissToast(toastId);
-      }, AUTO_DISMISS_MS);
-      timersRef.current.set(toastId, timer);
     },
-    [dismissToast]
+    []
   );
 
   useEffect(() => {
@@ -133,7 +132,7 @@ export function StaffOrderNotifier({
     try {
       es = new EventSource(`/api/realtime/stream?channel=${encodeURIComponent(channel)}`);
 
-      const handleOrderEvent = (evt: Event) => {
+      const makeHandler = (kind: 'order' | 'update' | 'customer') => (evt: Event) => {
         try {
           const msgEvent = evt as MessageEvent<string>;
           const parsed = JSON.parse(msgEvent.data) as {
@@ -145,27 +144,30 @@ export function StaffOrderNotifier({
               totalCents?: number;
               itemCount?: number;
               customerName?: string;
+              status?: string;
+              email?: string;
             };
           };
           if (parsed?.payload) {
-            pushIncomingOrder(parsed.payload);
+            pushIncomingOrder(kind, parsed.payload);
           }
         } catch {
           // Ignore malformed SSE payload
         }
       };
 
-      es.addEventListener('order.created', handleOrderEvent);
-      es.addEventListener('order.paid', handleOrderEvent);
+      es.addEventListener('order.created', makeHandler('order'));
+      es.addEventListener('order.paid', makeHandler('order'));
+      for (const name of ['order.updated', 'order.ready', 'order.cancelled', 'order.fired']) {
+        es.addEventListener(name, makeHandler('update'));
+      }
+      es.addEventListener('customer.registered', makeHandler('customer'));
     } catch {
       // Ignore EventSource errors in unsupported environments
     }
 
-    const activeTimers = timersRef.current;
     return () => {
       es?.close();
-      activeTimers.forEach((t) => window.clearTimeout(t));
-      activeTimers.clear();
     };
   }, [storeId, pushIncomingOrder]);
 
@@ -186,7 +188,7 @@ export function StaffOrderNotifier({
       aria-live="assertive"
       aria-label="Incoming order notifications"
       data-testid="staff-order-notifier"
-      className="pointer-events-none fixed inset-x-3 top-3 z-[70] flex flex-col gap-2.5 sm:inset-x-auto sm:right-4 sm:top-4 sm:w-[370px] max-w-[calc(100vw-1.5rem)]"
+      className="pointer-events-none fixed inset-x-3 top-3 z-[70] flex flex-col gap-2.5 sm:inset-x-auto sm:right-4 sm:top-4 sm:w-[370px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-1.5rem)] overflow-y-auto"
     >
       {toasts.map((toast) => (
         <div
@@ -208,14 +210,22 @@ export function StaffOrderNotifier({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-saffron">
-                      New Order Incoming
+                      {toast.kind === 'customer'
+                        ? 'New Customer Account'
+                        : toast.kind === 'update'
+                          ? 'Order Update'
+                          : 'New Order Incoming'}
                     </span>
                     <span className="rounded bg-char-soft px-1.5 py-0.5 font-mono text-[10px] text-cream/75">
                       {toast.channel}
                     </span>
                   </div>
                   <p className="mt-0.5 truncate font-display text-xl font-extrabold tracking-wide text-cream">
-                    {toast.orderNumber}
+                    {toast.kind === 'customer'
+                      ? toast.customerName || 'New customer'
+                      : toast.kind === 'update' && toast.status
+                        ? `${toast.orderNumber} · ${toast.status.replace(/_/g, ' ')}`
+                        : toast.orderNumber}
                     {toast.totalCents !== undefined && (
                       <span className="ml-2 font-mono text-sm font-bold text-saffron tabular-nums">
                         {formatAUD(toast.totalCents)}
@@ -223,8 +233,8 @@ export function StaffOrderNotifier({
                     )}
                   </p>
                   <p className="mt-0.5 truncate text-xs text-cream/80">
-                    {toast.customerName ? `${toast.customerName} · ` : ''}
-                    {toast.fulfilment}
+                    {toast.kind === 'customer' ? toast.email : toast.customerName ? `${toast.customerName} · ` : ''}
+                    {toast.kind !== 'customer' && toast.fulfilment}
                     {toast.itemCount ? ` · ${toast.itemCount} ${toast.itemCount === 1 ? 'item' : 'items'}` : ''}
                   </p>
                 </div>
@@ -258,20 +268,16 @@ export function StaffOrderNotifier({
               </span>
 
               <Link
-                href={ordersHref}
+                href={toast.kind === 'customer' ? '/admin/customers' : ordersHref}
                 onClick={() => dismissToast(toast.id)}
                 className="inline-flex items-center gap-1 rounded-lg bg-ember px-3 py-1.5 text-xs font-bold text-cream transition hover:bg-ember-dark"
               >
-                View Order
+                {toast.kind === 'customer' ? 'View Customers' : 'View Order'}
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>
 
-          {/* Smooth auto-dismiss progress bar */}
-          <div className="h-1 w-full bg-char-soft">
-            <div className="order-toast-progress h-full bg-gradient-to-r from-ember via-saffron to-ember" />
-          </div>
         </div>
       ))}
     </div>

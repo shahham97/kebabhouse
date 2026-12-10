@@ -4,7 +4,7 @@ import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Mail, Lock, User, Phone, AlertCircle } from 'lucide-react';
-import { customerLoginAction, customerRegisterAction } from '@/modules/storefront/actions';
+import { customerLoginAction, customerRegisterAction, customerVerifyOtpAction } from '@/modules/storefront/actions';
 import { customerLoginSchema, customerRegisterSchema } from '@/modules/auth/schemas';
 import { cn } from '@/lib/utils';
 
@@ -18,6 +18,35 @@ export function CustomerAuthForm() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [isPending, startTransition] = useTransition();
+  const [otpStep, setOtpStep] = useState(false);
+  const [otp, setOtp] = useState('');
+
+  function handleVerify(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!/^\d{6}$/.test(otp)) {
+      setError('Enter the 6-digit code from your email');
+      return;
+    }
+    startTransition(async () => {
+      const res = await customerVerifyOtpAction({ email, otp });
+      if (!res.ok) {
+        setError(res.error.message);
+        return;
+      }
+      router.push('/account');
+      router.refresh();
+    });
+  }
+
+  function handleResend() {
+    setError(null);
+    startTransition(async () => {
+      const res = await customerRegisterAction({ name, email, phone, password });
+      if (!res.ok) setError(res.error.message);
+      else setOtp('');
+    });
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -69,10 +98,62 @@ export function CustomerAuthForm() {
           if (res.error.fieldErrors) setFieldErrors(res.error.fieldErrors);
           return;
         }
-        router.push('/account');
-        router.refresh();
+        setOtp('');
+        setOtpStep(true);
       });
     }
+  }
+
+  if (otpStep) {
+    return (
+      <div className="rounded-3xl border border-border-warm bg-white shadow-xl overflow-hidden">
+        <form onSubmit={handleVerify} noValidate className="p-6 sm:p-7 space-y-4">
+          <h2 className="font-display text-2xl font-extrabold text-char">Verify your email</h2>
+          <p className="text-sm text-smoke">
+            We emailed a 6-digit code to <strong>{email}</strong>. It expires in 5 minutes.
+          </p>
+          {error && (
+            <div role="alert" className="flex items-start gap-2 rounded-xl border border-chilli/30 bg-chilli/10 px-3.5 py-2.5 text-sm font-medium text-chilli">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+          <input
+            id="cust-otp"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+            placeholder="000000"
+            className="w-full rounded-xl border border-border-warm bg-cream/40 px-3.5 py-3 text-center font-mono text-2xl tracking-[0.5em] text-char focus:outline-none focus:ring-2 focus:ring-ember"
+          />
+          <button
+            type="submit"
+            disabled={isPending}
+            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-full bg-ember hover:bg-ember-dark disabled:opacity-60 px-6 py-3 font-display text-lg font-extrabold uppercase tracking-wide text-cream shadow-md transition cursor-pointer"
+          >
+            {isPending ? 'Please wait…' : 'Verify & Create Account'}
+          </button>
+          <div className="flex items-center justify-between text-xs">
+            <button type="button" onClick={handleResend} disabled={isPending} className="font-semibold text-ember hover:underline cursor-pointer">
+              Resend code
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOtpStep(false);
+                setOtp('');
+                setError(null);
+              }}
+              className="font-semibold text-smoke hover:underline cursor-pointer"
+            >
+              Back
+            </button>
+          </div>
+        </form>
+      </div>
+    );
   }
 
   return (
@@ -144,7 +225,7 @@ export function CustomerAuthForm() {
 
             <div>
               <label htmlFor="cust-phone" className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1.5">
-                Australian Mobile *
+                Mobile Number *
               </label>
               <div className="relative">
                 <Phone className="h-4 w-4 text-smoke absolute left-3.5 top-1/2 -translate-y-1/2" />
