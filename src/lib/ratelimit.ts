@@ -14,7 +14,7 @@ const LIMITS: Record<LimitName, { max: number; windowMs: number }> = {
   pin: { max: 5, windowMs: 60 * 1000 },
   checkout: { max: 10, windowMs: 60 * 1000 },
   coupon: { max: 10, windowMs: 60 * 1000 },
-  contact: { max: 3, windowMs: 10 * 60 * 1000 },
+  contact: { max: 10, windowMs: 10 * 60 * 1000 },
   ably: { max: 30, windowMs: 60 * 1000 },
   track: { max: 15, windowMs: 60 * 1000 },
 };

@@ -59,6 +59,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         <StoreFooter
           store={ctx.store}
           openingHours={ctx.openingHours}
+          supportEmail={ctx.featureConfig.mailConfig.supportEmail}
           footerNav={ctx.footerNav.map((n) => ({
             id: n.id,
             label: n.label,

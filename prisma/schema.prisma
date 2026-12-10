@@ -66,6 +66,11 @@ model Store {
   announcements    Announcement[]
   loyaltyRules     LoyaltyRule[]
   upsellRules      ProductUpsellRule[]
+  emailSubscribers EmailSubscriber[]
+  mailThreads      MailThread[]
+  mailMessages     MailMessage[]
+  mailTemplates    MailTemplate[]
+  mailCampaigns    MailCampaign[]
 }
 
 model OpeningHours {
@@ -1181,4 +1186,141 @@ model AuditLog {
   @@index([action, createdAt])
   @@index([actorId, createdAt])
   @@index([createdAt])
+}
+
+// ============================================================
+// MAIL, SUBSCRIBERS, THREADED INQUIRIES, TEMPLATES & CAMPAIGNS
+// ============================================================
+
+model EmailSubscriber {
+  id               String    @id @default(cuid())
+  storeId          String
+  email            String
+  name             String    @default("")
+  phone            String    @default("")
+  source           String    @default("FOOTER") // FOOTER | CUSTOMER | ORDER | INQUIRY | MANUAL
+  status           String    @default("SUBSCRIBED") // SUBSCRIBED | UNSUBSCRIBED
+  unsubscribeToken String    @unique
+  subscribedAt     DateTime  @default(now()) @db.DateTime(3)
+  unsubscribedAt   DateTime? @db.DateTime(3)
+  createdAt        DateTime  @default(now()) @db.DateTime(3)
+  updatedAt        DateTime  @updatedAt @db.DateTime(3)
+
+  store Store @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, email])
+  @@index([storeId, status])
+}
+
+model MailThread {
+  id            String   @id @default(cuid())
+  storeId       String
+  customerEmail String
+  customerName  String   @default("")
+  lastSubject   String   @default("") @db.VarChar(500)
+  lastSnippet   String   @default("") @db.VarChar(500)
+  status        String   @default("OPEN") // OPEN | RESOLVED
+  unreadCount   Int      @default(0)
+  messageCount  Int      @default(0)
+  lastMessageAt DateTime @default(now()) @db.DateTime(3)
+  createdAt     DateTime @default(now()) @db.DateTime(3)
+  updatedAt     DateTime @updatedAt @db.DateTime(3)
+
+  store    Store         @relation(fields: [storeId], references: [id])
+  messages MailMessage[]
+
+  @@unique([storeId, customerEmail])
+  @@index([storeId, status, lastMessageAt])
+  @@index([storeId, lastMessageAt])
+}
+
+model MailMessage {
+  id               String   @id @default(cuid())
+  threadId         String
+  storeId          String
+  direction        String   // INBOUND | OUTBOUND
+  channel          String   @default("EMAIL") // EMAIL | CONTACT_FORM
+  fromEmail        String
+  fromName         String   @default("")
+  toEmail          String
+  replyToEmail     String   @default("")
+  subject          String   @default("") @db.VarChar(500)
+  textBody         String   @db.LongText
+  htmlBody         String?  @db.LongText
+  resendEmailId    String?  @unique
+  messageIdHeader  String?  @db.VarChar(500)
+  templateId       String?
+  sentByStaffId    String?
+  sentByStaffName  String?
+  status           String   @default("RECEIVED") // RECEIVED | SENT | FAILED | SKIPPED
+  errorDetail      String?  @db.VarChar(1000)
+  forwardedToAdmin Boolean  @default(false)
+  createdAt        DateTime @default(now()) @db.DateTime(3)
+
+  thread MailThread @relation(fields: [threadId], references: [id])
+  store  Store      @relation(fields: [storeId], references: [id])
+
+  @@index([threadId, createdAt])
+  @@index([storeId, direction, createdAt])
+}
+
+model MailTemplate {
+  id          String   @id @default(cuid())
+  storeId     String
+  kind        String   // OFFER | INQUIRY_REPLY
+  name        String
+  description String   @default("") @db.VarChar(300)
+  subject     String   @default("") @db.VarChar(500)
+  previewText String   @default("") @db.VarChar(300)
+  designJson  Json
+  isDefault   Boolean  @default(false)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+  updatedAt   DateTime @updatedAt @db.DateTime(3)
+
+  store     Store          @relation(fields: [storeId], references: [id])
+  campaigns MailCampaign[]
+
+  @@index([storeId, kind, active])
+}
+
+model MailCampaign {
+  id             String   @id @default(cuid())
+  storeId        String
+  templateId     String?
+  name           String
+  subject        String   @db.VarChar(500)
+  fromEmail      String
+  designJson     Json
+  htmlSnapshot   String   @db.LongText
+  recipientCount Int      @default(0)
+  sentCount      Int      @default(0)
+  failedCount    Int      @default(0)
+  status         String   @default("SENDING") // SENDING | SENT | PARTIAL | FAILED | DRY_RUN
+  sentByStaffId  String?
+  sentByStaffName String?
+  sentAt         DateTime @default(now()) @db.DateTime(3)
+  createdAt      DateTime @default(now()) @db.DateTime(3)
+
+  store      Store                   @relation(fields: [storeId], references: [id])
+  template   MailTemplate?           @relation(fields: [templateId], references: [id])
+  recipients MailCampaignRecipient[]
+
+  @@index([storeId, sentAt])
+}
+
+model MailCampaignRecipient {
+  id            String   @id @default(cuid())
+  campaignId    String
+  email         String
+  name          String   @default("")
+  status        String   @default("SENT") // SENT | FAILED | SKIPPED
+  resendEmailId String?
+  errorDetail   String?  @db.VarChar(500)
+  createdAt     DateTime @default(now()) @db.DateTime(3)
+
+  campaign MailCampaign @relation(fields: [campaignId], references: [id])
+
+  @@unique([campaignId, email])
+  @@index([campaignId, status])
 }

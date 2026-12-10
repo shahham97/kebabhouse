@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { unstable_cache } from 'next/cache';
 import { db } from '@/lib/db';
 import { env } from '@/config/env';
-import { CACHE_TAGS } from '@/lib/cache';
+import { CACHE_TAGS, withMemoryCache } from '@/lib/cache';
 
 export const PAYMENT_SECRET_KEYS = {
   STRIPE_PUBLISHABLE_KEY: 'STRIPE_PUBLISHABLE_KEY',
@@ -15,6 +15,13 @@ export const PAYMENT_SECRET_KEYS = {
 } as const;
 
 export type PaymentSecretKey = (typeof PAYMENT_SECRET_KEYS)[keyof typeof PAYMENT_SECRET_KEYS];
+
+export const MAIL_SECRET_KEYS = {
+  RESEND_API_KEY: 'RESEND_API_KEY',
+  RESEND_WEBHOOK_SECRET: 'RESEND_WEBHOOK_SECRET',
+} as const;
+
+export type MailSecretKey = (typeof MAIL_SECRET_KEYS)[keyof typeof MAIL_SECRET_KEYS];
 
 function getAesKey(): Buffer {
   const raw = env.ENCRYPTION_KEY;
@@ -183,6 +190,94 @@ export async function upsertPaymentSecret(
 }
 
 export async function deletePaymentSecret(storeId: string, key: PaymentSecretKey): Promise<void> {
+  await db.secretSetting.deleteMany({
+    where: { storeId, key },
+  });
+}
+
+export interface ResolvedMailSecrets {
+  resendApiKey: string;
+  resendWebhookSecret: string;
+}
+
+export interface MaskedMailSettings {
+  resendApiKeyMasked: string;
+  resendWebhookSecretMasked: string;
+  hasResendApiKey: boolean;
+  hasResendWebhookSecret: boolean;
+}
+
+async function fetchMailSecrets(storeId?: string): Promise<ResolvedMailSecrets> {
+  let resolvedStoreId = storeId;
+  if (!resolvedStoreId) {
+    const store = await db.store.findFirst({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    resolvedStoreId = store?.id;
+  }
+
+  const rows = resolvedStoreId
+    ? await db.secretSetting.findMany({
+        where: {
+          storeId: resolvedStoreId,
+          key: { in: Object.values(MAIL_SECRET_KEYS) },
+        },
+      })
+    : [];
+
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    const val = decryptSecret(row.cipherText);
+    if (val) map.set(row.key, val);
+  }
+
+  const resendApiKey =
+    map.get(MAIL_SECRET_KEYS.RESEND_API_KEY) || process.env.RESEND_API_KEY || '';
+  const resendWebhookSecret =
+    map.get(MAIL_SECRET_KEYS.RESEND_WEBHOOK_SECRET) || process.env.RESEND_WEBHOOK_SECRET || '';
+
+  return { resendApiKey, resendWebhookSecret };
+}
+
+export async function getResolvedMailSecrets(storeId?: string): Promise<ResolvedMailSecrets> {
+  return withMemoryCache(
+    `resolved-mail-secrets:${storeId ?? 'default'}`,
+    { ttlMs: 120_000, tags: [CACHE_TAGS.settings] },
+    () => fetchMailSecrets(storeId)
+  );
+}
+
+export async function getMaskedMailSettings(storeId: string): Promise<MaskedMailSettings> {
+  const resolved = await fetchMailSecrets(storeId);
+  return {
+    resendApiKeyMasked: resolved.resendApiKey ? maskSecretValue(resolved.resendApiKey) : '',
+    resendWebhookSecretMasked: resolved.resendWebhookSecret
+      ? maskSecretValue(resolved.resendWebhookSecret)
+      : '',
+    hasResendApiKey: Boolean(resolved.resendApiKey),
+    hasResendWebhookSecret: Boolean(resolved.resendWebhookSecret),
+  };
+}
+
+export async function upsertMailSecret(
+  storeId: string,
+  key: MailSecretKey,
+  plainValue: string
+): Promise<void> {
+  const trimmed = plainValue.trim();
+  if (!trimmed) return;
+  const cipherText = encryptSecret(trimmed);
+  const masked = maskSecretValue(trimmed);
+
+  await db.secretSetting.upsert({
+    where: { storeId_key: { storeId, key } },
+    update: { cipherText, masked },
+    create: { storeId, key, cipherText, masked },
+  });
+}
+
+export async function deleteMailSecret(storeId: string, key: MailSecretKey): Promise<void> {
   await db.secretSetting.deleteMany({
     where: { storeId, key },
   });

@@ -30,6 +30,7 @@ export const PERMISSIONS = [
   { key: 'purchasing.receive', module: 'purchasing', label: 'Purchase & Receive', description: 'Create POs and receive supplier deliveries' },
   { key: 'deals.manage', module: 'deals', label: 'Manage Deals & Coupons', description: 'Create combos, coupons, and loyalty rules' },
   { key: 'customers.view', module: 'customers', label: 'View Customers', description: 'View customer profiles and loyalty points' },
+  { key: 'mail.manage', module: 'mail', label: 'Manage Mail & Campaigns', description: 'Read and reply to customer inquiries, design offer campaigns, and manage subscribers' },
   { key: 'billing.manage', module: 'billing', label: 'Manage Receipts', description: 'Edit AU GST tax invoice templates' },
   { key: 'finance.view', module: 'finance', label: 'View Finance', description: 'View inflows, outflows, expenses, Z-report' },
   { key: 'finance.export', module: 'finance', label: 'Export Finance', description: 'Export financial data to CSV' },

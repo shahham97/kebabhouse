@@ -12,6 +12,8 @@ import {
 import { ConflictError, NotFoundError, UnauthorizedError, ValidationError } from '@/lib/errors';
 import { confirmWebOrderPayment, createOrder } from '@/modules/orders/service';
 import { getResolvedPaymentSecrets } from '@/lib/secrets';
+import { parseStoreFeatureConfig } from '@/lib/store-config';
+import { ensureSubscriber, ingestInboundEmail } from '@/modules/mail/service';
 import { STORE_SLUG } from './queries';
 import { placeWebOrderSchema } from './schemas';
 
@@ -257,6 +259,23 @@ export const customerRegisterAction = defineAction({
 
     await createCustomerSession(customer.id, customer.sessionVersion);
 
+    try {
+      const store = await db.store.findUnique({
+        where: { slug: STORE_SLUG },
+        select: { id: true },
+      });
+      if (store) {
+        await ensureSubscriber(store.id, {
+          email: customer.email,
+          name: customer.name,
+          phone: customer.phone,
+          source: 'CUSTOMER',
+        });
+      }
+    } catch {
+      // Non-fatal: never block customer registration
+    }
+
     return {
       id: customer.id,
       name: customer.name,
@@ -289,6 +308,23 @@ export const customerLoginAction = defineAction({
     }
 
     await createCustomerSession(customer.id, customer.sessionVersion);
+
+    try {
+      const store = await db.store.findUnique({
+        where: { slug: STORE_SLUG },
+        select: { id: true },
+      });
+      if (store) {
+        await ensureSubscriber(store.id, {
+          email: customer.email,
+          name: customer.name,
+          phone: customer.phone,
+          source: 'CUSTOMER',
+        });
+      }
+    } catch {
+      // Non-fatal: never block customer registration
+    }
 
     return {
       id: customer.id,
@@ -358,5 +394,87 @@ export const lookupOrderForTrackingAction = defineAction({
       number: order.number,
       trackingToken: order.trackingToken,
     };
+  },
+});
+
+const contactInquirySchema = z.object({
+  name: z.string().trim().min(2, 'Please enter your name').max(120),
+  email: z.string().trim().email('Please enter a valid email address'),
+  subject: z.string().trim().min(2, 'Please enter a subject').max(200),
+  message: z.string().trim().min(5, 'Please write a short message').max(4000),
+  subscribeToOffers: z.boolean().optional().default(false),
+});
+
+export const submitContactInquiryAction = defineAction({
+  name: 'storefront.submitContactInquiry',
+  permission: 'public',
+  rateLimit: 'contact',
+  schema: contactInquirySchema,
+  audit: false,
+  handler: async (input, { db }) => {
+    const store = await db.store.findUnique({
+      where: { slug: STORE_SLUG },
+      select: { id: true, brandingJson: true },
+    });
+    if (!store) throw new NotFoundError('Store not found');
+
+    const { mailConfig } = parseStoreFeatureConfig(store.brandingJson);
+
+    const res = await ingestInboundEmail({
+      storeId: store.id,
+      fromEmail: input.email,
+      fromName: input.name,
+      toEmail: mailConfig.supportEmail,
+      subject: input.subject,
+      textBody: input.message,
+      channel: 'CONTACT_FORM',
+    });
+
+    if (res.ignored) {
+      throw new ValidationError('Please enter a valid customer email address');
+    }
+
+    if (input.subscribeToOffers) {
+      await ensureSubscriber(store.id, {
+        email: input.email,
+        name: input.name,
+        source: 'INQUIRY',
+        forceResubscribe: true,
+      }).catch(() => {});
+    }
+
+    return {
+      sent: true,
+      threadId: res.threadId,
+    };
+  },
+});
+
+const newsletterSignupSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address'),
+  name: z.string().trim().max(120).optional().default(''),
+});
+
+export const subscribeNewsletterAction = defineAction({
+  name: 'storefront.subscribeNewsletter',
+  permission: 'public',
+  rateLimit: 'contact',
+  schema: newsletterSignupSchema,
+  audit: false,
+  handler: async (input, { db }) => {
+    const store = await db.store.findUnique({
+      where: { slug: STORE_SLUG },
+      select: { id: true },
+    });
+    if (!store) throw new NotFoundError('Store not found');
+
+    await ensureSubscriber(store.id, {
+      email: input.email,
+      name: input.name,
+      source: 'FOOTER',
+      forceResubscribe: true,
+    });
+
+    return { subscribed: true, email: input.email.toLowerCase() };
   },
 });

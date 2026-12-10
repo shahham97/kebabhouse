@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { MapPin, Phone, Clock, ShieldCheck, Mail } from 'lucide-react';
+import { NewsletterSignupForm } from './NewsletterSignupForm';
 
 interface OpeningHourRow {
   dayOfWeek: number;
@@ -26,6 +27,7 @@ interface StoreFooterProps {
   };
   openingHours: OpeningHourRow[];
   footerNav: FooterNavItem[];
+  supportEmail?: string;
 }
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -42,7 +44,8 @@ function formatHourRange(open: string, close: string, isClosed: boolean) {
   return `${to12(open)} – ${to12(close)}`;
 }
 
-export function StoreFooter({ store, openingHours, footerNav }: StoreFooterProps) {
+export function StoreFooter({ store, openingHours, footerNav, supportEmail }: StoreFooterProps) {
+  const publicEmail = supportEmail || store.email || 'support@starkebabhouse.com.au';
   return (
     <footer className="bg-char text-cream border-t border-saffron/20">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 py-14">
@@ -110,8 +113,8 @@ export function StoreFooter({ store, openingHours, footerNav }: StoreFooterProps
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0 text-ember" />
-                <a href={`mailto:${store.email}`} className="hover:text-saffron transition">
-                  {store.email || 'info@starkebabhouse.au'}
+                <a href={`mailto:${publicEmail}`} className="hover:text-saffron transition">
+                  {publicEmail}
                 </a>
               </li>
             </ul>
@@ -183,6 +186,8 @@ export function StoreFooter({ store, openingHours, footerNav }: StoreFooterProps
                 Track Your Order →
               </Link>
             </div>
+
+            <NewsletterSignupForm />
           </div>
         </div>
 

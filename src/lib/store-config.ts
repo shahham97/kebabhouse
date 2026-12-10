@@ -22,6 +22,18 @@ export interface SiteFormatConfig {
   menuLayout: 'grid' | 'compact';
 }
 
+export interface MailConfig {
+  domain: string;
+  orderFromEmail: string;
+  supportEmail: string;
+  teamFromEmail: string;
+  infoFromEmail: string;
+  adminNotificationEmail: string;
+  sendCustomerOrderEmails: boolean;
+  sendAdminOrderEmails: boolean;
+  forwardSupportToAdminGmail: boolean;
+}
+
 export interface StoreFeatureConfig {
   /**
    * When false, isolates & disables the Ingredients/Inventory module, skips all
@@ -30,7 +42,20 @@ export interface StoreFeatureConfig {
   inventoryTrackingEnabled: boolean;
   checkoutPromoPopup: CheckoutPromoPopupConfig;
   siteFormat: SiteFormatConfig;
+  mailConfig: MailConfig;
 }
+
+export const DEFAULT_MAIL_CONFIG: MailConfig = {
+  domain: 'starkebabhouse.com.au',
+  orderFromEmail: 'order@starkebabhouse.com.au',
+  supportEmail: 'support@starkebabhouse.com.au',
+  teamFromEmail: 'team@starkebabhouse.com.au',
+  infoFromEmail: 'info@starkebabhouse.com.au',
+  adminNotificationEmail: 'starkebabhousegungahlin@gmail.com',
+  sendCustomerOrderEmails: true,
+  sendAdminOrderEmails: true,
+  forwardSupportToAdminGmail: true,
+};
 
 export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
   inventoryTrackingEnabled: true,
@@ -53,10 +78,15 @@ export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
     heroEyebrow: '100% Halal · Ironbark Charcoal · Gungahlin ACT',
     menuLayout: 'grid',
   },
+  mailConfig: { ...DEFAULT_MAIL_CONFIG },
 };
 
 function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+function readNonEmptyString(val: unknown, fallback: string): string {
+  return typeof val === 'string' && val.trim() ? val.trim() : fallback;
 }
 
 /**
@@ -67,6 +97,22 @@ export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConf
   const root = isRecord(brandingJson) ? brandingJson : {};
   const rawPopup = isRecord(root.checkoutPromoPopup) ? root.checkoutPromoPopup : {};
   const rawFormat = isRecord(root.siteFormat) ? root.siteFormat : {};
+  const rawMail = isRecord(root.mailConfig) ? root.mailConfig : {};
+
+  const envDomain = readNonEmptyString(process.env.MAIL_DOMAIN, DEFAULT_MAIL_CONFIG.domain);
+  const envAdminEmail = readNonEmptyString(
+    process.env.ADMIN_NOTIFICATION_EMAIL,
+    DEFAULT_MAIL_CONFIG.adminNotificationEmail
+  );
+  const mailDefaults: MailConfig = {
+    ...DEFAULT_MAIL_CONFIG,
+    domain: envDomain,
+    orderFromEmail: `order@${envDomain}`,
+    supportEmail: `support@${envDomain}`,
+    teamFromEmail: `team@${envDomain}`,
+    infoFromEmail: `info@${envDomain}`,
+    adminNotificationEmail: envAdminEmail,
+  };
 
   const discountType =
     rawPopup.discountType === 'PERCENT' ||
@@ -133,6 +179,29 @@ export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConf
           : DEFAULT_STORE_FEATURE_CONFIG.siteFormat.heroEyebrow,
       menuLayout: rawFormat.menuLayout === 'compact' ? 'compact' : 'grid',
     },
+    mailConfig: {
+      domain: readNonEmptyString(rawMail.domain, mailDefaults.domain),
+      orderFromEmail: readNonEmptyString(rawMail.orderFromEmail, mailDefaults.orderFromEmail).toLowerCase(),
+      supportEmail: readNonEmptyString(rawMail.supportEmail, mailDefaults.supportEmail).toLowerCase(),
+      teamFromEmail: readNonEmptyString(rawMail.teamFromEmail, mailDefaults.teamFromEmail).toLowerCase(),
+      infoFromEmail: readNonEmptyString(rawMail.infoFromEmail, mailDefaults.infoFromEmail).toLowerCase(),
+      adminNotificationEmail: readNonEmptyString(
+        rawMail.adminNotificationEmail,
+        mailDefaults.adminNotificationEmail
+      ).toLowerCase(),
+      sendCustomerOrderEmails:
+        typeof rawMail.sendCustomerOrderEmails === 'boolean'
+          ? rawMail.sendCustomerOrderEmails
+          : mailDefaults.sendCustomerOrderEmails,
+      sendAdminOrderEmails:
+        typeof rawMail.sendAdminOrderEmails === 'boolean'
+          ? rawMail.sendAdminOrderEmails
+          : mailDefaults.sendAdminOrderEmails,
+      forwardSupportToAdminGmail:
+        typeof rawMail.forwardSupportToAdminGmail === 'boolean'
+          ? rawMail.forwardSupportToAdminGmail
+          : mailDefaults.forwardSupportToAdminGmail,
+    },
   };
 }
 
@@ -151,6 +220,7 @@ export function mergeStoreFeatureConfig(
       patch.inventoryTrackingEnabled ?? current.inventoryTrackingEnabled,
     checkoutPromoPopup: patch.checkoutPromoPopup ?? current.checkoutPromoPopup,
     siteFormat: patch.siteFormat ?? current.siteFormat,
+    mailConfig: patch.mailConfig ?? current.mailConfig,
   };
 }
 

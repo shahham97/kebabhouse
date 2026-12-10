@@ -128,10 +128,26 @@ const ACTION_LABELS: Record<string, string> = {
 
   // Storefront
   'storefront.order.place': 'Placed online customer order',
+
+  // Mail & Campaigns
+  'admin.mail.replyThread': 'Replied to customer email inquiry',
+  'admin.mail.startThread': 'Started customer email thread',
+  'admin.mail.updateThreadStatus': 'Updated inquiry thread status',
+  'admin.mail.markThreadRead': 'Marked inquiry thread read',
+  'admin.mail.simulateInbound': 'Simulated inbound support email',
+  'admin.mail.saveTemplate': 'Saved email template',
+  'admin.mail.archiveTemplate': 'Archived email template',
+  'admin.mail.sendCampaign': 'Sent promotional email campaign',
+  'admin.mail.addSubscriber': 'Added email subscriber',
+  'admin.mail.toggleSubscriber': 'Updated subscriber status',
+  'admin.mail.syncSubscribers': 'Synced customers & orders into subscriber list',
+  'admin.mail.saveSettings': 'Updated mail aliases & Resend API settings',
+  'admin.mail.sendTestEmail': 'Sent test email from Mail Center',
 };
 
 const SENSITIVE_ACTIONS = new Set([
   'admin.settings.savePaymentSettings',
+  'admin.mail.saveSettings',
   'admin.settings.updateStore',
   'admin.roles.updatePermissions',
   'admin.staff.updateCredentials',

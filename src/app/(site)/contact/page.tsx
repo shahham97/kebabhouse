@@ -4,6 +4,7 @@ import { MapPin, Phone, Mail, Clock, Truck, ArrowRight } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import { getStorefrontContext } from '@/modules/storefront/queries';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { ContactInquiryForm } from '@/components/storefront/ContactInquiryForm';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,7 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 
 export default async function ContactPage() {
   const ctx = await getStorefrontContext();
+  const supportEmail = ctx.featureConfig.mailConfig.supportEmail;
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: 'Home', path: '/' },
     { name: 'Contact', path: '/contact' },
@@ -75,12 +77,12 @@ export default async function ContactPage() {
             <div className="flex items-start gap-3">
               <Mail className="h-5 w-5 shrink-0 text-ember mt-0.5" />
               <div>
-                <p className="font-bold">Email &amp; Catering</p>
+                <p className="font-bold">Customer Support &amp; Catering</p>
                 <a
-                  href={`mailto:${ctx.store.email}`}
+                  href={`mailto:${supportEmail}`}
                   className="text-ember font-semibold hover:underline"
                 >
-                  {ctx.store.email}
+                  {supportEmail}
                 </a>
               </div>
             </div>
@@ -154,6 +156,9 @@ export default async function ContactPage() {
           </div>
         </div>
       </div>
+
+      {/* Direct Support Inquiry Form */}
+      <ContactInquiryForm supportEmail={supportEmail} />
     </div>
   );
 }
