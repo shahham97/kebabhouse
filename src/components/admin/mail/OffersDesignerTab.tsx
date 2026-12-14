@@ -33,11 +33,11 @@ import {
 import { formatStoreDateTime } from '@/lib/time';
 
 const HERO_PRESETS = [
-  { label: 'Charcoal Grill Hero', value: '/images/hero-grill.jpg' },
+  { label: 'Grill Hero', value: '/images/hero-grill.jpg' },
   { label: 'Kebab Wrap', value: '/images/kebab-wrap.jpg' },
   { label: 'Halal Snack Pack (HSP)', value: '/images/hsp-box.jpg' },
   { label: 'Turkish Pide & Pizza', value: '/images/turkish-pizza.jpg' },
-  { label: 'Charcoal Grill Plate', value: '/images/grill-plate.jpg' },
+  { label: 'Grill Plate', value: '/images/grill-plate.jpg' },
   { label: 'Crispy Chips & Sides', value: '/images/sides-chips.jpg' },
   { label: 'No Hero Banner', value: '' },
 ];
@@ -72,7 +72,7 @@ export function OffersDesignerTab({
     DEFAULT_OFFER_TEMPLATES[0]!.design;
 
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(starter?.id ?? '');
-  const [campaignName, setCampaignName] = useState(starter?.name ?? 'Weekend Charcoal Feast');
+  const [campaignName, setCampaignName] = useState(starter?.name ?? 'Weekend Grill Feast');
   const [subject, setSubject] = useState(
     starter?.subject ?? DEFAULT_OFFER_TEMPLATES[0]!.subject
   );

@@ -286,7 +286,7 @@ export function FinanceManager({
               >
                 <option value="Supplies">Supplies</option>
                 <option value="Packaging">Packaging</option>
-                <option value="Gas & Charcoal">Gas & Charcoal</option>
+                <option value="Gas & Utilities">Gas &amp; Utilities</option>
                 <option value="Utilities">Utilities</option>
                 <option value="Repairs">Repairs</option>
                 <option value="Wages">Wages</option>
@@ -325,7 +325,7 @@ export function FinanceManager({
                 required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="20kg redgum charcoal delivery"
+                placeholder="Gas & kitchen supplies delivery"
                 className="mt-1 w-full rounded-xl border border-border-warm bg-cream px-3 py-2 text-sm text-char"
               />
             </div>

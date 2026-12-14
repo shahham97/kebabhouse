@@ -2,12 +2,15 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Image as ImageIcon, Navigation, Plus, Trash2, Save, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Image as ImageIcon, Navigation, Plus, Trash2, Save, CheckCircle2, AlertCircle, LayoutGrid } from 'lucide-react';
 import {
   deleteCmsNavItemAction,
   saveCmsNavItemAction,
+  savePopularCategoriesAction,
   updateHeroImageAction,
 } from '@/modules/admin/actions';
+import { AdminImageUploadField } from './AdminImageUploadField';
+import { DEFAULT_POPULAR_CATEGORIES, type PopularCategoryCardConfig } from '@/lib/store-config';
 
 interface NavRow {
   id: string;
@@ -19,20 +22,24 @@ interface NavRow {
 }
 
 const IMAGE_PRESETS = [
-  { label: 'Charcoal Grill Feast', url: '/images/hero-grill.jpg' },
+  { label: 'Grill Feast', url: '/images/hero-grill.jpg' },
   { label: 'Kebab Wrap', url: '/images/kebab-wrap.jpg' },
   { label: 'Loaded HSP Box', url: '/images/hsp-box.jpg' },
-  { label: 'Wood-Fired Pide', url: '/images/turkish-pizza.jpg' },
+  { label: 'Stone-Baked Pide / Pizza', url: '/images/turkish-pizza.jpg' },
   { label: 'Mixed Grill Plate', url: '/images/grill-plate.jpg' },
 ];
 
 export function CmsNavAndHeroManager({
   heroImageUrl,
   navItems,
+  popularCategories,
+  menuCategories = [],
   section = 'all',
 }: {
   heroImageUrl: string;
   navItems: NavRow[];
+  popularCategories?: PopularCategoryCardConfig[];
+  menuCategories?: Array<{ id: string; name: string; slug: string; imageUrl: string | null }>;
   section?: 'all' | 'navigation' | 'hero';
 }) {
   const router = useRouter();
@@ -41,6 +48,13 @@ export function CmsNavAndHeroManager({
 
   // Hero Image state
   const [heroUrl, setHeroUrl] = useState(heroImageUrl || '/images/hero-grill.jpg');
+
+  // Popular Categories (4 homepage cards) state
+  const [popCards, setPopCards] = useState<PopularCategoryCardConfig[]>(
+    popularCategories && popularCategories.length > 0
+      ? popularCategories
+      : DEFAULT_POPULAR_CATEGORIES.map((c) => ({ ...c }))
+  );
 
   // Header & Footer separate add/edit state
   const [editing, setEditing] = useState<NavRow | null>(null);
@@ -62,6 +76,20 @@ export function CmsNavAndHeroManager({
         return;
       }
       setFeedback({ kind: 'ok', text: 'Homepage hero image updated in database.' });
+      router.refresh();
+    });
+  }
+
+  function handleSavePopularCategories(e: React.FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await savePopularCategoriesAction({ cards: popCards });
+      if (!res.ok) {
+        setFeedback({ kind: 'err', text: res.error.message });
+        return;
+      }
+      setFeedback({ kind: 'ok', text: 'Homepage Popular Categories updated.' });
       router.refresh();
     });
   }
@@ -238,56 +266,155 @@ export function CmsNavAndHeroManager({
 
       {/* DB-Backed Storefront Hero Image Editor */}
       {showHero && (
+      <div className="space-y-6">
       <form
         onSubmit={handleSaveHero}
         className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs space-y-4"
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-xl font-bold text-char flex items-center gap-2">
-            <ImageIcon className="h-5 w-5 text-ember" /> Storefront Homepage Hero Image (DB-Backed)
-          </h2>
+          <div>
+            <h2 className="font-display text-xl font-bold text-char flex items-center gap-2">
+              <ImageIcon className="h-5 w-5 text-ember" /> Storefront Homepage Hero Image
+            </h2>
+            <p className="mt-0.5 text-xs text-smoke">
+              Default hero photo shown when no Deal or Product is marked as <strong>Featured in Hero</strong>.
+            </p>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-          <div className="md:col-span-4 overflow-hidden rounded-xl border border-border-warm bg-char aspect-video">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={heroUrl} alt="Hero preview" className="h-full w-full object-cover" />
-          </div>
-          <div className="md:col-span-8 space-y-3">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
-                Hero Image URL / Path
-              </label>
-              <input
-                type="text"
-                value={heroUrl}
-                onChange={(e) => setHeroUrl(e.target.value)}
-                placeholder="/images/hero-grill.jpg"
-                className="w-full rounded-xl border border-border-warm bg-cream/40 px-3.5 py-2.5 font-mono text-xs text-char"
-              />
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {IMAGE_PRESETS.map((p) => (
-                <button
-                  key={p.url}
-                  type="button"
-                  onClick={() => setHeroUrl(p.url)}
-                  className="rounded-full border border-border-warm bg-cream hover:bg-cream-deep px-2.5 py-1 text-[11px] font-semibold text-char cursor-pointer"
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="submit"
-              disabled={isPending}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-ember hover:bg-ember-dark disabled:opacity-60 px-4 py-2 text-xs font-bold text-cream cursor-pointer"
-            >
-              <Save className="h-3.5 w-3.5" /> Save Hero Image
-            </button>
-          </div>
+        <AdminImageUploadField
+          label="Default Hero Image"
+          value={heroUrl}
+          onChange={setHeroUrl}
+          presets={IMAGE_PRESETS}
+          disabled={isPending}
+        />
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={isPending}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-ember hover:bg-ember-dark disabled:opacity-60 px-4 py-2 text-xs font-bold text-cream cursor-pointer"
+          >
+            <Save className="h-3.5 w-3.5" /> Save Hero Image
+          </button>
         </div>
       </form>
+
+      {/* Homepage Popular Categories (4 Cards) Editor */}
+      <form
+        onSubmit={handleSavePopularCategories}
+        className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-xl font-bold text-char flex items-center gap-2">
+              <LayoutGrid className="h-5 w-5 text-ember" /> Homepage Popular Categories (4 Cards)
+            </h2>
+            <p className="mt-0.5 text-xs text-smoke">
+              Configure the 4 featured category cards shown in the &ldquo;Popular Categories&rdquo; section on the homepage.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {popCards.map((card, idx) => (
+            <div
+              key={idx}
+              className="rounded-xl border border-border-warm bg-cream/40 p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-ember">
+                  Card #{idx + 1}
+                </span>
+                {menuCategories.length > 0 && (
+                  <select
+                    value={card.categorySlug}
+                    onChange={(e) => {
+                      const slug = e.target.value;
+                      const matched = menuCategories.find((c) => c.slug === slug);
+                      setPopCards((prev) =>
+                        prev.map((c, i) =>
+                          i === idx
+                            ? {
+                                ...c,
+                                categorySlug: slug,
+                                href: slug ? `/menu?category=${slug}` : '/deals',
+                                ...(matched && !c.label ? { label: matched.name } : {}),
+                              }
+                            : c
+                        )
+                      );
+                    }}
+                    className="rounded-lg border border-border-warm bg-white px-2 py-1 text-[11px] font-semibold text-char"
+                  >
+                    <option value="">Custom Link / Deals</option>
+                    {menuCategories.map((mc) => (
+                      <option key={mc.id} value={mc.slug}>
+                        Link to: {mc.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-smoke">Card Label</label>
+                  <input
+                    type="text"
+                    required
+                    value={card.label}
+                    onChange={(e) =>
+                      setPopCards((prev) =>
+                        prev.map((c, i) => (i === idx ? { ...c, label: e.target.value } : c))
+                      )
+                    }
+                    className="mt-0.5 w-full rounded-lg border border-border-warm bg-white px-2.5 py-1.5 text-xs font-semibold text-char"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-smoke">Destination URL</label>
+                  <input
+                    type="text"
+                    required
+                    value={card.href}
+                    onChange={(e) =>
+                      setPopCards((prev) =>
+                        prev.map((c, i) => (i === idx ? { ...c, href: e.target.value } : c))
+                      )
+                    }
+                    className="mt-0.5 w-full rounded-lg border border-border-warm bg-white px-2.5 py-1.5 font-mono text-xs text-char"
+                  />
+                </div>
+              </div>
+
+              <AdminImageUploadField
+                label="Card Image"
+                value={card.imageUrl}
+                onChange={(url) =>
+                  setPopCards((prev) =>
+                    prev.map((c, i) => (i === idx ? { ...c, imageUrl: url } : c))
+                  )
+                }
+                presets={IMAGE_PRESETS}
+                disabled={isPending}
+              />
+            </div>
+          ))}
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={isPending}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-ember hover:bg-ember-dark disabled:opacity-60 px-4 py-2 text-xs font-bold text-cream cursor-pointer"
+          >
+            <Save className="h-3.5 w-3.5" /> Save Popular Categories
+          </button>
+        </div>
+      </form>
+      </div>
       )}
 
       {/* Edit Modal for Nav Item */}

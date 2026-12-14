@@ -34,6 +34,8 @@ export default async function AdminCmsPage({
         announcements={data.announcements}
         navItems={data.navItems}
         heroImageUrl={data.storeBranding.heroImageUrl}
+        popularCategories={data.popularCategories}
+        menuCategories={data.menuCategories}
         initialTab={sp.tab}
       />
     </div>

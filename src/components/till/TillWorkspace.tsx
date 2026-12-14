@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { computeEffectiveModifierPriceCents } from '@/modules/catalog/modifier-pricing';
 import {
   Banknote,
   CalendarClock,
@@ -398,11 +399,13 @@ export function TillWorkspace({
 
     for (const grp of configProduct.modifierGroups) {
       const chosenIds = configMods[grp.id] ?? [];
+      let idxInGroup = 0;
       for (const opt of grp.options) {
         if (chosenIds.includes(opt.id)) {
           modIds.push(opt.id);
           modLabels.push(opt.name);
-          modDelta += opt.priceDeltaCents;
+          modDelta += computeEffectiveModifierPriceCents(grp, opt.priceDeltaCents, idxInGroup);
+          idxInGroup += 1;
         }
       }
     }
@@ -2328,7 +2331,9 @@ export function TillWorkspace({
                       {grp.name}
                     </p>
                     <span className="text-[11px] text-smoke">
-                      {grp.required ? 'Required' : 'Optional'} · Max {grp.maxSelect}
+                      {grp.freeSelectCount > 0 && grp.extraOptionPriceCents > 0
+                        ? `First ${grp.freeSelectCount} free · +${formatAUD(grp.extraOptionPriceCents)} extra`
+                        : `${grp.required ? 'Required' : 'Optional'} · Max ${grp.maxSelect}`}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">

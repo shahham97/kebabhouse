@@ -711,7 +711,7 @@ function BasketDrawer({
               </div>
               <p className="font-display text-xl font-bold uppercase text-char">Your basket is empty</p>
               <p className="mt-1 text-sm text-smoke">
-                Fresh charcoal kebabs, loaded HSPs & stone-baked pide are waiting.
+                Fresh kebabs, loaded HSPs &amp; stone-baked pide are waiting.
               </p>
               <Link
                 href="/menu"

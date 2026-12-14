@@ -253,7 +253,7 @@ export function StationsManager({
                   );
                 }
               }}
-              placeholder="Charcoal Grill"
+              placeholder="Grill"
               className="mt-1 w-full rounded-xl border border-border-warm bg-cream px-3 py-2 text-sm text-char focus:border-ember focus:outline-none"
             />
           </div>

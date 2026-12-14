@@ -56,16 +56,16 @@ export interface DefaultReplyTemplateSeed {
 
 export const DEFAULT_OFFER_TEMPLATES: DefaultOfferTemplateSeed[] = [
   {
-    name: 'Weekend Charcoal Feast',
-    description: 'Warm charcoal header with Star Kebab logo, featured grill photo, and promo code box.',
-    subject: '🔥 Weekend Charcoal Feast at Star Kebab House — Save with Code!',
-    previewText: '100% Halal charcoal-grilled kebabs, HSPs & wood-fired pides in Gungahlin.',
+    name: 'Weekend Grill Feast',
+    description: 'Warm dark header with Star Kebab logo, featured grill photo, and promo code box.',
+    subject: '🔥 Weekend Grill Feast at Star Kebab House — Save with Code!',
+    previewText: '100% Halal grilled kebabs, HSPs & stone-baked pides in Gungahlin.',
     isDefault: true,
     design: {
       badgeText: 'WEEKEND SPECIAL',
-      headline: 'Fresh Off the Ironbark Charcoal',
+      headline: 'Fresh Off the Grill',
       subheadline: 'Treat yourself & the family to authentic Halal kebabs, HSPs, and stone-baked pides.',
-      body: 'Order direct from Star Kebab House Gungahlin for fast pickup on Hibberson Street or local delivery across 2911–2914.\n\nNo third-party app markups — just piping-hot charcoal flavour, house-made garlic toum, and crispy chips straight to your table.',
+      body: 'Order direct from Star Kebab House Gungahlin for fast pickup on Hibberson Street or local delivery across 2911–2914.\n\nNo third-party app markups — just piping-hot grilled flavour, house-made garlic toum, and crispy chips straight to your table.',
       couponCode: 'STAR10',
       couponNote: 'Apply at checkout on direct online orders over $35',
       ctaLabel: 'Order Direct Now',
@@ -80,13 +80,13 @@ export const DEFAULT_OFFER_TEMPLATES: DefaultOfferTemplateSeed[] = [
     name: 'HSP & Late-Night Cravings',
     description: 'High-contrast ember theme highlighting Halal Snack Packs & Friday/Saturday late hours.',
     subject: '🧀 Late-Night HSP Cravings? Open Until 2am Fri & Sat!',
-    previewText: 'Crispy chips, melted cheese, charcoal doner & holy trinity sauces.',
+    previewText: 'Crispy chips, melted cheese, freshly carved doner & holy trinity sauces.',
     isDefault: false,
     design: {
       badgeText: 'LATE NIGHT GRILL',
       headline: 'Gungahlin’s Favourite Halal Snack Pack',
       subheadline: 'Open until 2:00am every Friday & Saturday night — skip the queue and order ahead.',
-      body: 'Loaded with freshly carved charcoal lamb or marinated chicken, golden seasoned chips, melted mozzarella, and our signature garlic, chilli & BBQ sauces.\n\nOrder online now and track your pack live from the spit to your door.',
+      body: 'Loaded with freshly carved lamb or marinated chicken, golden seasoned chips, melted mozzarella, and our signature garlic, chilli & BBQ sauces.\n\nOrder online now and track your pack live from the spit to your door.',
       couponCode: '',
       couponNote: '',
       ctaLabel: 'Build Your HSP',
@@ -105,8 +105,8 @@ export const DEFAULT_OFFER_TEMPLATES: DefaultOfferTemplateSeed[] = [
     isDefault: false,
     design: {
       badgeText: 'CATERING & BANQUETS',
-      headline: 'Share a Traditional Charcoal Banquet',
-      subheadline: 'Handmade dips, warm Turkish bread, mixed charcoal skewers & pistachio baklava.',
+      headline: 'Share a Traditional Turkish Banquet',
+      subheadline: 'Handmade dips, warm Turkish bread, mixed grilled skewers & pistachio baklava.',
       body: 'Hosting family, friends, or a team lunch in North Canberra? Our Turkish Group Banquets scale effortlessly from 2 to 20+ guests.\n\nReply to this email or order online with your preferred pickup or delivery time up to 7 days in advance.',
       couponCode: '',
       couponNote: '',
@@ -159,7 +159,7 @@ export const DEFAULT_REPLY_TEMPLATES: DefaultReplyTemplateSeed[] = [
     isDefault: false,
     design: {
       greeting: 'Hi {{customerName}},',
-      body: 'Thank you for considering Star Kebab House for your upcoming event!\n\nWe offer 100% Halal charcoal-grilled Group Banquets starting from $25 per person (minimum 2 guests), complete with warm Turkish bread, homemade dips, mixed skewers, rice, salad, and baklava.\n\nLet us know your event date, guest count, and preferred pickup or delivery time, and we will prepare everything fresh off the charcoal grill.',
+      body: 'Thank you for considering Star Kebab House for your upcoming event!\n\nWe offer 100% Halal Group Banquets starting from $25 per person (minimum 2 guests), complete with warm Turkish bread, homemade dips, mixed skewers, rice, salad, and baklava.\n\nLet us know your event date, guest count, and preferred pickup or delivery time, and we will prepare everything fresh off the grill.',
       calloutTitle: 'Schedule Up to 7 Days Ahead',
       calloutText: 'You can schedule group orders directly at starkebabhouse.com.au/menu or call us on (02) 5136 1143 for large custom trays.',
       signOff: 'Best regards,\nStar Kebab House Catering Team',

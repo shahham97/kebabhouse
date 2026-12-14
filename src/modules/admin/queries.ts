@@ -490,6 +490,7 @@ export async function getAdminCatalog(storeId: string) {
         active: true,
         soldOut: true,
         isBestSeller: true,
+        isFeaturedHero: true,
         isMultiVariant: true,
         pricingMode: true,
         minQuantity: true,
@@ -530,6 +531,8 @@ export async function getAdminCatalog(storeId: string) {
         name: true,
         minSelect: true,
         maxSelect: true,
+        freeSelectCount: true,
+        extraOptionPriceCents: true,
         required: true,
         allowDuplicates: true,
         _count: { select: { products: true } },
@@ -657,6 +660,7 @@ export async function getAdminCatalog(storeId: string) {
       active: p.active,
       soldOut: p.soldOut,
       isBestSeller: p.isBestSeller,
+      isFeaturedHero: p.isFeaturedHero,
       isMultiVariant: p.isMultiVariant,
       pricingMode: (p.pricingMode === 'PER_PERSON' ? 'PER_PERSON' : 'UNIT') as 'UNIT' | 'PER_PERSON',
       minQuantity: p.minQuantity,
@@ -689,6 +693,8 @@ export async function getAdminCatalog(storeId: string) {
       name: mg.name,
       minSelect: mg.minSelect,
       maxSelect: mg.maxSelect,
+      freeSelectCount: mg.freeSelectCount,
+      extraOptionPriceCents: mg.extraOptionPriceCents,
       required: mg.required,
       allowDuplicates: mg.allowDuplicates,
       linkedProductsCount: mg._count.products,
@@ -948,10 +954,12 @@ export async function getAdminDealsAndCoupons(storeId: string) {
       name: d.name,
       slug: d.slug,
       description: d.description,
+      imageUrl: d.imageUrl,
       priceCents: d.priceCents,
       badgeText: d.badgeText,
       channels: d.channels,
       active: d.active,
+      isFeatured: d.isFeatured,
       startsAt: d.startsAt?.toISOString() ?? null,
       endsAt: d.endsAt?.toISOString() ?? null,
       itemsSummary: d.items
@@ -1177,7 +1185,7 @@ export async function getAdminFinance(storeId: string) {
 }
 
 export async function getAdminCms(storeId: string) {
-  const [announcements, navItems, store] = await Promise.all([
+  const [announcements, navItems, store, categories] = await Promise.all([
     db.announcement.findMany({
       where: { storeId },
       orderBy: { createdAt: 'desc' },
@@ -1196,7 +1204,14 @@ export async function getAdminCms(storeId: string) {
         brandingJson: true,
       },
     }),
+    db.category.findMany({
+      where: { storeId, showInMenu: true },
+      orderBy: { sortOrder: 'asc' },
+      select: { id: true, name: true, slug: true, imageUrl: true },
+    }),
   ]);
+
+  const featureConfig = parseStoreFeatureConfig(store.brandingJson);
 
   return {
     announcements: announcements.map((a) => ({
@@ -1216,6 +1231,8 @@ export async function getAdminCms(storeId: string) {
       sortOrder: n.sortOrder,
       visible: n.visible,
     })),
+    popularCategories: featureConfig.popularCategories,
+    menuCategories: categories,
     storeBranding: {
       storeName: store.name,
       slug: store.slug,

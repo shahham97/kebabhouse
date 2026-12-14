@@ -5,6 +5,7 @@ import { Image as ImageIcon, Megaphone, Navigation } from 'lucide-react';
 import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 import { CmsAnnouncementEditor } from './CmsAnnouncementEditor';
 import { CmsNavAndHeroManager } from './CmsNavAndHeroManager';
+import type { PopularCategoryCardConfig } from '@/lib/store-config';
 
 const CMS_TAB_KEYS = ['navigation', 'hero', 'announcements'] as const;
 type CmsTabKey = (typeof CMS_TAB_KEYS)[number];
@@ -28,6 +29,8 @@ interface CmsWorkspaceProps {
     visible: boolean;
   }>;
   heroImageUrl: string;
+  popularCategories?: PopularCategoryCardConfig[];
+  menuCategories?: Array<{ id: string; name: string; slug: string; imageUrl: string | null }>;
   initialTab?: string;
 }
 
@@ -35,6 +38,8 @@ export function CmsWorkspace({
   announcements,
   navItems,
   heroImageUrl,
+  popularCategories,
+  menuCategories,
   initialTab,
 }: CmsWorkspaceProps) {
   const [activeTab, setActiveTab] = useAdminTab<CmsTabKey>(
@@ -88,6 +93,8 @@ export function CmsWorkspace({
         <CmsNavAndHeroManager
           heroImageUrl={heroImageUrl}
           navItems={navItems}
+          popularCategories={popularCategories}
+          menuCategories={menuCategories}
           section="hero"
         />
       )}

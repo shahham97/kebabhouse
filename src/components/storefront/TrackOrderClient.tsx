@@ -81,7 +81,7 @@ export function TrackOrderClient() {
             Track Your <span className="text-saffron">Order</span>
           </h1>
           <p className="text-sm text-cream/80 max-w-xl">
-            Watch your order live from the charcoal spit to pickup or delivery — no account needed.
+            Watch your order live from our kitchen to pickup or delivery — no account needed.
           </p>
         </div>
       </div>

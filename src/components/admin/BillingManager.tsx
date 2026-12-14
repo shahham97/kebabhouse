@@ -168,7 +168,7 @@ export function BillingManager({ store, templates, initialTab }: BillingManagerP
               rows={3}
               value={footerText}
               onChange={(e) => setFooterText(e.target.value)}
-              placeholder="100% Halal Certified • Carved Fresh Daily on Ironbark Charcoal."
+              placeholder="100% Halal Certified • Carved Fresh Daily."
               className="w-full rounded-xl border border-border-warm bg-cream/40 px-3.5 py-2.5 text-sm text-char focus:outline-none focus:ring-2 focus:ring-ember"
             />
           </div>

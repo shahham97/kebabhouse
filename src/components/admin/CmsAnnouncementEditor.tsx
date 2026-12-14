@@ -111,7 +111,7 @@ export function CmsAnnouncementEditor({
               required
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="100% Halal Charcoal Grill · Open Late till 2AM Fri–Sat!"
+              placeholder="100% Halal Turkish Grill · Open Late till 2AM Fri–Sat!"
               className="mt-1 w-full rounded-xl border border-border-warm bg-cream px-3 py-2 text-sm text-char focus:border-ember focus:outline-none"
             />
           </div>

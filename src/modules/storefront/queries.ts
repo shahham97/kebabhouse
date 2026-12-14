@@ -25,6 +25,8 @@ export interface PublicModifierGroup {
   name: string;
   minSelect: number;
   maxSelect: number;
+  freeSelectCount: number;
+  extraOptionPriceCents: number;
   required: boolean;
   allowDuplicates: boolean;
   scaleWithGuests: boolean;
@@ -133,6 +135,8 @@ function mapProduct(
         name: string;
         minSelect: number;
         maxSelect: number;
+        freeSelectCount?: number;
+        extraOptionPriceCents?: number;
         required: boolean;
         allowDuplicates?: boolean;
         options: Array<{
@@ -197,6 +201,8 @@ function mapProduct(
       name: pmg.modifierGroup.name,
       minSelect: pmg.modifierGroup.minSelect,
       maxSelect: pmg.modifierGroup.maxSelect,
+      freeSelectCount: pmg.modifierGroup.freeSelectCount ?? 0,
+      extraOptionPriceCents: pmg.modifierGroup.extraOptionPriceCents ?? 0,
       required: pmg.modifierGroup.required,
       allowDuplicates: Boolean(pmg.modifierGroup.allowDuplicates),
       scaleWithGuests: Boolean(pmg.scaleWithGuests),
@@ -215,9 +221,21 @@ export interface PublicFeaturedCategory {
   id: string;
   name: string;
   slug: string;
+  href: string;
   imageUrl: string | null;
   productCount: number;
   fallbackProductImageUrl: string | null;
+}
+
+export interface HeroFeaturedSpotlight {
+  kind: 'DEAL' | 'PRODUCT';
+  id: string;
+  badgeText: string;
+  title: string;
+  subtitle: string;
+  priceCents: number | null;
+  imageUrl: string;
+  href: string;
 }
 
 const L1_STOREFRONT_TTL_MS = 300_000;
@@ -420,6 +438,8 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
         name: true,
         minSelect: true,
         maxSelect: true,
+        freeSelectCount: true,
+        extraOptionPriceCents: true,
         required: true,
         allowDuplicates: true,
       },
@@ -512,6 +532,8 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
       name: string;
       minSelect: number;
       maxSelect: number;
+      freeSelectCount: number;
+      extraOptionPriceCents: number;
       required: boolean;
       allowDuplicates: boolean;
       options: PublicModifierOption[];
@@ -523,6 +545,8 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
       name: g.name,
       minSelect: g.minSelect,
       maxSelect: g.maxSelect,
+      freeSelectCount: g.freeSelectCount,
+      extraOptionPriceCents: g.extraOptionPriceCents,
       required: g.required,
       allowDuplicates: g.allowDuplicates,
       options: optionsByGroupId.get(g.id) ?? [],
@@ -588,6 +612,8 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
         name: string;
         minSelect: number;
         maxSelect: number;
+        freeSelectCount: number;
+        extraOptionPriceCents: number;
         required: boolean;
         allowDuplicates: boolean;
         options: PublicModifierOption[];
@@ -694,15 +720,132 @@ export function getPublicMenu(): Promise<PublicMenuCategory[]> {
 }
 
 export async function getFeaturedCategories(): Promise<PublicFeaturedCategory[]> {
-  const menu = await getPublicMenu();
+  const [ctx, menu] = await Promise.all([getStorefrontContext(), getPublicMenu()]);
+  const menuBySlug = new Map(menu.map((c) => [c.slug, c]));
+  const configured = ctx.featureConfig.popularCategories;
+
+  if (configured && configured.length > 0) {
+    return configured.map((card, idx) => {
+      const matched = card.categorySlug ? menuBySlug.get(card.categorySlug) : undefined;
+      return {
+        id: matched?.id ?? `pop-${idx}`,
+        name: card.label,
+        slug: card.categorySlug || `pop-${idx}`,
+        href: card.href || (matched ? `/menu?category=${matched.slug}` : '/menu'),
+        imageUrl: card.imageUrl || matched?.imageUrl || null,
+        productCount: matched?.products.length ?? 0,
+        fallbackProductImageUrl: matched?.products[0]?.imageUrl ?? null,
+      };
+    });
+  }
+
   return menu.slice(0, 4).map((cat) => ({
     id: cat.id,
     name: cat.name,
     slug: cat.slug,
+    href: `/menu?category=${cat.slug}`,
     imageUrl: cat.imageUrl,
     productCount: cat.products.length,
     fallbackProductImageUrl: cat.products[0]?.imageUrl ?? null,
   }));
+}
+
+async function fetchHeroFeaturedSpotlight(): Promise<HeroFeaturedSpotlight | null> {
+  const storeId = await getStoreId();
+  if (!storeId) return null;
+
+  const now = new Date();
+  const featuredDeal = await db.deal.findFirst({
+    where: {
+      storeId,
+      active: true,
+      isFeatured: true,
+      channels: { in: ['WEB', 'BOTH'] },
+      AND: [
+        { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+        { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+      ],
+    },
+    orderBy: { updatedAt: 'desc' },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      badgeText: true,
+      priceCents: true,
+      imageUrl: true,
+    },
+  });
+
+  if (featuredDeal) {
+    return {
+      kind: 'DEAL',
+      id: featuredDeal.id,
+      badgeText: featuredDeal.badgeText || "TODAY'S SPECIAL",
+      title: featuredDeal.name,
+      subtitle: featuredDeal.description || 'Limited-time house special',
+      priceCents: featuredDeal.priceCents,
+      imageUrl: featuredDeal.imageUrl || '/images/hero-grill.jpg',
+      href: '/deals',
+    };
+  }
+
+  const featuredProduct = await db.product.findFirst({
+    where: {
+      storeId,
+      active: true,
+      soldOut: false,
+      isFeaturedHero: true,
+      visibility: { in: ['WEB', 'BOTH'] },
+    },
+    orderBy: { updatedAt: 'desc' },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      imageUrl: true,
+      category: { select: { slug: true, name: true } },
+      variants: {
+        where: { active: true, soldOut: false },
+        orderBy: { priceCents: 'asc' },
+        take: 1,
+        select: { priceCents: true },
+      },
+    },
+  });
+
+  if (featuredProduct) {
+    return {
+      kind: 'PRODUCT',
+      id: featuredProduct.id,
+      badgeText: "TODAY'S FEATURED",
+      title: featuredProduct.name,
+      subtitle: featuredProduct.description || featuredProduct.category.name,
+      priceCents: featuredProduct.variants[0]?.priceCents ?? null,
+      imageUrl: featuredProduct.imageUrl || '/images/hero-grill.jpg',
+      href: `/menu?category=${featuredProduct.category.slug}`,
+    };
+  }
+
+  return null;
+}
+
+const getHeroFeaturedSpotlightL2 = unstable_cache(
+  fetchHeroFeaturedSpotlight,
+  ['storefront-hero-featured'],
+  { revalidate: 120, tags: [CACHE_TAGS.deals, CACHE_TAGS.menu, CACHE_TAGS.cms] }
+);
+
+export function getHeroFeaturedSpotlight(): Promise<HeroFeaturedSpotlight | null> {
+  return withMemoryCache(
+    'storefront-hero-featured',
+    {
+      ttlMs: 120_000,
+      staleMs: 300_000,
+      tags: [CACHE_TAGS.deals, CACHE_TAGS.menu, CACHE_TAGS.cms],
+    },
+    getHeroFeaturedSpotlightL2
+  );
 }
 
 async function fetchActiveDeals() {

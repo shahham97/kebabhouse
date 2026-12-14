@@ -15,7 +15,7 @@ export function NewsletterSignupForm() {
     startTransition(async () => {
       const res = await subscribeNewsletterAction({ email });
       if (res.ok) {
-        setMsg({ type: 'ok', text: 'Subscribed! Watch your inbox for charcoal specials.' });
+        setMsg({ type: 'ok', text: 'Subscribed! Watch your inbox for weekly specials.' });
         setEmail('');
       } else {
         setMsg({ type: 'err', text: res.error.message });
@@ -29,7 +29,7 @@ export function NewsletterSignupForm() {
         <Sparkles className="h-3.5 w-3.5" /> VIP Offers &amp; Deals
       </p>
       <p className="text-xs text-cream/75 mb-2.5">
-        Get exclusive Star Kebab promo codes &amp; weekend charcoal deals.
+        Get exclusive Star Kebab promo codes &amp; weekend house deals.
       </p>
       <form onSubmit={handleSubscribe} className="flex items-center gap-1.5">
         <input

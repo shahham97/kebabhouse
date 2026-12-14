@@ -400,6 +400,7 @@ model Product {
   active         Boolean  @default(true)
   soldOut        Boolean  @default(false) // 86 toggle
   isBestSeller   Boolean  @default(false)
+  isFeaturedHero Boolean  @default(false)
   isMultiVariant Boolean  @default(true)
   pricingMode    String   @default("UNIT") // UNIT | PER_PERSON
   minQuantity    Int      @default(1)
@@ -452,9 +453,11 @@ model ModifierGroup {
   id              String   @id @default(cuid())
   storeId         String
   name            String
-  minSelect       Int      @default(0)
-  maxSelect       Int      @default(1)
-  required        Boolean  @default(false)
+  minSelect             Int      @default(0)
+  maxSelect             Int      @default(1)
+  freeSelectCount       Int      @default(0) // 0 = disabled; >0 = first N selections are free
+  extraOptionPriceCents Int      @default(0) // charged per selection beyond freeSelectCount
+  required              Boolean  @default(false)
   allowDuplicates Boolean  @default(false)
   sortOrder       Int      @default(0)
   createdAt       DateTime @default(now()) @db.DateTime(3)
@@ -927,6 +930,7 @@ model Deal {
   startsAt    DateTime? @db.DateTime(3)
   endsAt      DateTime? @db.DateTime(3)
   active      Boolean   @default(true)
+  isFeatured  Boolean   @default(false)
   sortOrder   Int       @default(0)
   createdAt   DateTime  @default(now()) @db.DateTime(3)
   updatedAt   DateTime  @updatedAt @db.DateTime(3)

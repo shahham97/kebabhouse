@@ -40,7 +40,7 @@ export const STAR_KEBAB_FAQS: FaqEntry[] = [
   {
     question: 'Is Star Kebab House Gungahlin 100% Halal certified?',
     answer:
-      'Yes. All meats at Star Kebab House Gungahlin — including charcoal lamb, marinated chicken, beef skewers, Turkish salami, burgers, and Halal Snack Packs (HSP) — are 100% Halal certified, with zero pork or alcohol on premises.',
+      'Yes. All meats at Star Kebab House Gungahlin — including spit-roasted lamb, marinated chicken, beef skewers, Turkish salami, burgers, and Halal Snack Packs (HSP) — are 100% Halal certified, with zero pork or alcohol on premises.',
   },
   {
     question: 'Which Gungahlin and Canberra suburbs do you deliver to?',
@@ -50,7 +50,7 @@ export const STAR_KEBAB_FAQS: FaqEntry[] = [
   {
     question: 'What is on the Star Kebab House Gungahlin menu?',
     answer:
-      'Our full 100% Halal Turkish & charcoal grill menu spans 15 categories: Kebab Rolls, Regular ($18) & Large ($22) Halal Snack Packs (HSP), 14 stone-baked Turkish Pides, 30+ Gourmet Pizzas, handmade Gozleme, Charcoal Mains & Skewers, Lunch Boxes, Turkish Burgers (including Camel Burger), Hot Entrees, Homemade Dips, Group Banquets, Sides, Turkish Bread, Kids Menu, Beverages, and Pistachio/Walnut Baklava.',
+      'Our full 100% Halal Turkish & grill menu spans our signature categories: Kebab Rolls, Regular ($18) & Large ($22) Halal Snack Packs (HSP), 14 stone-baked Turkish Pides, 30+ Gourmet Pizzas, handmade Gozleme, Grill Mains & Skewers, Lunch Boxes, Turkish Burgers (including Camel Burger), Hot Entrees, Homemade Dips, Group Banquets, Sides, Sauces, Turkish Bread, Kids Menu, Beverages, and Pistachio/Walnut Baklava.',
   },
   {
     question: 'Can I order direct online for pickup or delivery in Gungahlin?',
@@ -134,7 +134,7 @@ export function buildRestaurantJsonLd(
       `${SITE_URL}/images/grill-plate.jpg`,
     ],
     description:
-      'Authentic 100% Halal Turkish charcoal-grilled kebabs, Halal Snack Packs (HSP), stone-baked Turkish pide, gourmet pizzas, handmade gozleme, charcoal skewers, banquets, and baklava in Gungahlin, Canberra ACT. Order online for fast pickup or local delivery.',
+      'Authentic 100% Halal Turkish kebabs, Halal Snack Packs (HSP), stone-baked Turkish pide, gourmet pizzas, handmade gozleme, grilled skewers, banquets, and baklava in Gungahlin, Canberra ACT. Order online for fast pickup or local delivery.',
     telephone: store.phone || '+61 2 5136 1143',
     email: store.email || 'info@starkebabhouse.au',
     priceRange: '$$',
@@ -149,7 +149,7 @@ export function buildRestaurantJsonLd(
       'Turkish Pide',
       'Gourmet Pizza',
       'Gozleme',
-      'Charcoal Grill',
+      'Turkish Grill',
     ],
     address: {
       '@type': 'PostalAddress',
@@ -225,7 +225,7 @@ export function buildMenuJsonLd(categories: PublicMenuCategory[]) {
     '@id': `${SITE_URL}/menu#menu`,
     name: 'Star Kebab House Full Menu',
     description:
-      '100% Halal Turkish kebabs, Halal Snack Packs (HSP), Turkish pides, gourmet pizzas, gozleme, charcoal skewers, burgers, banquets, dips, and baklava.',
+      '100% Halal Turkish kebabs, Halal Snack Packs (HSP), Turkish pides, gourmet pizzas, gozleme, grilled skewers, burgers, banquets, dips, and baklava.',
     url: `${SITE_URL}/menu`,
     inLanguage: 'en-AU',
     hasMenuSection: categories.map((cat) => ({

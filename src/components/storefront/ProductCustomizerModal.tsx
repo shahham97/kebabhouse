@@ -17,6 +17,7 @@ import {
 import { formatAUD } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { computeScaledModifierLimits } from '@/modules/catalog/banquet';
+import { computeEffectiveModifierPriceCents } from '@/modules/catalog/modifier-pricing';
 import type { PublicModifierGroup, PublicProduct } from '@/modules/storefront/queries';
 import { useCart, type CartModifier } from './CartProvider';
 
@@ -103,14 +104,21 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
     for (const group of product.modifierGroups) {
       const ids = selectedByGroup[group.id] ?? [];
       const optMap = new Map(group.options.map((o) => [o.id, o]));
+      let idxInGroup = 0;
       for (const id of ids) {
         const opt = optMap.get(id);
         if (opt) {
+          const effectiveDelta = computeEffectiveModifierPriceCents(
+            group,
+            opt.priceDeltaCents,
+            idxInGroup
+          );
+          idxInGroup += 1;
           list.push({
             optionId: opt.id,
             groupName: group.name,
             optionName: opt.name,
-            priceDeltaCents: opt.priceDeltaCents,
+            priceDeltaCents: effectiveDelta,
           });
         }
       }
@@ -483,8 +491,11 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
             const satisfied = selectedIds.length >= limits.effectiveMin;
             const useStepCounters = group.allowDuplicates || (group.scaleWithGuests && limits.effectiveMax > 1);
 
-            const badgeText =
-              limits.effectiveMin > 0
+            const hasTieredFree =
+              group.freeSelectCount > 0 && group.extraOptionPriceCents > 0;
+            const badgeText = hasTieredFree
+              ? `Up to ${group.freeSelectCount} free · +${formatAUD(group.extraOptionPriceCents)} each extra · ${selectedIds.length} selected`
+              : limits.effectiveMin > 0
                 ? limits.effectiveMin === limits.effectiveMax
                   ? `Required · Pick ${limits.effectiveMin} · ${selectedIds.length}/${limits.effectiveMax}`
                   : `Required · Pick ${limits.effectiveMin}–${limits.effectiveMax} · ${selectedIds.length} selected`
@@ -597,11 +608,25 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
                           </span>
                           <span className="truncate">{opt.name}</span>
                         </span>
-                        {opt.priceDeltaCents > 0 && (
-                          <span className="ml-2 shrink-0 font-mono text-xs font-semibold text-ember tabular-nums">
-                            +{formatAUD(opt.priceDeltaCents)}
-                          </span>
-                        )}
+                        {(() => {
+                          const selectedPos = selectedIds.indexOf(opt.id);
+                          const displayDelta =
+                            hasTieredFree && isChecked
+                              ? computeEffectiveModifierPriceCents(
+                                  group,
+                                  opt.priceDeltaCents,
+                                  selectedPos
+                                )
+                              : hasTieredFree && !isChecked && selectedIds.length >= group.freeSelectCount
+                                ? opt.priceDeltaCents + group.extraOptionPriceCents
+                                : opt.priceDeltaCents;
+                          if (displayDelta <= 0) return null;
+                          return (
+                            <span className="ml-2 shrink-0 font-mono text-xs font-semibold text-ember tabular-nums">
+                              +{formatAUD(displayDelta)}
+                            </span>
+                          );
+                        })()}
                       </button>
                     );
                   })}

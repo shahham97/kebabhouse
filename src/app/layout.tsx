@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     template: '%s | Star Kebab House Gungahlin',
   },
   description:
-    'Order 100% Halal charcoal kebabs, Halal Snack Packs (HSP), stone-baked Turkish pide, gourmet pizzas, handmade gozleme, skewers & banquets from Star Kebab House, Shop 9/33 Hibberson St, Gungahlin ACT 2912. Fast Canberra pickup & delivery.',
+    'Order 100% Halal kebabs, Halal Snack Packs (HSP), stone-baked Turkish pide, gourmet pizzas, handmade gozleme, skewers & banquets from Star Kebab House, Shop 9/33 Hibberson St, Gungahlin ACT 2912. Fast Canberra pickup & delivery.',
   keywords: [
     'Star Kebab House',
     'Star Kebab House Gungahlin',
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
     'handmade gozleme Canberra',
     'halal restaurant Gungahlin ACT 2912',
     'Turkish takeaway Marketplace Gungahlin',
-    'charcoal lamb skewers Canberra',
+    'grilled lamb skewers Canberra',
     'Turkish banquet catering Canberra',
     'fresh baklava Gungahlin',
   ],
@@ -80,19 +80,19 @@ export const metadata: Metadata = {
     siteName: 'Star Kebab House',
     title: 'Star Kebab House Gungahlin — 100% Halal Kebabs, HSP, Turkish Pide & Pizza',
     description:
-      'Authentic 100% Halal Turkish charcoal kebabs, loaded HSP, stone-baked pide, gourmet pizzas & gozleme at Shop 9/33 Hibberson St, Gungahlin ACT 2912. Order online for fast pickup or delivery.',
+      'Authentic 100% Halal Turkish kebabs, loaded HSP, stone-baked pide, gourmet pizzas & gozleme at Shop 9/33 Hibberson St, Gungahlin ACT 2912. Order online for fast pickup or delivery.',
     images: [
       {
         url: '/images/hero-kebab-steak-bg.jpg',
         width: 1200,
         height: 675,
-        alt: 'Star Kebab House charcoal kebab skewers and seared steak grill',
+        alt: 'Star Kebab House grilled kebab skewers and seared steak',
       },
       {
         url: '/images/hero-grill.jpg',
         width: 1200,
         height: 630,
-        alt: 'Star Kebab House signature charcoal kebab and grill feast',
+        alt: 'Star Kebab House signature kebab and grill feast',
       },
     ],
   },
@@ -100,7 +100,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Star Kebab House Gungahlin — 100% Halal Kebabs, HSP, Pide & Pizza',
     description:
-      '100% Halal charcoal kebabs, Halal Snack Packs, stone-baked pide, gourmet pizzas & gozleme in Gungahlin ACT 2912. Order direct online.',
+      '100% Halal kebabs, Halal Snack Packs, stone-baked pide, gourmet pizzas & gozleme in Gungahlin ACT 2912. Order direct online.',
     images: ['/images/hero-kebab-steak-bg.jpg'],
   },
   robots: {

@@ -418,7 +418,7 @@ export function CheckoutForm({
           Your Basket Is Empty
         </h2>
         <p className="text-sm text-smoke">
-          Add some charcoal kebabs, HSPs or wood-fired pide before checking out.
+          Add some kebabs, HSPs or stone-baked pide before checking out.
         </p>
         <Link
           href="/menu"
@@ -859,7 +859,7 @@ export function CheckoutForm({
                 </span>
               </div>
               <p className="text-xs text-smoke">
-                No card surcharge applies. Your order goes straight to the charcoal grill and you pay{' '}
+                No card surcharge applies. Your order goes straight to the kitchen and you pay{' '}
                 <span className="font-mono font-bold text-char">{formatAUD(totalCents)}</span> in
                 cash on handover.
               </p>
@@ -882,7 +882,7 @@ export function CheckoutForm({
               {submitting ? (
                 <>
                   <Loader2 className="h-5 w-5 animate-spin" />
-                  Sending To Charcoal Grill...
+                  Sending To Kitchen...
                 </>
               ) : paymentTab === 'CASH_ON_DELIVERY' ? (
                 <>

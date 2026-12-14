@@ -17,6 +17,7 @@ import {
 } from './state';
 import { releaseStockForOrder, reserveStockForOrder } from '@/modules/inventory/service';
 import { computeVariantAvailability } from '@/modules/catalog/availability';
+import { computeEffectiveModifierPriceCents } from '@/modules/catalog/modifier-pricing';
 import {
   getActiveRuntimeAutoPromo,
   parseStoreFeatureConfig,
@@ -162,15 +163,25 @@ async function resolveAndPriceItems(
 
     maxPrepMinutes = Math.max(maxPrepMinutes, v.prepMinutes);
 
+    const groupSelectionCount = new Map<string, number>();
     const mods = (raw.modifierOptionIds ?? [])
       .map((id) => modMap.get(id))
       .filter((m): m is NonNullable<typeof m> => !!m && !m.soldOut)
-      .map((m) => ({
-        groupName: m.group.name,
-        optionId: m.id,
-        optionName: m.name,
-        priceDeltaCents: m.priceDeltaCents,
-      }));
+      .map((m) => {
+        const idxInGroup = groupSelectionCount.get(m.modifierGroupId) ?? 0;
+        groupSelectionCount.set(m.modifierGroupId, idxInGroup + 1);
+        const effectivePriceDeltaCents = computeEffectiveModifierPriceCents(
+          m.group,
+          m.priceDeltaCents,
+          idxInGroup
+        );
+        return {
+          groupName: m.group.name,
+          optionId: m.id,
+          optionName: m.name,
+          priceDeltaCents: effectivePriceDeltaCents,
+        };
+      });
 
     // Apply server-validated paired upsell price if a qualifying trigger item is in the order
     let effectiveBasePriceCents = v.priceCents;

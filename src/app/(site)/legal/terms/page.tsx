@@ -33,7 +33,7 @@ export default async function TermsPage() {
         <section className="space-y-2">
           <h2 className="font-display text-2xl font-bold uppercase text-char">2. Orders, Cancellations &amp; Refunds</h2>
           <p>
-            Because every kebab, HSP, and pide is cooked fresh to order over charcoal, please call{' '}
+            Because every kebab, HSP, and pide is cooked fresh to order on our grill, please call{' '}
             <span className="font-semibold">{ctx.store.phone}</span> immediately if you need to
             amend or cancel an order. Refunds are issued in accordance with Australian Consumer Law.
           </p>

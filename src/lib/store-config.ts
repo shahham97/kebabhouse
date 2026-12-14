@@ -34,6 +34,13 @@ export interface MailConfig {
   forwardSupportToAdminGmail: boolean;
 }
 
+export interface PopularCategoryCardConfig {
+  label: string;
+  href: string;
+  imageUrl: string;
+  categorySlug: string;
+}
+
 export interface StoreFeatureConfig {
   /**
    * When false, isolates & disables the Ingredients/Inventory module, skips all
@@ -43,7 +50,35 @@ export interface StoreFeatureConfig {
   checkoutPromoPopup: CheckoutPromoPopupConfig;
   siteFormat: SiteFormatConfig;
   mailConfig: MailConfig;
+  popularCategories: PopularCategoryCardConfig[];
 }
+
+export const DEFAULT_POPULAR_CATEGORIES: PopularCategoryCardConfig[] = [
+  {
+    label: 'Banquet',
+    href: '/menu?category=banquets',
+    imageUrl: '/images/grill-plate.jpg',
+    categorySlug: 'banquets',
+  },
+  {
+    label: 'Pizza Deals',
+    href: '/deals',
+    imageUrl: '/images/turkish-pizza.jpg',
+    categorySlug: '',
+  },
+  {
+    label: 'Gourmet Pizza',
+    href: '/menu?category=gourmet-pizzas',
+    imageUrl: '/images/turkish-pizza.jpg',
+    categorySlug: 'gourmet-pizzas',
+  },
+  {
+    label: 'Grill',
+    href: '/menu?category=mains-skewers',
+    imageUrl: '/images/hero-grill.jpg',
+    categorySlug: 'mains-skewers',
+  },
+];
 
 export const DEFAULT_MAIL_CONFIG: MailConfig = {
   domain: 'starkebabhouse.com.au',
@@ -75,10 +110,11 @@ export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
     showHalalBadge: true,
     showSpicyBadges: true,
     timeFormat: '12h',
-    heroEyebrow: '100% Halal · Ironbark Charcoal · Gungahlin ACT',
+    heroEyebrow: '100% Halal · Freshly Grilled · Gungahlin ACT',
     menuLayout: 'grid',
   },
   mailConfig: { ...DEFAULT_MAIL_CONFIG },
+  popularCategories: DEFAULT_POPULAR_CATEGORIES.map((c) => ({ ...c })),
 };
 
 function isRecord(val: unknown): val is Record<string, unknown> {
@@ -202,6 +238,20 @@ export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConf
           ? rawMail.forwardSupportToAdminGmail
           : mailDefaults.forwardSupportToAdminGmail,
     },
+    popularCategories: Array.isArray(root.popularCategories) && root.popularCategories.length > 0
+      ? root.popularCategories
+          .filter(isRecord)
+          .slice(0, 6)
+          .map((item, idx) => {
+            const fallback = DEFAULT_POPULAR_CATEGORIES[idx] ?? DEFAULT_POPULAR_CATEGORIES[0]!;
+            return {
+              label: readNonEmptyString(item.label, fallback.label),
+              href: readNonEmptyString(item.href, fallback.href),
+              imageUrl: readNonEmptyString(item.imageUrl, fallback.imageUrl),
+              categorySlug: typeof item.categorySlug === 'string' ? item.categorySlug.trim() : '',
+            };
+          })
+      : DEFAULT_POPULAR_CATEGORIES.map((c) => ({ ...c })),
   };
 }
 
@@ -221,6 +271,7 @@ export function mergeStoreFeatureConfig(
     checkoutPromoPopup: patch.checkoutPromoPopup ?? current.checkoutPromoPopup,
     siteFormat: patch.siteFormat ?? current.siteFormat,
     mailConfig: patch.mailConfig ?? current.mailConfig,
+    popularCategories: patch.popularCategories ?? current.popularCategories,
   };
 }
 

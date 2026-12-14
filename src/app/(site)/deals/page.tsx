@@ -52,7 +52,7 @@ export default async function DealsPage() {
         />
         <div className="relative max-w-2xl space-y-3">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron/20 px-3 py-1 text-xs font-bold uppercase tracking-widest text-saffron">
-            <Flame className="h-3.5 w-3.5" /> Gungahlin Charcoal Value
+            <Flame className="h-3.5 w-3.5" /> Gungahlin House Value
           </span>
           <h1 className="font-display text-4xl sm:text-6xl font-extrabold uppercase tracking-wide leading-none">
             Deals, Combos &amp; <span className="text-saffron">Promo Codes</span>

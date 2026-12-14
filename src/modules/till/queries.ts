@@ -120,6 +120,8 @@ export interface TillModifierGroupDTO {
   name: string;
   minSelect: number;
   maxSelect: number;
+  freeSelectCount: number;
+  extraOptionPriceCents: number;
   required: boolean;
   options: TillModifierOptionDTO[];
 }
@@ -488,7 +490,15 @@ const getCachedTillStaticL2 = unstable_cache(
       db.modifierGroup.findMany({
         where: { storeId },
         orderBy: { sortOrder: 'asc' },
-        select: { id: true, name: true, minSelect: true, maxSelect: true, required: true },
+        select: {
+          id: true,
+          name: true,
+          minSelect: true,
+          maxSelect: true,
+          freeSelectCount: true,
+          extraOptionPriceCents: true,
+          required: true,
+        },
       }),
       db.modifierOption.findMany({
         where: { group: { storeId }, active: true },
@@ -527,6 +537,8 @@ const getCachedTillStaticL2 = unstable_cache(
         name: g.name,
         minSelect: g.minSelect,
         maxSelect: g.maxSelect,
+        freeSelectCount: g.freeSelectCount,
+        extraOptionPriceCents: g.extraOptionPriceCents,
         required: g.required,
         options: optionsByGroupId.get(g.id) ?? [],
       });

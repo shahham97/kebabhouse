@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Star Kebab House — Pizza & Grill',
     short_name: 'Star Kebab',
     description:
-      '100% Halal charcoal kebabs, Halal Snack Packs (HSP), Turkish pide, gourmet pizzas, gozleme, skewers & baklava.',
+      '100% Halal kebabs, Halal Snack Packs (HSP), Turkish pide, gourmet pizzas, gozleme, skewers & baklava.',
     start_url: '/',
     display: 'standalone',
     background_color: '#FAF6EE',

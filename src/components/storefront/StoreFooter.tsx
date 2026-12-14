@@ -63,7 +63,7 @@ export function StoreFooter({ store, openingHours, footerNav, supportEmail }: St
               />
             </Link>
             <p className="text-sm leading-relaxed text-cream/75">
-              Slow-roasted over live Australian ironbark charcoal, carved fresh to order and wrapped
+              Freshly carved to order and wrapped
               in blistered stone-baked bread with house-made garlic toum & chilli sauces.
             </p>
             <div className="inline-flex items-center gap-2 rounded-full border border-herb/40 bg-herb/15 px-3 py-1 text-xs font-semibold text-cream">
@@ -177,7 +177,7 @@ export function StoreFooter({ store, openingHours, footerNav, supportEmail }: St
                 Live Order Status
               </p>
               <p className="text-xs text-cream/75 mb-2.5">
-                Placed an order? Watch it go from the charcoal spit to your door in real time.
+                Placed an order? Watch it go from our kitchen to your door in real time.
               </p>
               <Link
                 href="/track"
@@ -192,7 +192,7 @@ export function StoreFooter({ store, openingHours, footerNav, supportEmail }: St
         </div>
 
         <div className="mt-10 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-cream/10 pt-6 text-xs text-cream/55">
-          <p>© {new Date().getFullYear()} {store.name}. Crafted with charcoal fire in Gungahlin, Canberra ACT.</p>
+          <p>© {new Date().getFullYear()} {store.name}. Crafted fresh daily in Gungahlin, Canberra ACT.</p>
           <div className="flex items-center gap-4">
             <Link href="/legal/privacy" className="hover:text-cream transition">
               Privacy

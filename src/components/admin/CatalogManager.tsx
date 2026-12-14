@@ -2,12 +2,13 @@
 
 import { useDeferredValue, useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Power, Flame, Layers, Pencil, X, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Power, Flame, Layers, Pencil, X, Clock, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import {
   createCategoryAction,
   createProductAction,
   addVariantAction,
   toggleProductActiveAction,
+  toggleProductFeaturedHeroAction,
   toggleVariantActiveAction,
   toggleProductSoldOutAction,
   updateCategoryAction,
@@ -15,6 +16,7 @@ import {
   updateVariantAction,
   setProductModifierGroupsAction,
 } from '@/modules/admin/actions';
+import { AdminImageUploadField } from './AdminImageUploadField';
 import { formatAUD } from '@/lib/money';
 
 interface CatalogData {
@@ -45,6 +47,7 @@ interface CatalogData {
     active: boolean;
     soldOut: boolean;
     isBestSeller: boolean;
+    isFeaturedHero?: boolean;
     isMultiVariant: boolean;
     pricingMode?: 'UNIT' | 'PER_PERSON';
     minQuantity?: number;
@@ -268,7 +271,7 @@ export function CatalogManager({
                 required
                 value={catName}
                 onChange={(e) => setCatName(e.target.value)}
-                placeholder="Charcoal Plates"
+                placeholder="Grill Plates"
                 className="mt-1 w-full rounded-xl border border-border-warm bg-cream px-3 py-2 text-sm text-char focus:border-ember focus:outline-none"
               />
             </div>
@@ -760,6 +763,35 @@ export function CatalogManager({
 
                 <button
                   type="button"
+                  disabled={isPending}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const res = await toggleProductFeaturedHeroAction({ id: p.id });
+                      if (res.ok) {
+                        showMsg(
+                          'ok',
+                          res.data.isFeaturedHero
+                            ? `"${p.name}" is now featured in the homepage Hero!`
+                            : `Removed "${p.name}" from homepage Hero.`
+                        );
+                        router.refresh();
+                      } else {
+                        showMsg('err', res.error.message);
+                      }
+                    })
+                  }
+                  className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    p.isFeaturedHero
+                      ? 'bg-saffron text-char hover:bg-saffron/85'
+                      : 'border border-border-warm bg-white text-char hover:border-saffron'
+                  }`}
+                >
+                  <Star className={`h-3.5 w-3.5 ${p.isFeaturedHero ? 'fill-char' : ''}`} />
+                  {p.isFeaturedHero ? 'Hero Featured' : 'Feature in Hero'}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setEditingProd(p)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-white px-3 py-1.5 text-xs font-semibold text-char transition hover:bg-cream cursor-pointer"
                 >
@@ -1100,12 +1132,12 @@ export function CatalogManager({
               placeholder="Description"
               className="w-full rounded-xl border border-border-warm bg-white px-3 py-2 text-sm text-char"
             />
-            <input
-              type="text"
+            <AdminImageUploadField
+              label="Category Image"
               value={editingCat.imageUrl ?? ''}
-              onChange={(e) => setEditingCat({ ...editingCat, imageUrl: e.target.value })}
-              placeholder="/images/kebab-wrap.jpg"
-              className="w-full rounded-xl border border-border-warm bg-white px-3 py-2 font-mono text-xs text-char"
+              onChange={(url) => setEditingCat({ ...editingCat, imageUrl: url })}
+              presets={IMAGE_PRESETS.map((u) => ({ label: u.replace('/images/', ''), url: u }))}
+              disabled={isPending}
             />
             <select
               value={editingCat.defaultStationId ?? ''}
@@ -1205,28 +1237,13 @@ export function CatalogManager({
               placeholder="Product Description"
               className="w-full rounded-xl border border-border-warm bg-white px-3 py-2 text-sm text-char"
             />
-            <div>
-              <label className="block text-xs font-bold uppercase text-smoke mb-1">Product Picture URL</label>
-              <input
-                type="text"
-                value={editingProd.imageUrl ?? ''}
-                onChange={(e) => setEditingProd({ ...editingProd, imageUrl: e.target.value })}
-                placeholder="/images/kebab-wrap.jpg or https://..."
-                className="w-full rounded-xl border border-border-warm bg-white px-3 py-2 font-mono text-xs text-char"
-              />
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {IMAGE_PRESETS.map((u) => (
-                  <button
-                    key={u}
-                    type="button"
-                    onClick={() => setEditingProd({ ...editingProd, imageUrl: u })}
-                    className="rounded-md border border-border-warm bg-white px-2 py-0.5 font-mono text-[10px] text-char hover:bg-cream-deep cursor-pointer"
-                  >
-                    {u.replace('/images/', '')}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <AdminImageUploadField
+              label="Product Picture"
+              value={editingProd.imageUrl ?? ''}
+              onChange={(url) => setEditingProd({ ...editingProd, imageUrl: url })}
+              presets={IMAGE_PRESETS.map((u) => ({ label: u.replace('/images/', ''), url: u }))}
+              disabled={isPending}
+            />
             <div className="grid grid-cols-2 gap-3">
               <select
                 value={editingProd.categoryId}

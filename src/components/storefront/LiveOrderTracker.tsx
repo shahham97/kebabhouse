@@ -134,7 +134,7 @@ export function LiveOrderTracker({ order }: { order: TrackedOrder }) {
     },
     {
       label: 'Preparing on the Grill',
-      sub: 'Carving off the charcoal spit',
+      sub: 'Carving fresh off the spit',
       icon: Flame,
     },
     {
@@ -149,7 +149,7 @@ export function LiveOrderTracker({ order }: { order: TrackedOrder }) {
     },
     {
       label: 'Completed',
-      sub: 'Enjoy your charcoal feast!',
+      sub: 'Enjoy your Star Kebab feast!',
       icon: CheckCircle2,
     },
   ];

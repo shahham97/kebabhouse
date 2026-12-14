@@ -19,6 +19,7 @@ import {
   getActiveDeals,
   getBestSellers,
   getFeaturedCategories,
+  getHeroFeaturedSpotlight,
   getStorefrontContext,
 } from '@/modules/storefront/queries';
 import { BestSellerGrid } from '@/components/storefront/MenuBrowser';
@@ -61,46 +62,66 @@ const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default async function HomePage() {
-  const [ctx, deals, coupons, bestSellers, featuredCategories] = await Promise.all([
+  const [ctx, deals, coupons, bestSellers, featuredCategories, heroSpotlight] = await Promise.all([
     getStorefrontContext(),
     getActiveDeals(),
     getActiveCoupons(),
     getBestSellers(),
     getFeaturedCategories(),
+    getHeroFeaturedSpotlight(),
   ]);
 
   const websiteJsonLd = buildWebSiteJsonLd();
   const restaurantJsonLd = buildRestaurantJsonLd(ctx.store, ctx.openingHours);
   const faqJsonLd = buildFaqJsonLd();
 
-  const renderHeroFloatingCard = (isPriority: boolean) => (
-    <div className="hero-card-float relative mx-auto max-w-md lg:max-w-none">
+  const heroCardImage = heroSpotlight?.imageUrl || ctx.store.heroImageUrl || '/images/hero-grill.jpg';
+  const heroCardEyebrow = heroSpotlight?.badgeText || 'Fresh Off The Spit';
+  const heroCardTitle = heroSpotlight?.title || 'Carved To Order Daily';
+  const heroCardBadge =
+    heroSpotlight?.priceCents != null ? formatAUD(heroSpotlight.priceCents) : '100% Halal';
+
+  const renderHeroFloatingCard = (isPriority: boolean) => {
+    const inner = (
       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-3xl border border-saffron/35 bg-char-soft shadow-2xl shadow-black/60">
         <Image
-          src={ctx.store.heroImageUrl || '/images/hero-grill.jpg'}
-          alt="Star Kebab signature charcoal grill spread"
+          src={heroCardImage}
+          alt={heroSpotlight ? heroSpotlight.title : 'Star Kebab signature grill spread'}
           fill
           priority={isPriority}
-          className="object-cover object-center"
+          unoptimized={heroCardImage.startsWith('/api/uploads/')}
+          className="object-cover object-center transition duration-500 group-hover:scale-105"
           sizes="(max-width: 1024px) 92vw, 42vw"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-char/70 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-char/75 via-transparent to-transparent" />
         <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-2 rounded-2xl border border-cream/15 bg-char/90 px-4 py-2.5">
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-widest text-saffron">
-              Fresh Off The Spit
+              {heroCardEyebrow}
             </p>
-            <p className="font-display text-lg font-extrabold uppercase tracking-wide text-cream leading-tight">
-              Carved To Order Daily
+            <p className="font-display text-lg font-extrabold uppercase tracking-wide text-cream leading-tight truncate">
+              {heroCardTitle}
             </p>
           </div>
-          <span className="rounded-full bg-ember px-3 py-1 font-mono text-xs font-bold text-cream">
-            100% Halal
+          <span className="shrink-0 rounded-full bg-ember px-3 py-1 font-mono text-xs font-bold text-cream">
+            {heroCardBadge}
           </span>
         </div>
       </div>
-    </div>
-  );
+    );
+
+    return (
+      <div className="hero-card-float relative mx-auto max-w-md lg:max-w-none">
+        {heroSpotlight ? (
+          <Link href={heroSpotlight.href} className="group block">
+            {inner}
+          </Link>
+        ) : (
+          inner
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="bg-cream text-char">
@@ -123,7 +144,7 @@ export default async function HomePage() {
         <div className="absolute inset-0 overflow-hidden">
           <Image
             src="/images/hero-kebab-steak-bg.jpg"
-            alt="Star Kebab charcoal kebab skewers and seared steak grill"
+            alt="Star Kebab grilled kebab skewers and seared steak"
             fill
             priority
             className="object-cover object-center scale-[1.03] opacity-55"
@@ -138,21 +159,20 @@ export default async function HomePage() {
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-saffron/40 bg-char/85 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-saffron">
                 <Flame className="h-3.5 w-3.5 text-ember" />
-                100% Halal · Ironbark Charcoal · Gungahlin ACT
+                {ctx.featureConfig.siteFormat.heroEyebrow}
               </div>
 
               {/* Smaller screens: floating showcase card right below eyebrow */}
               <div className="lg:hidden pt-1">{renderHeroFloatingCard(false)}</div>
 
               <h1 className="font-display text-5xl sm:text-7xl lg:text-8xl font-extrabold uppercase leading-[0.95] tracking-tight text-cream drop-shadow-lg">
-                CARVED OFF THE{' '}
-                <span className="text-saffron">CHARCOAL</span> SPIT
+                CARVED FRESH{' '}
+                <span className="text-saffron">OFF THE</span> SPIT
               </h1>
 
               <p className="max-w-xl text-base sm:text-lg leading-relaxed text-cream/85">
-                Hand-stacked lamb &amp; chicken doner roasted slow over live Australian ironbark,
-                loaded Halal Snack Packs dripping in garlic toum, and blistered stone-baked Turkish
-                pide.
+                Hand-stacked lamb &amp; chicken doner roasted fresh to order, loaded Halal Snack
+                Packs dripping in garlic toum, and blistered stone-baked Turkish pide.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -316,20 +336,21 @@ export default async function HomePage() {
               return (
                 <RevealOnScroll key={cat.id} delayMs={idx * 80}>
                   <Link
-                    href={`/menu?category=${cat.slug}`}
+                    href={cat.href}
                     className="card-lift group relative block aspect-[4/5] overflow-hidden rounded-3xl bg-char shadow-md"
                   >
                   <Image
                     src={img}
                     alt={cat.name}
                     fill
+                    unoptimized={img.startsWith('/api/uploads/')}
                     className="object-cover transition duration-500 group-hover:scale-105"
                     sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-char via-char/30 to-transparent" />
                   <div className="absolute bottom-5 left-5 right-5 text-cream">
                     <span className="text-xs font-semibold uppercase tracking-widest text-saffron">
-                      {cat.productCount} items
+                      {cat.productCount > 0 ? `${cat.productCount} items` : 'Specials'}
                     </span>
                     <h3 className="mt-0.5 font-display text-3xl font-extrabold uppercase tracking-wide leading-none">
                       {cat.name}
@@ -400,7 +421,7 @@ export default async function HomePage() {
               </h2>
               <p className="text-sm sm:text-base text-cream/80">
                 Earn 1 Star Point for every $1 spent online. Hit 100 points and unlock $5 off your
-                next charcoal feast — plus exclusive late-night member drops.
+                next grill feast — plus exclusive late-night member drops.
               </p>
             </div>
 
@@ -445,11 +466,11 @@ export default async function HomePage() {
                 <Flame className="h-6 w-6" />
               </span>
               <h3 className="font-display text-2xl font-extrabold uppercase tracking-wide text-char">
-                Live Ironbark Charcoal
+                Freshly Grilled To Order
               </h3>
               <p className="text-sm leading-relaxed text-smoke">
-                No shortcuts, no gas-only burners. We sear over glowing Australian ironbark embers
-                for that unmistakable smoky crust.
+                Every kebab, skewer, and mixed grill plate is cooked fresh to order with traditional
+                Turkish spices and house-made sauces.
               </p>
             </div>
 
@@ -461,7 +482,7 @@ export default async function HomePage() {
                 Open Late Fri–Sat 2am
               </h3>
               <p className="text-sm leading-relaxed text-smoke">
-                Craving a loaded HSP or fresh Turkish pide in Gungahlin? Our charcoal grill stays fired up
+                Craving a loaded HSP or fresh Turkish pide in Gungahlin? Our grill stays fired up
                 late every Friday and Saturday night.
               </p>
             </div>

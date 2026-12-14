@@ -18,6 +18,8 @@ export interface AdminModifierGroupItem {
   name: string;
   minSelect: number;
   maxSelect: number;
+  freeSelectCount: number;
+  extraOptionPriceCents: number;
   required: boolean;
   allowDuplicates: boolean;
   linkedProductsCount: number;
@@ -45,8 +47,20 @@ export function ModifiersManager({ modifierGroups, categories }: ModifiersManage
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupMin, setNewGroupMin] = useState('0');
   const [newGroupMax, setNewGroupMax] = useState('3');
+  const [newGroupFreeCount, setNewGroupFreeCount] = useState('0');
+  const [newGroupExtraDollars, setNewGroupExtraDollars] = useState('0.00');
   const [newGroupReq, setNewGroupReq] = useState(false);
   const [newGroupDup, setNewGroupDup] = useState(false);
+
+  // Inline edit group rules state
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [editGrpName, setEditGrpName] = useState('');
+  const [editGrpMin, setEditGrpMin] = useState('0');
+  const [editGrpMax, setEditGrpMax] = useState('1');
+  const [editGrpFreeCount, setEditGrpFreeCount] = useState('0');
+  const [editGrpExtraDollars, setEditGrpExtraDollars] = useState('0.00');
+  const [editGrpReq, setEditGrpReq] = useState(false);
+  const [editGrpDup, setEditGrpDup] = useState(false);
 
   // Add option to group (keyed by groupId)
   const [newOptByGroup, setNewOptByGroup] = useState<
@@ -75,6 +89,8 @@ export function ModifiersManager({ modifierGroups, categories }: ModifiersManage
         name: newGroupName,
         minSelect: Math.max(0, Number(newGroupMin) || 0),
         maxSelect: Math.max(1, Number(newGroupMax) || 1),
+        freeSelectCount: Math.max(0, Number(newGroupFreeCount) || 0),
+        extraOptionPriceCents: Math.max(0, Math.round((Number(newGroupExtraDollars) || 0) * 100)),
         required: newGroupReq,
         allowDuplicates: newGroupDup,
       });
@@ -145,6 +161,39 @@ export function ModifiersManager({ modifierGroups, categories }: ModifiersManage
       const res = await toggleModifierOptionActiveAction({ id });
       if (res.ok) {
         showMsg('ok', `${res.data.name} is now ${res.data.active ? 'enabled' : 'disabled'}.`);
+        router.refresh();
+      } else {
+        showMsg('err', res.error.message);
+      }
+    });
+  }
+
+  function startEditGroup(group: AdminModifierGroupItem) {
+    setEditingGroupId(group.id);
+    setEditGrpName(group.name);
+    setEditGrpMin(String(group.minSelect));
+    setEditGrpMax(String(group.maxSelect));
+    setEditGrpFreeCount(String(group.freeSelectCount ?? 0));
+    setEditGrpExtraDollars(((group.extraOptionPriceCents ?? 0) / 100).toFixed(2));
+    setEditGrpReq(group.required);
+    setEditGrpDup(group.allowDuplicates);
+  }
+
+  function handleSaveGroup(groupId: string) {
+    startTransition(async () => {
+      const res = await updateModifierGroupAction({
+        groupId,
+        name: editGrpName.trim(),
+        minSelect: Math.max(0, Number(editGrpMin) || 0),
+        maxSelect: Math.max(1, Number(editGrpMax) || 1),
+        freeSelectCount: Math.max(0, Number(editGrpFreeCount) || 0),
+        extraOptionPriceCents: Math.max(0, Math.round((Number(editGrpExtraDollars) || 0) * 100)),
+        required: editGrpReq,
+        allowDuplicates: editGrpDup,
+      });
+      if (res.ok) {
+        setEditingGroupId(null);
+        showMsg('ok', `Saved rules for "${res.data.name}".`);
         router.refresh();
       } else {
         showMsg('err', res.error.message);
@@ -330,6 +379,30 @@ export function ModifiersManager({ modifierGroups, categories }: ModifiersManage
               className="sm:col-span-3 rounded-lg border border-border-warm bg-white px-2.5 py-2 text-xs text-char"
             />
           </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-border-warm bg-white px-2.5 py-1.5 text-[11px] text-smoke">
+              <span>Free allowance (0 = off)</span>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                value={newGroupFreeCount}
+                onChange={(e) => setNewGroupFreeCount(e.target.value)}
+                className="w-14 rounded border border-border-warm px-1.5 py-0.5 text-right font-mono text-xs text-char"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-lg border border-border-warm bg-white px-2.5 py-1.5 text-[11px] text-smoke">
+              <span>Extra price after free ($)</span>
+              <input
+                type="number"
+                step="0.10"
+                min="0"
+                value={newGroupExtraDollars}
+                onChange={(e) => setNewGroupExtraDollars(e.target.value)}
+                className="w-16 rounded border border-border-warm px-1.5 py-0.5 text-right font-mono text-xs text-char"
+              />
+            </label>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-3 text-xs text-char">
               <label className="inline-flex items-center gap-1.5">
@@ -379,23 +452,140 @@ export function ModifiersManager({ modifierGroups, categories }: ModifiersManage
                     <span>
                       {group.required ? 'Required' : 'Optional'} · {group.minSelect}–{group.maxSelect}
                     </span>
+                    {group.freeSelectCount > 0 && group.extraOptionPriceCents > 0 && (
+                      <>
+                        <span>·</span>
+                        <span className="font-semibold text-ember">
+                          First {group.freeSelectCount} free, +{formatAUD(group.extraOptionPriceCents)}/extra
+                        </span>
+                      </>
+                    )}
                     <span>·</span>
                     <span>{group.linkedProductsCount} products</span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={() => handleToggleGroupDuplicates(group)}
-                  className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-semibold cursor-pointer ${
-                    group.allowDuplicates
-                      ? 'border-herb/40 bg-herb/10 text-herb'
-                      : 'border-border-warm bg-white text-smoke'
-                  }`}
-                >
-                  {group.allowDuplicates ? 'Duplicates: ON' : 'Duplicates: OFF'}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() =>
+                      editingGroupId === group.id ? setEditingGroupId(null) : startEditGroup(group)
+                    }
+                    className="rounded-lg border border-border-warm bg-white px-2 py-1 font-mono text-[10px] font-semibold text-char hover:border-ember cursor-pointer"
+                  >
+                    {editingGroupId === group.id ? 'Close' : 'Edit Rules'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => handleToggleGroupDuplicates(group)}
+                    className={`rounded-lg border px-2 py-1 font-mono text-[10px] font-semibold cursor-pointer ${
+                      group.allowDuplicates
+                        ? 'border-herb/40 bg-herb/10 text-herb'
+                        : 'border-border-warm bg-white text-smoke'
+                    }`}
+                  >
+                    {group.allowDuplicates ? 'Duplicates: ON' : 'Duplicates: OFF'}
+                  </button>
+                </div>
               </div>
+
+              {editingGroupId === group.id && (
+                <div className="rounded-xl border border-ember/40 bg-white p-3 space-y-2.5">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                    <div className="sm:col-span-6">
+                      <label className="text-[10px] font-bold uppercase text-smoke">Group Name</label>
+                      <input
+                        type="text"
+                        value={editGrpName}
+                        onChange={(e) => setEditGrpName(e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-border-warm px-2.5 py-1.5 text-xs text-char"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="text-[10px] font-bold uppercase text-smoke">Min</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={50}
+                        value={editGrpMin}
+                        onChange={(e) => setEditGrpMin(e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-border-warm px-2 py-1.5 font-mono text-xs text-char"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="text-[10px] font-bold uppercase text-smoke">Max</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={editGrpMax}
+                        onChange={(e) => setEditGrpMax(e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-border-warm px-2 py-1.5 font-mono text-xs text-char"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="text-[10px] font-bold uppercase text-smoke">
+                        Free Selections (e.g. 3 for Sauces, 0 = off)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={50}
+                        value={editGrpFreeCount}
+                        onChange={(e) => setEditGrpFreeCount(e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-border-warm px-2 py-1.5 font-mono text-xs text-char"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold uppercase text-smoke">
+                        Extra Price After Free ($ AUD)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.10"
+                        min="0"
+                        value={editGrpExtraDollars}
+                        onChange={(e) => setEditGrpExtraDollars(e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-border-warm px-2 py-1.5 font-mono text-xs text-char"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-3 text-xs text-char">
+                      <label className="inline-flex items-center gap-1">
+                        <input
+                          type="checkbox"
+                          checked={editGrpReq}
+                          onChange={(e) => setEditGrpReq(e.target.checked)}
+                          className="accent-ember"
+                        />
+                        Required
+                      </label>
+                      <label className="inline-flex items-center gap-1">
+                        <input
+                          type="checkbox"
+                          checked={editGrpDup}
+                          onChange={(e) => setEditGrpDup(e.target.checked)}
+                          className="accent-ember"
+                        />
+                        Allow duplicates
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => handleSaveGroup(group.id)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-ember px-3 py-1.5 text-xs font-semibold text-cream hover:bg-ember-dark disabled:opacity-50 cursor-pointer"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      Save Group Rules
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Options list */}
               <div className="space-y-1.5">

@@ -682,9 +682,11 @@ export const receivePoGoodsAction = defineAction({
 const createDealSchema = z.object({
   name: z.string().trim().min(1, 'Deal name is required').max(120),
   description: z.string().trim().max(1000).optional().default(''),
+  imageUrl: z.string().trim().max(500).optional().nullable(),
   priceCents: z.number().int().min(0),
   badgeText: z.string().trim().max(32).optional().default('HOT DEAL'),
   channels: z.enum(['WEB', 'TILL', 'BOTH']).default('BOTH'),
+  isFeatured: z.boolean().optional().default(false),
 });
 
 export const createDealAction = defineAction({
@@ -695,22 +697,140 @@ export const createDealAction = defineAction({
     const staff = requireStaffActor(actor);
     const slug = `${slugify(input.name)}-${crypto.randomBytes(2).toString('hex')}`;
 
+    if (input.isFeatured) {
+      await Promise.all([
+        db.deal.updateMany({ where: { storeId: staff.storeId, isFeatured: true }, data: { isFeatured: false } }),
+        db.product.updateMany({ where: { storeId: staff.storeId, isFeaturedHero: true }, data: { isFeaturedHero: false } }),
+      ]);
+    }
+
     const deal = await db.deal.create({
       data: {
         storeId: staff.storeId,
         name: input.name,
         slug,
         description: input.description,
+        imageUrl: input.imageUrl?.trim() || null,
         priceCents: input.priceCents,
         badgeText: input.badgeText || 'HOT DEAL',
         channels: input.channels,
         active: true,
+        isFeatured: input.isFeatured ?? false,
+      },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.deals);
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/deals');
+    revalidatePath('/');
+    revalidatePath('/deals');
+    return { id: deal.id, name: deal.name };
+  },
+});
+
+const updateDealSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1, 'Deal name is required').max(120),
+  description: z.string().trim().max(1000).optional().default(''),
+  imageUrl: z.string().trim().max(500).optional().nullable(),
+  priceCents: z.number().int().min(0),
+  badgeText: z.string().trim().max(32).optional().default('HOT DEAL'),
+  channels: z.enum(['WEB', 'TILL', 'BOTH']).default('BOTH'),
+});
+
+export const updateDealAction = defineAction({
+  name: 'admin.deals.updateDeal',
+  permission: 'deals.manage',
+  schema: updateDealSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const existing = await db.deal.findFirst({
+      where: { id: input.id, storeId: staff.storeId },
+    });
+    if (!existing) throw new NotFoundError('Deal not found');
+
+    const updated = await db.deal.update({
+      where: { id: existing.id },
+      data: {
+        name: input.name,
+        description: input.description,
+        imageUrl: input.imageUrl?.trim() || null,
+        priceCents: input.priceCents,
+        badgeText: input.badgeText || 'HOT DEAL',
+        channels: input.channels,
       },
     });
 
     safeRevalidateTag(CACHE_TAGS.deals);
     revalidatePath('/admin/deals');
-    return { id: deal.id, name: deal.name };
+    revalidatePath('/');
+    revalidatePath('/deals');
+    return { id: updated.id, name: updated.name };
+  },
+});
+
+export const toggleDealFeaturedAction = defineAction({
+  name: 'admin.deals.toggleDealFeatured',
+  permission: 'deals.manage',
+  schema: toggleIdSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const existing = await db.deal.findFirst({
+      where: { id: input.id, storeId: staff.storeId },
+    });
+    if (!existing) throw new NotFoundError('Deal not found');
+
+    const nextFeatured = !existing.isFeatured;
+    if (nextFeatured) {
+      await Promise.all([
+        db.deal.updateMany({ where: { storeId: staff.storeId, isFeatured: true }, data: { isFeatured: false } }),
+        db.product.updateMany({ where: { storeId: staff.storeId, isFeaturedHero: true }, data: { isFeaturedHero: false } }),
+      ]);
+    }
+
+    const updated = await db.deal.update({
+      where: { id: existing.id },
+      data: { isFeatured: nextFeatured },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.deals);
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/deals');
+    revalidatePath('/');
+    revalidatePath('/deals');
+    return { id: updated.id, isFeatured: updated.isFeatured };
+  },
+});
+
+export const toggleProductFeaturedHeroAction = defineAction({
+  name: 'admin.catalog.toggleProductFeaturedHero',
+  permission: 'catalog.manage',
+  schema: toggleIdSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const existing = await db.product.findFirst({
+      where: { id: input.id, storeId: staff.storeId },
+    });
+    if (!existing) throw new NotFoundError('Product not found');
+
+    const nextFeatured = !existing.isFeaturedHero;
+    if (nextFeatured) {
+      await Promise.all([
+        db.product.updateMany({ where: { storeId: staff.storeId, isFeaturedHero: true }, data: { isFeaturedHero: false } }),
+        db.deal.updateMany({ where: { storeId: staff.storeId, isFeatured: true }, data: { isFeatured: false } }),
+      ]);
+    }
+
+    const updated = await db.product.update({
+      where: { id: existing.id },
+      data: { isFeaturedHero: nextFeatured },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.menu);
+    safeRevalidateTag(CACHE_TAGS.deals);
+    revalidatePath('/admin/catalog');
+    revalidatePath('/');
+    return { id: updated.id, isFeaturedHero: updated.isFeaturedHero };
   },
 });
 
@@ -1596,7 +1716,46 @@ export const updateHeroImageAction = defineAction({
     safeRevalidateTag(CACHE_TAGS.cms);
     safeRevalidateTag(CACHE_TAGS.settings);
     revalidatePath('/admin/cms');
+    revalidatePath('/');
     return { heroImageUrl: input.heroImageUrl };
+  },
+});
+
+export const savePopularCategoriesAction = defineAction({
+  name: 'admin.cms.savePopularCategories',
+  permission: 'cms.manage',
+  schema: z.object({
+    cards: z
+      .array(
+        z.object({
+          label: z.string().trim().min(1, 'Label is required').max(60),
+          href: z.string().trim().min(1, 'Link is required').max(240),
+          imageUrl: z.string().trim().min(1, 'Image is required').max(500),
+          categorySlug: z.string().trim().max(120).optional().default(''),
+        })
+      )
+      .min(1)
+      .max(6),
+  }),
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const store = await db.store.findUniqueOrThrow({
+      where: { id: staff.storeId },
+      select: { brandingJson: true },
+    });
+    const nextBranding = mergeStoreFeatureConfig(store.brandingJson, {
+      popularCategories: input.cards,
+    });
+    await db.store.update({
+      where: { id: staff.storeId },
+      data: { brandingJson: nextBranding as Prisma.InputJsonValue },
+    });
+    safeRevalidateTag(CACHE_TAGS.cms);
+    safeRevalidateTag(CACHE_TAGS.settings);
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/cms');
+    revalidatePath('/');
+    return { count: input.cards.length };
   },
 });
 
@@ -1701,6 +1860,8 @@ export const createModifierGroupAction = defineAction({
     name: z.string().trim().min(1, 'Group name is required').max(100),
     minSelect: z.number().int().min(0).max(50).default(0),
     maxSelect: z.number().int().min(1).max(50).default(1),
+    freeSelectCount: z.number().int().min(0).max(50).default(0),
+    extraOptionPriceCents: z.number().int().min(0).max(10000).default(0),
     required: z.boolean().default(false),
     allowDuplicates: z.boolean().default(false),
   }),
@@ -1720,6 +1881,8 @@ export const createModifierGroupAction = defineAction({
         name: input.name,
         minSelect: input.minSelect,
         maxSelect: input.maxSelect,
+        freeSelectCount: input.freeSelectCount,
+        extraOptionPriceCents: input.extraOptionPriceCents,
         required: input.required,
         allowDuplicates: input.allowDuplicates,
         sortOrder: (maxSort._max.sortOrder ?? 0) + 1,
@@ -1741,6 +1904,8 @@ export const updateModifierGroupAction = defineAction({
     name: z.string().trim().min(1, 'Group name is required').max(100),
     minSelect: z.number().int().min(0).max(50),
     maxSelect: z.number().int().min(1).max(50),
+    freeSelectCount: z.number().int().min(0).max(50).optional(),
+    extraOptionPriceCents: z.number().int().min(0).max(10000).optional(),
     required: z.boolean(),
     allowDuplicates: z.boolean(),
   }),
@@ -1760,6 +1925,10 @@ export const updateModifierGroupAction = defineAction({
         name: input.name,
         minSelect: input.minSelect,
         maxSelect: input.maxSelect,
+        ...(input.freeSelectCount !== undefined ? { freeSelectCount: input.freeSelectCount } : {}),
+        ...(input.extraOptionPriceCents !== undefined
+          ? { extraOptionPriceCents: input.extraOptionPriceCents }
+          : {}),
         required: input.required,
         allowDuplicates: input.allowDuplicates,
       },

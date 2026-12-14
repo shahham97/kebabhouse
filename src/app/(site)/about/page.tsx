@@ -6,12 +6,12 @@ import { getStorefrontContext } from '@/modules/storefront/queries';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
 
 export const metadata = {
-  title: 'About Star Kebab House Gungahlin — 100% Halal Turkish Charcoal Grill & Pide',
+  title: 'About Star Kebab House Gungahlin — 100% Halal Turkish Grill & Pide',
   description:
-    'Learn the story behind Star Kebab House in Gungahlin, Canberra ACT: 100% Halal-certified meats cooked over live charcoal, 24-hour fermented Turkish pide dough, handmade gozleme, and house-made dips & sauces prepared fresh daily.',
+    'Learn the story behind Star Kebab House in Gungahlin, Canberra ACT: 100% Halal-certified meats grilled fresh to order, 24-hour fermented Turkish pide dough, handmade gozleme, and house-made dips & sauces prepared fresh daily.',
   alternates: { canonical: '/about' },
   openGraph: {
-    title: 'About Star Kebab House Gungahlin — 100% Halal Turkish Charcoal Grill',
+    title: 'About Star Kebab House Gungahlin — 100% Halal Turkish Grill',
     description:
       'Hand-marinated 100% Halal meats, stone-baked Turkish pide, and fresh sauces made daily on Hibberson Street, Gungahlin.',
     url: '/about',
@@ -37,13 +37,13 @@ export default async function AboutPage() {
             <Flame className="h-3.5 w-3.5" /> Gungahlin, Canberra ACT
           </span>
           <h1 className="font-display text-5xl sm:text-6xl font-extrabold uppercase tracking-wide text-char leading-[0.95]">
-            Fire, Craft &amp; <span className="text-ember">Real Charcoal</span>
+            Fire, Craft &amp; <span className="text-ember">Real Flavour</span>
           </h1>
           <p className="text-base leading-relaxed text-smoke">
             {ctx.store.name} started with a simple promise in Gungahlin: never compromise on the
             fire. Every morning we hand-marinate 100% Australian Halal lamb shoulder and free-range
             chicken thighs in sumac, oregano, Aleppo pepper, and cold-pressed olive oil, then roast
-            them slow over live ironbark charcoal.
+            them fresh to order on our grill.
           </p>
           <p className="text-base leading-relaxed text-smoke">
             Our Turkish pide dough ferments for 24 hours before hitting our blazing stone deck, and
@@ -64,7 +64,7 @@ export default async function AboutPage() {
         <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-border-warm bg-char shadow-2xl">
           <Image
             src="/images/grill-plate.jpg"
-            alt="Star Kebab mixed charcoal grill plate"
+            alt="Star Kebab mixed grill plate"
             fill
             className="object-cover"
             sizes="(max-width: 1024px) 100vw, 50vw"
