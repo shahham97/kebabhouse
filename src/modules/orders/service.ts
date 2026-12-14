@@ -745,10 +745,29 @@ export async function setStationTicketStatus(args: {
     return { order: updatedOrder, orderBecameReady };
   });
 
-  await publishRealtime(`store:${result.order.storeId}:till`, 'order.updated', {
-    orderId: result.order.id,
-    status: result.order.status,
-  });
+  if (result.orderBecameReady) {
+    await publishRealtime(`store:${result.order.storeId}:till`, 'order.ready', {
+      orderId: result.order.id,
+      orderNumber: result.order.number,
+      status: result.order.status,
+      fulfilment: result.order.fulfilment,
+      channel: result.order.channel,
+      customerName: result.order.customerName,
+      actorId: args.actorId ?? undefined,
+      actorName: args.actorName,
+    });
+  } else {
+    await publishRealtime(`store:${result.order.storeId}:till`, 'order.updated', {
+      orderId: result.order.id,
+      orderNumber: result.order.number,
+      status: result.order.status,
+      fulfilment: result.order.fulfilment,
+      channel: result.order.channel,
+      customerName: result.order.customerName,
+      actorId: args.actorId ?? undefined,
+      actorName: args.actorName,
+    });
+  }
   await publishRealtime(`order:${result.order.publicId}`, 'order.status', {
     orderId: result.order.id,
     status: result.order.status,
@@ -797,7 +816,13 @@ export async function markAllTicketsReadyFromTill(args: {
 
   await publishRealtime(`store:${result.storeId}:till`, 'order.ready', {
     orderId: result.id,
+    orderNumber: result.number,
     status: result.status,
+    fulfilment: result.fulfilment,
+    channel: result.channel,
+    customerName: result.customerName,
+    actorId: args.actorId,
+    actorName: args.actorName,
   });
   await publishRealtime(`order:${result.publicId}`, 'order.status', {
     orderId: result.id,

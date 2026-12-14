@@ -57,6 +57,14 @@ export default async function TillPage() {
         storeId={actor.storeId}
         roleName={actor.roleName}
         ordersHref="/till"
+        staffId={actor.id}
+        canHandleReadyOrders={
+          actor.isSuperAdmin ||
+          actor.permissions.has('orders.serve') ||
+          actor.permissions.has('orders.dispatch') ||
+          actor.permissions.has('till.use')
+        }
+        screenType="till"
       />
       <TillWorkspace
         data={data}

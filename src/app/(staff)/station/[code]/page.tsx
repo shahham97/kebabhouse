@@ -60,6 +60,14 @@ export default async function KitchenStationPage({
         storeId={actor.storeId}
         roleName={actor.roleName}
         ordersHref={`/station/${code}`}
+        staffId={actor.id}
+        canHandleReadyOrders={
+          actor.isSuperAdmin ||
+          actor.permissions.has('orders.serve') ||
+          actor.permissions.has('orders.dispatch') ||
+          actor.permissions.has('till.use')
+        }
+        screenType="kitchen"
       />
       <StationKdsBoard
         data={data}

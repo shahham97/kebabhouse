@@ -33,6 +33,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         storeId={actor.storeId}
         roleName={actor.roleName}
         ordersHref="/admin/orders"
+        staffId={actor.id}
+        canHandleReadyOrders={
+          actor.isSuperAdmin ||
+          actor.permissions.has('orders.serve') ||
+          actor.permissions.has('orders.dispatch') ||
+          actor.permissions.has('till.use') ||
+          actor.permissions.has('orders.view')
+        }
+        screenType="admin"
       />
       {children}
     </AdminShell>

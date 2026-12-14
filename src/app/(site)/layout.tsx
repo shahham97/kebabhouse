@@ -38,6 +38,15 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           storeId={staff.storeId}
           roleName={staff.roleName}
           ordersHref={staffOrdersHref}
+          staffId={staff.id}
+          canHandleReadyOrders={
+            staff.isSuperAdmin ||
+            staff.permissions.has('orders.serve') ||
+            staff.permissions.has('orders.dispatch') ||
+            staff.permissions.has('till.use') ||
+            staff.permissions.has('orders.view')
+          }
+          screenType="storefront"
         />
       )}
       <div className="flex min-h-screen flex-col bg-cream text-char">

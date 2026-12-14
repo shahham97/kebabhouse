@@ -15,6 +15,8 @@ export interface RealtimeEvent {
     itemCount?: number;
     customerName?: string;
     email?: string;
+    actorId?: string;
+    actorName?: string;
   };
   at: number;
 }

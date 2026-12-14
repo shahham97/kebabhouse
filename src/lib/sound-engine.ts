@@ -6,6 +6,7 @@
  *  1. playAddToCartSound()         -> Crisp warm marimba pop (D5 -> A5)
  *  2. playOrderPlacedSound()       -> Warm celebratory chord arpeggio (F4 -> A4 -> C5 -> F5)
  *  3. playIncomingOrderAlertSound() -> Distinct kitchen/service bell double-chime (B5 -> E6)
+ *  4. playOrderReadyAlertSound()   -> Distinct pass-counter ready alarm (C6 -> E6 -> G6 -> C7 pulse)
  */
 
 const STAFF_MUTE_STORAGE_KEY = 'sk_staff_alert_muted_v1';
@@ -243,6 +244,47 @@ export function playIncomingOrderAlertSound(force = false): boolean {
       type: 'sine',
       attack: 0.006,
     });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Distinct pass-counter "Order Ready" alarm for on-duty handoff/service staff.
+ * Unmistakably different in rhythm, timbre, and pitch from the incoming-order bell:
+ * bright ascending 4-note triad fanfare (C6 -> E6 -> G6 -> C7) followed by a crisp
+ * two-pulse confirmation chime (G6 -> C7) to alert the staff member on duty.
+ */
+export function playOrderReadyAlertSound(force = false): boolean {
+  if (!force && isStaffAlertMuted()) return false;
+  const ctx = getOrCreateAudioContext();
+  if (!ctx) return false;
+
+  try {
+    const now = ctx.currentTime;
+    const sequence = [
+      // First bright ascending pass-counter alert
+      { freq: 1046.5, offset: 0.0, dur: 0.16, gain: 0.17, type: 'triangle' as OscillatorType }, // C6
+      { freq: 1318.51, offset: 0.11, dur: 0.16, gain: 0.17, type: 'triangle' as OscillatorType }, // E6
+      { freq: 1567.98, offset: 0.22, dur: 0.18, gain: 0.18, type: 'sine' as OscillatorType }, // G6
+      { freq: 2093.0, offset: 0.34, dur: 0.28, gain: 0.16, type: 'sine' as OscillatorType }, // C7
+      // Crisp second confirmation pulse so it stands out in a busy shop
+      { freq: 1567.98, offset: 0.56, dur: 0.16, gain: 0.17, type: 'triangle' as OscillatorType }, // G6
+      { freq: 2093.0, offset: 0.68, dur: 0.38, gain: 0.19, type: 'sine' as OscillatorType }, // C7
+      { freq: 1046.5, offset: 0.68, dur: 0.34, gain: 0.08, type: 'sine' as OscillatorType }, // C6 harmonic body
+    ];
+
+    for (const note of sequence) {
+      playTone(ctx, {
+        freq: note.freq,
+        startTime: now + note.offset,
+        duration: note.dur,
+        gainPeak: note.gain,
+        type: note.type,
+        attack: 0.004,
+      });
+    }
     return true;
   } catch {
     return false;
