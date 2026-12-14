@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { db } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -25,6 +26,32 @@ export async function GET(
     return NextResponse.json({ error: 'Invalid filename' }, { status: 400 });
   }
 
+  const securityHeaders = {
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+  };
+
+  // Primary: serve from DB MediaAsset (works across Vercel serverless & VPS)
+  try {
+    const asset = await db.mediaAsset.findUnique({
+      where: { filename },
+      select: { data: true, mimeType: true },
+    });
+    if (asset) {
+      return new NextResponse(new Uint8Array(asset.data), {
+        status: 200,
+        headers: {
+          'Content-Type': asset.mimeType,
+          ...securityHeaders,
+        },
+      });
+    }
+  } catch (err) {
+    console.error('[api/uploads] DB lookup failed:', err);
+  }
+
+  // Fallback: legacy local public/uploads file if present
   const ext = path.extname(filename).toLowerCase();
   const contentType = EXT_TO_MIME[ext];
   if (!contentType) {
@@ -38,8 +65,7 @@ export async function GET(
       status: 200,
       headers: {
         'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=31536000, immutable',
-        'X-Content-Type-Options': 'nosniff',
+        ...securityHeaders,
       },
     });
   } catch {

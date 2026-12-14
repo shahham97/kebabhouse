@@ -1,78 +1,104 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import crypto from 'node:crypto';
 import { getStaffActor } from '@/lib/auth';
 import { writeAudit } from '@/lib/audit';
+import { db } from '@/lib/db';
+import {
+  MAX_IMAGE_UPLOAD_BYTES,
+  validateImageUploadBuffer,
+} from '@/lib/image-validation';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
-
-const MIME_TO_EXT: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/jpg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-  'image/avif': 'avif',
-};
-
 export async function POST(req: NextRequest) {
-  const actor = await getStaffActor();
-  if (!actor) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  const canUpload =
-    actor.isSuperAdmin ||
-    actor.permissions.has('catalog.manage') ||
-    actor.permissions.has('cms.manage') ||
-    actor.permissions.has('deals.manage');
-  if (!canUpload) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-  }
-
-  let formData: FormData;
   try {
-    formData = await req.formData();
-  } catch {
-    return NextResponse.json({ error: 'Invalid multipart form data' }, { status: 400 });
-  }
+    const actor = await getStaffActor();
+    if (!actor) {
+      return NextResponse.json(
+        { ok: false, error: 'Your admin session expired. Please sign in again.' },
+        { status: 401 }
+      );
+    }
 
-  const file = formData.get('file');
-  if (!(file instanceof File)) {
-    return NextResponse.json({ error: 'No image file provided' }, { status: 400 });
-  }
+    const canUpload =
+      actor.isSuperAdmin ||
+      actor.permissions.has('catalog.manage') ||
+      actor.permissions.has('cms.manage') ||
+      actor.permissions.has('deals.manage');
+    if (!canUpload) {
+      return NextResponse.json(
+        { ok: false, error: 'You do not have permission to upload images.' },
+        { status: 403 }
+      );
+    }
 
-  const ext = MIME_TO_EXT[file.type.toLowerCase()];
-  if (!ext) {
+    let formData: FormData;
+    try {
+      formData = await req.formData();
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: 'Invalid upload request. Please select an image file and try again.' },
+        { status: 400 }
+      );
+    }
+
+    const file = formData.get('file');
+    if (!(file instanceof File)) {
+      return NextResponse.json(
+        { ok: false, error: 'No image file was received.' },
+        { status: 400 }
+      );
+    }
+
+    if (file.size <= 0) {
+      return NextResponse.json(
+        { ok: false, error: 'Selected image file is empty.' },
+        { status: 400 }
+      );
+    }
+
+    if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { ok: false, error: 'Image is too large (max 5 MB). Please choose a smaller photo.' },
+        { status: 413 }
+      );
+    }
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const validation = validateImageUploadBuffer(bytes, MAX_IMAGE_UPLOAD_BYTES);
+    if (!validation.ok) {
+      return NextResponse.json({ ok: false, error: validation.error }, { status: 400 });
+    }
+
+    const { mimeType, ext } = validation.info;
+    const safeName = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+    const safeOriginalName = (file.name || `upload.${ext}`).replace(/[^\w.\- ()]/g, '').slice(0, 180);
+
+    await db.mediaAsset.create({
+      data: {
+        filename: safeName,
+        mimeType,
+        sizeBytes: bytes.byteLength,
+        originalName: safeOriginalName,
+        data: Buffer.from(bytes),
+      },
+    });
+
+    const url = `/api/uploads/${safeName}`;
+
+    await writeAudit(actor, 'admin.media.upload', {
+      entity: 'media',
+      entityId: safeName,
+      after: { url, originalName: safeOriginalName, sizeBytes: bytes.byteLength, mimeType },
+    });
+
+    return NextResponse.json({ ok: true, url, mimeType, sizeBytes: bytes.byteLength });
+  } catch (err) {
+    console.error('[admin/upload] Upload failed:', err);
     return NextResponse.json(
-      { error: 'Unsupported image format. Please upload JPG, PNG, WebP, GIF, or AVIF.' },
-      { status: 400 }
+      { ok: false, error: 'Server error while saving image. Please try again.' },
+      { status: 500 }
     );
   }
-
-  if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
-    return NextResponse.json(
-      { error: 'Image must be between 1 byte and 5 MB.' },
-      { status: 400 }
-    );
-  }
-
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const safeName = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
-  const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
-  await mkdir(uploadsDir, { recursive: true });
-  await writeFile(path.join(uploadsDir, safeName), bytes);
-
-  const url = `/api/uploads/${safeName}`;
-
-  await writeAudit(actor, 'admin.media.upload', {
-    entity: 'media',
-    entityId: safeName,
-    after: { url, originalName: file.name, sizeBytes: file.size, mimeType: file.type },
-  });
-
-  return NextResponse.json({ ok: true, url });
 }

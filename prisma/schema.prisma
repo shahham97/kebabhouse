@@ -1328,3 +1328,15 @@ model MailCampaignRecipient {
   @@unique([campaignId, email])
   @@index([campaignId, status])
 }
+
+model MediaAsset {
+  id           String   @id @default(cuid())
+  filename     String   @unique
+  mimeType     String
+  sizeBytes    Int
+  originalName String   @default("")
+  data         Bytes    @db.MediumBlob
+  createdAt    DateTime @default(now()) @db.DateTime(3)
+
+  @@index([createdAt])
+}
