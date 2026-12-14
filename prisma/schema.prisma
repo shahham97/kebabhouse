@@ -1195,6 +1195,7 @@ model AuditLog {
 model AuthDeviceLockout {
   id                     String    @id @default(cuid())
   deviceKey              String    @unique
+  ipUaHash               String    @default("") @db.VarChar(64)
   deviceLabel            String    @default("") @db.VarChar(200)
   ip                     String    @default("")
   userAgent              String    @default("") @db.VarChar(500)
@@ -1218,6 +1219,7 @@ model AuthDeviceLockout {
   createdAt              DateTime  @default(now()) @db.DateTime(3)
   updatedAt              DateTime  @updatedAt @db.DateTime(3)
 
+  @@index([ipUaHash])
   @@index([lockedUntil])
   @@index([ip])
   @@index([updatedAt])

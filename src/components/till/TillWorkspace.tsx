@@ -16,7 +16,6 @@ import {
   Clock,
   CreditCard,
   Flame,
-  LayoutDashboard,
   LogOut,
   MapPin,
   Minus,
@@ -927,16 +926,6 @@ export function TillWorkspace({
               >
                 <ChefHat className="h-3.5 w-3.5 text-saffron" />
                 Kitchen KDS
-              </Link>
-            )}
-
-            {staff.canViewAdmin && (
-              <Link
-                href="/admin"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-char-soft hover:bg-cream/15 border border-cream/15 px-3 py-1.5 text-xs font-bold text-cream transition-colors"
-              >
-                <LayoutDashboard className="h-3.5 w-3.5 text-saffron" />
-                Admin
               </Link>
             )}
 

@@ -12,6 +12,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!actor) {
     redirect('/admin/login');
   }
+  if (!actor.isSuperAdmin && !actor.permissions.has('dashboard.view')) {
+    redirect('/staff/login');
+  }
 
   const featureConfig = await getStoreFeatureConfigForAdmin(actor.storeId);
 

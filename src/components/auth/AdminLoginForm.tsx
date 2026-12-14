@@ -343,12 +343,12 @@ export function AdminLoginForm({
         </div>
 
         <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-smoke">
-          <Link href="/staff/login" className="font-semibold text-ember hover:underline">
-            Till / Kitchen Staff Login →
-          </Link>
-          <Link href="/account/login" className="hover:text-char transition">
-            Customer Account
-          </Link>
+          <span className="text-[11px] text-smoke/80">
+            Protected by 3-strike device lockout
+          </span>
+          <span className="font-mono text-[11px] text-smoke/70">
+            Owner &amp; Admin Only
+          </span>
         </div>
       </div>
     </div>

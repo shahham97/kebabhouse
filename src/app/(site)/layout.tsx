@@ -17,11 +17,9 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   ]);
 
   const staffOrdersHref =
-    staff && (staff.isSuperAdmin || staff.permissions.has('orders.view'))
-      ? '/admin/orders'
-      : staff && staff.permissions.has('till.use')
-        ? '/till'
-        : '/station/all';
+    staff && (staff.isSuperAdmin || staff.permissions.has('till.use') || staff.permissions.has('orders.view'))
+      ? '/till'
+      : '/station/all';
 
   return (
     <CartProvider

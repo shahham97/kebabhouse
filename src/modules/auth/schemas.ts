@@ -30,14 +30,18 @@ export function resolveStaffPortalAccess(args: {
     return { allowed: true, redirectTo: '/admin' };
   }
 
-  // Operational staff portal (/staff/login)
+  // Operational staff portal (/staff/login) — NEVER routes to /admin
   if (args.permissions.has('till.use') || args.isSuperAdmin) {
     return { allowed: true, redirectTo: '/till' };
   }
   if (args.permissions.has('kitchen.view') || args.permissions.has('kitchen.prepare')) {
     return { allowed: true, redirectTo: '/station/all' };
   }
-  return { allowed: true, redirectTo: '/admin' };
+  return {
+    allowed: false,
+    reason: 'This account does not have Till or Kitchen portal permissions.',
+    suggestedRoute: '/staff/login',
+  };
 }
 
 /** Shared Zod schema for Admin & Staff login forms (client + server). */

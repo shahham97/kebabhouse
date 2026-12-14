@@ -2,12 +2,29 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   isAdminSubdomainHost,
   isLocalDevHost,
-  resolveAdminPortalOrigin,
 } from '@/lib/security-policy';
 
 const DEVICE_ID_COOKIE = 'sk_device_id';
 const ADMIN_COOKIE = 'sk_admin_session';
-const STAFF_COOKIE = 'sk_staff_session';
+
+const ADMIN_SUBPATHS = new Set([
+  '/orders',
+  '/stations',
+  '/catalog',
+  '/inventory',
+  '/purchasing',
+  '/deals',
+  '/customers',
+  '/mail',
+  '/billing',
+  '/finance',
+  '/cms',
+  '/staff',
+  '/roles',
+  '/security-audit',
+  '/audit',
+  '/settings',
+]);
 
 function bytesToHex(bytes: Uint8Array): string {
   let out = '';
@@ -59,18 +76,18 @@ export async function middleware(req: NextRequest) {
   const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || '';
   const isAdminHost = isAdminSubdomainHost(host);
 
-  // 1. Admin subdomain (e.g., admin.starkebabhouse.com.au or admin.localhost:3000)
+  // 1. Dedicated Admin subdomain (e.g., admin.starkebabhouse.com.au or admin.localhost:3000)
   if (isAdminHost) {
     let res: NextResponse;
 
     if (pathname === '/' || pathname === '') {
-      const hasAdminOrStaffCookie = Boolean(
-        req.cookies.get(ADMIN_COOKIE)?.value || req.cookies.get(STAFF_COOKIE)?.value
-      );
-      const target = hasAdminOrStaffCookie ? '/admin' : '/admin/login';
+      const hasAdminCookie = Boolean(req.cookies.get(ADMIN_COOKIE)?.value);
+      const target = hasAdminCookie ? '/admin' : '/admin/login';
       res = NextResponse.rewrite(new URL(`${target}${search}`, req.url));
     } else if (pathname === '/login') {
       res = NextResponse.rewrite(new URL(`/admin/login${search}`, req.url));
+    } else if (ADMIN_SUBPATHS.has(pathname)) {
+      res = NextResponse.rewrite(new URL(`/admin${pathname}${search}`, req.url));
     } else {
       res = NextResponse.next();
     }
@@ -80,19 +97,27 @@ export async function middleware(req: NextRequest) {
     return ensureDeviceCookie(req, res);
   }
 
-  // 2. Main domain (starkebabhouse.com.au / www.starkebabhouse.com.au)
-  // Redirect /admin* to the dedicated admin subdomain in production (or when explicitly enforced)
+  // 2. Main public & staff domain (starkebabhouse.com.au / www.starkebabhouse.com.au)
+  // Completely hide & block /admin* and /api/admin* with 404 Not Found in production
+  // (never redirect to or expose the admin subdomain from the main domain).
   const enforceSubdomain =
     process.env.ENFORCE_ADMIN_SUBDOMAIN === 'true' || !isLocalDevHost(host);
 
   if (
     enforceSubdomain &&
-    (pathname === '/admin' || pathname.startsWith('/admin/'))
+    (pathname === '/admin' ||
+      pathname.startsWith('/admin/') ||
+      pathname === '/api/admin' ||
+      pathname.startsWith('/api/admin/'))
   ) {
-    const adminOrigin = resolveAdminPortalOrigin(host);
-    const targetPath = pathname === '/admin/login' ? '/admin/login' : pathname;
-    const redirectUrl = `${adminOrigin}${targetPath}${search}`;
-    return NextResponse.redirect(redirectUrl, 307);
+    return new NextResponse('Not Found', {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Cache-Control': 'no-store',
+      },
+    });
   }
 
   const res = NextResponse.next();
