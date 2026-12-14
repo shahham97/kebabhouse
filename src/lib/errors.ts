@@ -5,7 +5,8 @@ export class DomainError extends Error {
   constructor(
     public code: 'NOT_FOUND' | 'FORBIDDEN' | 'UNAUTHORIZED' | 'CONFLICT' | 'VALIDATION' | 'RATE_LIMITED',
     message: string,
-    public fieldErrors?: Record<string, string[]>
+    public fieldErrors?: Record<string, string[]>,
+    public meta?: Record<string, unknown>
   ) {
     super(message);
     this.name = 'DomainError';
@@ -43,8 +44,11 @@ export class ValidationError extends DomainError {
 }
 
 export class RateLimitedError extends DomainError {
-  constructor(msg = 'Too many attempts — please wait and try again') {
-    super('RATE_LIMITED', msg);
+  constructor(
+    msg = 'Too many attempts — please wait and try again',
+    meta?: Record<string, unknown>
+  ) {
+    super('RATE_LIMITED', msg, undefined, meta);
   }
 }
 
@@ -53,6 +57,7 @@ export type ActionError = {
   message: string;
   requestId: string;
   fieldErrors?: Record<string, string[]>;
+  meta?: Record<string, unknown>;
 };
 
 export type ActionResult<T> =
@@ -70,6 +75,7 @@ export function toActionError(err: unknown): { ok: false; error: ActionError } {
         message: err.message,
         requestId,
         fieldErrors: err.fieldErrors,
+        ...(err.meta ? { meta: err.meta } : {}),
       },
     };
   }

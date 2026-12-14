@@ -3,10 +3,33 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Delete, KeyRound, Lock, Mail, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Delete, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { staffLoginAction, staffPinLoginAction } from '@/modules/till/actions';
 import { staffLoginSchema } from '@/modules/auth/schemas';
+import {
+  DeviceLockoutScreen,
+  type LockoutScreenState,
+} from '@/components/auth/DeviceLockoutScreen';
 import type { InitialLockoutBanner } from '@/components/auth/AdminLoginForm';
+
+function extractLockoutState(
+  message: string,
+  meta?: Record<string, unknown>
+): LockoutScreenState {
+  return {
+    locked: true,
+    lockedUntilIso:
+      typeof meta?.lockedUntilIso === 'string'
+        ? meta.lockedUntilIso
+        : new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    durationLabel:
+      typeof meta?.durationLabel === 'string' ? meta.durationLabel : '30 minutes',
+    lockoutLevel: typeof meta?.lockoutLevel === 'number' ? meta.lockoutLevel : 1,
+    ip: typeof meta?.ip === 'string' ? meta.ip : undefined,
+    reason: typeof meta?.reason === 'string' ? meta.reason : message,
+    message,
+  };
+}
 
 const DEMO_ACCOUNTS = [
   {
@@ -36,18 +59,19 @@ export function StaffLoginForm({
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [lockedMessage, setLockedMessage] = useState<string | null>(
-    initialLockout?.locked
-      ? `This device is locked for ${initialLockout.durationLabel} (${initialLockout.remainingText} remaining) due to repeated failed attempts.`
-      : null
+  const [lockoutState, setLockoutState] = useState<LockoutScreenState | null>(
+    initialLockout?.locked ? initialLockout : null
   );
   const [isPending, startTransition] = useTransition();
 
-  const isLocked = Boolean(lockedMessage);
+  if (lockoutState?.locked) {
+    return <DeviceLockoutScreen lockout={lockoutState} portalLabel="Staff Portal" />;
+  }
+
+  const isLocked = false;
 
   function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (isLocked) return;
     setError(null);
     const parsed = staffLoginSchema.safeParse({ email, password, portal: 'staff' });
     if (!parsed.success) {
@@ -58,7 +82,8 @@ export function StaffLoginForm({
       const res = await staffLoginAction({ email, password, portal: 'staff' });
       if (!res.ok) {
         if (res.error.code === 'RATE_LIMITED') {
-          setLockedMessage(res.error.message);
+          setLockoutState(extractLockoutState(res.error.message, res.error.meta));
+          return;
         }
         setError(res.error.message);
         return;
@@ -69,13 +94,15 @@ export function StaffLoginForm({
   }
 
   function submitPin(nextPin: string) {
-    if (isLocked || nextPin.length < 4) return;
+    if (nextPin.length < 4) return;
     setError(null);
     startTransition(async () => {
       const res = await staffPinLoginAction({ pin: nextPin, portal: 'staff' });
       if (!res.ok) {
         if (res.error.code === 'RATE_LIMITED') {
-          setLockedMessage(res.error.message);
+          setLockoutState(extractLockoutState(res.error.message, res.error.meta));
+          setPin('');
+          return;
         }
         setError(res.error.message);
         setPin('');
@@ -87,13 +114,13 @@ export function StaffLoginForm({
   }
 
   function handleDigit(digit: string) {
-    if (isPending || isLocked || pin.length >= 6) return;
+    if (isPending || pin.length >= 6) return;
     setPin((prev) => `${prev}${digit}`);
     setError(null);
   }
 
   function handleBackspace() {
-    if (isPending || isLocked) return;
+    if (isPending) return;
     setPin((prev) => prev.slice(0, -1));
     setError(null);
   }
@@ -135,21 +162,7 @@ export function StaffLoginForm({
       </div>
 
       <div className="p-6">
-        {lockedMessage && (
-          <div
-            role="alert"
-            data-testid="device-lockout-banner"
-            className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-400 bg-red-100 px-4 py-3 text-sm font-semibold text-red-900"
-          >
-            <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-red-700" />
-            <div>
-              <p className="font-bold">Device Temporarily Locked</p>
-              <p className="mt-0.5 text-xs font-medium text-red-800">{lockedMessage}</p>
-            </div>
-          </div>
-        )}
-
-        {error && !lockedMessage && (
+        {error && (
           <div
             role="alert"
             className="mb-4 rounded-xl border border-chilli/30 bg-chilli/10 px-3.5 py-2.5 text-sm font-medium text-chilli"

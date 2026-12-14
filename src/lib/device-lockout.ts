@@ -94,13 +94,22 @@ export function verifySignedDeviceId(cookieValue: string | undefined): string | 
   return null;
 }
 
+function normalizeIp(raw: string | null | undefined): string {
+  const s = (raw || '').trim();
+  if (!s) return '';
+  // Strip IPv6-mapped IPv4 prefix (e.g. ::ffff:203.0.113.5 -> 203.0.113.5)
+  const stripped = s.replace(/^::ffff:/i, '');
+  return stripped.toLowerCase();
+}
+
 export async function readClientIpAndUa(): Promise<{ ip: string; userAgent: string }> {
   try {
     const h = await headers();
-    const cfIp = h.get('cf-connecting-ip')?.trim();
-    const realIp = h.get('x-real-ip')?.trim();
-    const fwdIp = h.get('x-forwarded-for')?.split(',')[0]?.trim();
-    const ip = cfIp || realIp || fwdIp || '127.0.0.1';
+    const cfIp = normalizeIp(h.get('cf-connecting-ip'));
+    const vercelIp = normalizeIp(h.get('x-vercel-forwarded-for')?.split(',')[0]);
+    const realIp = normalizeIp(h.get('x-real-ip'));
+    const fwdIp = normalizeIp(h.get('x-forwarded-for')?.split(',')[0]);
+    const ip = cfIp || vercelIp || realIp || fwdIp || '127.0.0.1';
     const userAgent = (h.get('user-agent') || '').slice(0, 500);
     return { ip, userAgent };
   } catch {
@@ -168,22 +177,26 @@ export async function resolveDeviceIdentity(options?: {
 }
 
 /**
- * Finds any matching lockout record for this device by EITHER signed cookie `deviceKey`
- * OR `ipUaHash` (so Incognito windows & cookie-cleared tabs on the same device share the
- * exact same lockout state and failure counter).
+ * Finds any matching lockout record for this device by EITHER signed cookie `deviceKey`,
+ * `ipUaHash`, OR the device's physical `ip` address — so switching tabs, opening Incognito,
+ * opening another browser profile, or switching browsers (Chrome -> Edge/Firefox) on the
+ * same device/IP cannot bypass the lockout timer.
  */
 async function findMatchingLockoutRecord(
   identity: DeviceIdentity
 ): Promise<AuthDeviceLockout | null> {
+  const orConditions: Prisma.AuthDeviceLockoutWhereInput[] = [
+    { deviceKey: identity.deviceKey },
+    { ipUaHash: identity.ipUaHash },
+  ];
+  if (identity.ip) {
+    orConditions.push({ ip: identity.ip });
+  }
+
   const candidates = await db.authDeviceLockout.findMany({
-    where: {
-      OR: [
-        { deviceKey: identity.deviceKey },
-        { ipUaHash: identity.ipUaHash },
-      ],
-    },
+    where: { OR: orConditions },
     orderBy: [{ updatedAt: 'desc' }],
-    take: 5,
+    take: 10,
   });
 
   if (candidates.length === 0) return null;
@@ -227,7 +240,14 @@ export async function assertDeviceNotLocked(): Promise<DeviceIdentity> {
     const remaining = formatRemainingLockout(row.lockedUntil, now);
     const durationText = formatLockoutDuration(row.lastLockoutDurationMin || 30);
     throw new RateLimitedError(
-      `This device is locked for ${durationText} due to too many failed login attempts. Try again in ${remaining}, or ask the Admin to unlock this device.`
+      `This device is locked for ${durationText} due to too many failed login attempts. Try again in ${remaining}, or ask the Admin to unlock this device.`,
+      {
+        lockedUntilIso: row.lockedUntil.toISOString(),
+        durationLabel: durationText,
+        lockoutLevel: row.lockoutLevel || 1,
+        ip: row.ip || identity.ip,
+        reason: row.lastLockoutReason || 'Too many failed login attempts',
+      }
     );
   }
 
@@ -256,6 +276,7 @@ export async function recordFailedLoginAttempt(args: {
   durationMin?: number;
   lockoutLevel?: number;
   breakdown?: string;
+  ip?: string;
   remainingAttempts: number;
   failedAttempts: number;
 }> {
@@ -270,7 +291,14 @@ export async function recordFailedLoginAttempt(args: {
     const remaining = formatRemainingLockout(existing.lockedUntil, now);
     const durationText = formatLockoutDuration(existing.lastLockoutDurationMin || 30);
     throw new RateLimitedError(
-      `This device is locked for ${durationText} due to too many failed login attempts. Try again in ${remaining}, or ask the Admin to unlock this device.`
+      `This device is locked for ${durationText} due to too many failed login attempts. Try again in ${remaining}, or ask the Admin to unlock this device.`,
+      {
+        lockedUntilIso: existing.lockedUntil.toISOString(),
+        durationLabel: durationText,
+        lockoutLevel: existing.lockoutLevel || 1,
+        ip: existing.ip || identity.ip,
+        reason: existing.lastLockoutReason || 'Too many failed login attempts',
+      }
     );
   }
 
@@ -429,6 +457,7 @@ export async function recordFailedLoginAttempt(args: {
       durationMin,
       lockoutLevel: nextLevel,
       breakdown,
+      ip: identity.ip,
       remainingAttempts: 0,
       failedAttempts: nextFailed,
     };
@@ -478,14 +507,16 @@ export async function recordFailedLoginAttempt(args: {
 
 export async function recordSuccessfulLoginOnDevice(): Promise<void> {
   const identity = await resolveDeviceIdentity({ allowSetCookie: true });
+  const orConditions: Prisma.AuthDeviceLockoutWhereInput[] = [
+    { deviceKey: identity.deviceKey },
+    { ipUaHash: identity.ipUaHash },
+  ];
+  if (identity.ip) {
+    orConditions.push({ ip: identity.ip });
+  }
   await db.authDeviceLockout
     .updateMany({
-      where: {
-        OR: [
-          { deviceKey: identity.deviceKey },
-          { ipUaHash: identity.ipUaHash },
-        ],
-      },
+      where: { OR: orConditions },
       data: {
         failedAttempts: 0,
         wrongPasswordCount: 0,
@@ -509,13 +540,12 @@ export async function unlockDeviceLockoutRecord(
   }
 
   const now = new Date();
+  const orConditions: Prisma.AuthDeviceLockoutWhereInput[] = [{ id: existing.id }];
+  if (existing.ipUaHash) orConditions.push({ ipUaHash: existing.ipUaHash });
+  if (existing.ip) orConditions.push({ ip: existing.ip });
+
   await db.authDeviceLockout.updateMany({
-    where: {
-      OR: [
-        { id: existing.id },
-        ...(existing.ipUaHash ? [{ ipUaHash: existing.ipUaHash }] : []),
-      ],
-    },
+    where: { OR: orConditions },
     data: {
       lockedUntil: null,
       failedAttempts: 0,

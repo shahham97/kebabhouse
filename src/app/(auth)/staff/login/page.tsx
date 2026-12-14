@@ -22,8 +22,9 @@ export default async function StaffLoginPortalPage() {
     ? {
         locked: true,
         lockedUntilIso: lockout.lockedUntil?.toISOString() ?? null,
-        remainingText: lockout.remainingText,
         durationLabel: formatLockoutDuration(lockout.lastLockoutDurationMin || 30),
+        lockoutLevel: lockout.lockoutLevel || 1,
+        ip: lockout.ip,
         reason: lockout.lastLockoutReason,
       }
     : null;

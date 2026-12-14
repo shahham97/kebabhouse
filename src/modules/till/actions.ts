@@ -82,8 +82,16 @@ export const staffLoginAction = defineAction({
         reason: 'Account not found or inactive',
       });
       if (fail.lockedNow) {
+        const durationLabel = formatLockoutDuration(fail.durationMin ?? 30);
         throw new RateLimitedError(
-          `Device locked for ${formatLockoutDuration(fail.durationMin ?? 30)} after ${fail.breakdown}. Admin has been notified.`
+          `Device locked for ${durationLabel} after ${fail.breakdown}. Admin has been notified.`,
+          {
+            lockedUntilIso: fail.lockedUntil?.toISOString() ?? null,
+            durationLabel,
+            lockoutLevel: fail.lockoutLevel ?? 1,
+            ip: fail.ip ?? device.ip,
+            reason: fail.breakdown ?? 'Too many failed login attempts',
+          }
         );
       }
       throw new UnauthorizedError(
@@ -100,8 +108,16 @@ export const staffLoginAction = defineAction({
         reason: 'Wrong password',
       });
       if (fail.lockedNow) {
+        const durationLabel = formatLockoutDuration(fail.durationMin ?? 30);
         throw new RateLimitedError(
-          `Device locked for ${formatLockoutDuration(fail.durationMin ?? 30)} after ${fail.breakdown}. Admin has been notified.`
+          `Device locked for ${durationLabel} after ${fail.breakdown}. Admin has been notified.`,
+          {
+            lockedUntilIso: fail.lockedUntil?.toISOString() ?? null,
+            durationLabel,
+            lockoutLevel: fail.lockoutLevel ?? 1,
+            ip: fail.ip ?? device.ip,
+            reason: fail.breakdown ?? 'Too many failed login attempts',
+          }
         );
       }
       throw new UnauthorizedError(
@@ -217,8 +233,16 @@ export const staffPinLoginAction = defineAction({
         reason: 'Wrong PIN',
       });
       if (fail.lockedNow) {
+        const durationLabel = formatLockoutDuration(fail.durationMin ?? 30);
         throw new RateLimitedError(
-          `Device locked for ${formatLockoutDuration(fail.durationMin ?? 30)} after ${fail.breakdown}. Admin has been notified.`
+          `Device locked for ${durationLabel} after ${fail.breakdown}. Admin has been notified.`,
+          {
+            lockedUntilIso: fail.lockedUntil?.toISOString() ?? null,
+            durationLabel,
+            lockoutLevel: fail.lockoutLevel ?? 1,
+            ip: fail.ip ?? device.ip,
+            reason: fail.breakdown ?? 'Too many failed login attempts',
+          }
         );
       }
       throw new UnauthorizedError(
