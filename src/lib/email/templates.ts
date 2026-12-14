@@ -830,3 +830,126 @@ export function renderSupportForwardEmail(args: {
   const text = `${args.storeName} Support Inquiry\nFrom: ${displaySender}\nSubject: ${args.subject}\n\n${args.textBody}\n\nReply in Admin Portal: ${args.adminMailUrl}`;
   return { subject, html, text };
 }
+
+export interface SecurityLockoutEmailArgs {
+  storeName: string;
+  ip: string;
+  deviceLabel: string;
+  deviceKeyShort: string;
+  userAgent: string;
+  durationLabel: string;
+  lockoutLevel: number;
+  lockedUntilFormatted: string;
+  occurredAtFormatted: string;
+  wrongPasswordCount: number;
+  wrongPinCount: number;
+  failureBreakdown: string;
+  portal: string;
+  attemptedEmails: string[];
+  securityAuditUrl: string;
+}
+
+export function renderSecurityLockoutEmail(
+  args: SecurityLockoutEmailArgs
+): { subject: string; html: string; text: string } {
+  const portalLabel = args.portal === 'admin' ? 'Admin Portal' : 'Staff Portal';
+  const subject = `[SECURITY ALERT] Device Locked (IP ${args.ip || 'unknown'}) — ${args.durationLabel} Lockout`;
+  const emailsLine =
+    args.attemptedEmails.length > 0
+      ? args.attemptedEmails.join(', ')
+      : 'None provided (PIN pad attempts)';
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:20px;background:#F3ECE0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1D1815;">
+  <div style="max-width:620px;margin:0 auto;background:#FFFFFF;border:2px solid #B42318;border-radius:16px;overflow:hidden;">
+    <div style="background:#1D1815;padding:20px 24px;border-bottom:3px solid #C8401E;">
+      <div style="font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:#F4A62A;">
+        ${escapeHtml(args.storeName)} &middot; Security Alert
+      </div>
+      <h1 style="margin:6px 0 0 0;font-size:20px;color:#FAF6EE;line-height:1.3;">
+        Device Automatically Locked After Repeated Failed Logins
+      </h1>
+    </div>
+
+    <div style="padding:24px;">
+      <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:14px 16px;margin-bottom:18px;">
+        <div style="font-size:13px;font-weight:700;color:#991B1B;">
+          Strike #${args.lockoutLevel} &mdash; Locked for ${escapeHtml(args.durationLabel)}
+        </div>
+        <div style="font-size:13px;color:#7F1D1D;margin-top:4px;">
+          ${escapeHtml(args.failureBreakdown)}
+        </div>
+      </div>
+
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:18px;">
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#5D514A;width:40%;font-weight:600;">Device IP Address</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;font-family:monospace;font-weight:700;color:#1D1815;">${escapeHtml(args.ip || 'Unknown')}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#5D514A;font-weight:600;">Device / Browser</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#1D1815;">${escapeHtml(args.deviceLabel)} (${escapeHtml(args.deviceKeyShort)})</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#5D514A;font-weight:600;">Target Portal</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#1D1815;">${escapeHtml(portalLabel)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#5D514A;font-weight:600;">Wrong Entries Breakdown</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#1D1815;">${args.wrongPasswordCount} wrong password/credentials, ${args.wrongPinCount} wrong PIN</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#5D514A;font-weight:600;">Attempted Account(s)</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;font-family:monospace;color:#1D1815;">${escapeHtml(emailsLine)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#5D514A;font-weight:600;">Locked At</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#1D1815;">${escapeHtml(args.occurredAtFormatted)}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;color:#5D514A;font-weight:600;">Locked Until</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #EFE7DA;font-weight:700;color:#B42318;">${escapeHtml(args.lockedUntilFormatted)}</td>
+        </tr>
+      </table>
+
+      <p style="margin:0 0 16px 0;font-size:12px;color:#5D514A;line-height:1.5;">
+        Only this specific device/browser profile has been locked; valid staff accounts remain accessible from other authorized devices. If this was a legitimate staff member, you can unlock the device immediately from the Security Audit tab.
+      </p>
+
+      <p style="margin:0 0 18px 0;">
+        <a href="${escapeHtml(args.securityAuditUrl)}" style="display:inline-block;background:#C8401E;color:#FAF6EE;text-decoration:none;font-size:13px;font-weight:700;padding:11px 20px;border-radius:999px;">
+          Open Security Audit &amp; Manage Lockouts &rarr;
+        </a>
+      </p>
+
+      <div style="font-size:11px;color:#8A7D74;border-top:1px solid #EFE7DA;padding-top:12px;word-break:break-all;">
+        User-Agent: ${escapeHtml(args.userAgent || 'Unknown')}
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  const text = [
+    `${args.storeName} — SECURITY ALERT: DEVICE LOCKED`,
+    `================================================`,
+    `Strike #${args.lockoutLevel} — Locked for ${args.durationLabel}`,
+    `Reason: ${args.failureBreakdown}`,
+    ``,
+    `Device IP Address: ${args.ip || 'Unknown'}`,
+    `Device / Browser: ${args.deviceLabel} (${args.deviceKeyShort})`,
+    `Target Portal: ${portalLabel}`,
+    `Wrong Entries: ${args.wrongPasswordCount} wrong password/credentials, ${args.wrongPinCount} wrong PIN`,
+    `Attempted Account(s): ${emailsLine}`,
+    `Locked At: ${args.occurredAtFormatted}`,
+    `Locked Until: ${args.lockedUntilFormatted}`,
+    `User-Agent: ${args.userAgent || 'Unknown'}`,
+    ``,
+    `Only this specific device has been locked. To review or unlock immediately:`,
+    args.securityAuditUrl,
+  ].join('\n');
+
+  return { subject, html, text };
+}

@@ -1,6 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { getStaffActor } from '@/lib/auth';
+import { checkDeviceLockoutStatus } from '@/lib/device-lockout';
+import { formatLockoutDuration } from '@/lib/security-policy';
 import { StaffLoginForm } from '@/components/till/StaffLoginForm';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +13,20 @@ export const metadata = {
 };
 
 export default async function StaffLoginPortalPage() {
-  const actor = await getStaffActor();
+  const [actor, lockout] = await Promise.all([
+    getStaffActor(),
+    checkDeviceLockoutStatus(),
+  ]);
+
+  const initialLockout = lockout.locked
+    ? {
+        locked: true,
+        lockedUntilIso: lockout.lockedUntil?.toISOString() ?? null,
+        remainingText: lockout.remainingText,
+        durationLabel: formatLockoutDuration(lockout.lastLockoutDurationMin || 30),
+        reason: lockout.lastLockoutReason,
+      }
+    : null;
 
   return (
     <main className="min-h-screen bg-char text-cream flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
@@ -76,7 +91,7 @@ export default async function StaffLoginPortalPage() {
           </div>
         )}
 
-        <StaffLoginForm />
+        <StaffLoginForm initialLockout={initialLockout} />
       </div>
     </main>
   );

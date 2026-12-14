@@ -10,6 +10,12 @@ import {
   type StaffActor,
 } from '@/lib/auth';
 import { writeAudit } from '@/lib/audit';
+import {
+  assertDeviceNotLocked,
+  recordFailedLoginAttempt,
+  recordSuccessfulLoginOnDevice,
+} from '@/lib/device-lockout';
+import { formatLockoutDuration } from '@/lib/security-policy';
 import { db } from '@/lib/db';
 import {
   ConflictError,
@@ -57,6 +63,9 @@ export const staffLoginAction = defineAction({
   audit: false,
   schema: staffLoginSchema,
   handler: async (input) => {
+    const portal = input.portal ?? 'staff';
+    const device = await assertDeviceNotLocked();
+
     const user = await db.staffUser.findUnique({
       where: { email: input.email.toLowerCase() },
       include: {
@@ -66,12 +75,38 @@ export const staffLoginAction = defineAction({
     });
 
     if (!user || !user.active) {
-      throw new UnauthorizedError('Invalid email or password');
+      const fail = await recordFailedLoginAttempt({
+        attemptType: 'password',
+        portal,
+        attemptedEmail: input.email,
+        reason: 'Account not found or inactive',
+      });
+      if (fail.lockedNow) {
+        throw new RateLimitedError(
+          `Device locked for ${formatLockoutDuration(fail.durationMin ?? 30)} after ${fail.breakdown}. Admin has been notified.`
+        );
+      }
+      throw new UnauthorizedError(
+        `Invalid email or password. ${fail.remainingAttempts} ${fail.remainingAttempts === 1 ? 'attempt' : 'attempts'} remaining before this device is locked.`
+      );
     }
 
     const valid = await verifySecret(input.password, user.passwordHash);
     if (!valid) {
-      throw new UnauthorizedError('Invalid email or password');
+      const fail = await recordFailedLoginAttempt({
+        attemptType: 'password',
+        portal,
+        attemptedEmail: input.email,
+        reason: 'Wrong password',
+      });
+      if (fail.lockedNow) {
+        throw new RateLimitedError(
+          `Device locked for ${formatLockoutDuration(fail.durationMin ?? 30)} after ${fail.breakdown}. Admin has been notified.`
+        );
+      }
+      throw new UnauthorizedError(
+        `Invalid email or password. ${fail.remainingAttempts} ${fail.remainingAttempts === 1 ? 'attempt' : 'attempts'} remaining before this device is locked.`
+      );
     }
 
     const permKeys = new Set<string>([
@@ -80,7 +115,7 @@ export const staffLoginAction = defineAction({
     ]);
 
     const access = resolveStaffPortalAccess({
-      portal: input.portal ?? 'staff',
+      portal,
       isSuperAdmin: user.role.isSystem,
       permissions: permKeys,
     });
@@ -88,12 +123,17 @@ export const staffLoginAction = defineAction({
       throw new ForbiddenError(access.reason);
     }
 
+    await recordSuccessfulLoginOnDevice();
+
     await db.staffUser.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date(), pinFailedCount: 0, pinLockedUntil: null },
     });
 
-    await createStaffSession(user.id, user.sessionVersion);
+    await createStaffSession(user.id, user.sessionVersion, {
+      deviceId: device.deviceKey,
+      portal,
+    });
 
     await writeAudit(
       {
@@ -114,7 +154,13 @@ export const staffLoginAction = defineAction({
         entity: 'auth',
         entityId: user.id,
         roleName: user.role.name,
-        after: { name: user.name, portal: input.portal ?? 'staff' },
+        after: {
+          name: user.name,
+          email: user.email,
+          portal,
+          method: 'password',
+          deviceLabel: device.deviceLabel,
+        },
       }
     );
 
@@ -129,6 +175,7 @@ export const staffLoginAction = defineAction({
 const staffPinLoginSchema = z.object({
   pin: z.string().regex(/^\d{4,6}$/, 'PIN must be 4 to 6 digits'),
   staffUserId: z.string().min(1).optional(),
+  portal: z.enum(['admin', 'staff']).optional().default('staff'),
 });
 
 export const staffPinLoginAction = defineAction({
@@ -138,6 +185,9 @@ export const staffPinLoginAction = defineAction({
   audit: false,
   schema: staffPinLoginSchema,
   handler: async (input) => {
+    const portal = input.portal ?? 'staff';
+    const device = await assertDeviceNotLocked();
+
     const now = new Date();
     const candidates = await db.staffUser.findMany({
       where: {
@@ -161,32 +211,36 @@ export const staffPinLoginAction = defineAction({
     }
 
     if (!matched) {
-      const target = input.staffUserId && candidates.length === 1 ? candidates[0] : undefined;
-      if (target) {
-        const nextFails = target.pinFailedCount + 1;
-        const lockUntil =
-          nextFails >= 5 ? new Date(now.getTime() + 15 * 60 * 1000) : null;
-        await db.staffUser.update({
-          where: { id: target.id },
-          data: {
-            pinFailedCount: nextFails,
-            ...(lockUntil ? { pinLockedUntil: lockUntil } : {}),
-          },
-        });
-        if (lockUntil) {
-          throw new RateLimitedError(
-            'Too many failed PIN attempts. Account PIN locked for 15 minutes.'
-          );
-        }
+      const fail = await recordFailedLoginAttempt({
+        attemptType: 'pin',
+        portal,
+        reason: 'Wrong PIN',
+      });
+      if (fail.lockedNow) {
+        throw new RateLimitedError(
+          `Device locked for ${formatLockoutDuration(fail.durationMin ?? 30)} after ${fail.breakdown}. Admin has been notified.`
+        );
       }
-      throw new UnauthorizedError('Invalid staff PIN');
-    }
-
-    if (matched.pinLockedUntil && matched.pinLockedUntil > now) {
-      throw new RateLimitedError(
-        'This staff PIN is temporarily locked due to failed attempts. Sign in with email and password.'
+      throw new UnauthorizedError(
+        `Invalid ${portal === 'admin' ? 'admin' : 'staff'} PIN. ${fail.remainingAttempts} ${fail.remainingAttempts === 1 ? 'attempt' : 'attempts'} remaining before this device is locked.`
       );
     }
+
+    const permKeys = new Set<string>([
+      ...matched.role.permissions.map((rp) => rp.permission.key),
+      ...matched.grants.map((g) => g.permission.key),
+    ]);
+
+    const access = resolveStaffPortalAccess({
+      portal,
+      isSuperAdmin: matched.role.isSystem,
+      permissions: permKeys,
+    });
+    if (!access.allowed) {
+      throw new ForbiddenError(access.reason);
+    }
+
+    await recordSuccessfulLoginOnDevice();
 
     await db.staffUser.update({
       where: { id: matched.id },
@@ -197,7 +251,10 @@ export const staffPinLoginAction = defineAction({
       },
     });
 
-    await createStaffSession(matched.id, matched.sessionVersion);
+    await createStaffSession(matched.id, matched.sessionVersion, {
+      deviceId: device.deviceKey,
+      portal,
+    });
 
     await writeAudit(
       {
@@ -213,24 +270,25 @@ export const staffPinLoginAction = defineAction({
         permissions: new Set(),
         key: `staff:${matched.id}`,
       },
-      'staff.pin_login',
+      portal === 'admin' ? 'admin.pin_login' : 'staff.pin_login',
       {
         entity: 'auth',
         entityId: matched.id,
         roleName: matched.role.name,
-        after: { name: matched.name },
+        after: {
+          name: matched.name,
+          email: matched.email,
+          portal,
+          method: 'pin',
+          deviceLabel: device.deviceLabel,
+        },
       }
     );
-
-    const permKeys = new Set<string>([
-      ...matched.role.permissions.map((rp) => rp.permission.key),
-      ...matched.grants.map((g) => g.permission.key),
-    ]);
 
     return {
       staffName: matched.name,
       roleName: matched.role.name,
-      redirectTo: resolveStaffRedirect(matched.role.isSystem, permKeys),
+      redirectTo: portal === 'admin' ? access.redirectTo : resolveStaffRedirect(matched.role.isSystem, permKeys),
     };
   },
 });
@@ -240,7 +298,7 @@ export const staffLogoutAction = defineAction({
   permission: 'staff',
   schema: z.object({}).optional().default({}),
   handler: async () => {
-    await destroyStaffSession();
+    await destroyStaffSession('staff');
     return { loggedOut: true };
   },
 });

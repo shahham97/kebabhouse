@@ -25,6 +25,7 @@ export const ADMIN_MODULES = [
   { key: 'cms', label: 'Website & CMS', href: '/admin/cms', icon: 'Globe', permission: 'cms.manage', group: 'System' },
   { key: 'staff', label: 'Staff & PINs', href: '/admin/staff', icon: 'UserCog', permission: 'staff.manage', group: 'System' },
   { key: 'roles', label: 'Roles & Permissions', href: '/admin/roles', icon: 'ShieldCheck', permission: 'roles.manage', group: 'System' },
+  { key: 'security-audit', label: 'Security Audit', href: '/admin/security-audit', icon: 'ShieldAlert', permission: 'audit.view', group: 'System' },
   { key: 'audit', label: 'Audit Log', href: '/admin/audit', icon: 'FileSearch', permission: 'audit.view', group: 'System' },
   { key: 'settings', label: 'Store & Branding', href: '/admin/settings', icon: 'Settings', permission: 'settings.manage', group: 'System' },
 ] as const satisfies readonly ModuleDef[];

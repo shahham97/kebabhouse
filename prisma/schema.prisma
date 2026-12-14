@@ -1192,6 +1192,37 @@ model AuditLog {
   @@index([createdAt])
 }
 
+model AuthDeviceLockout {
+  id                     String    @id @default(cuid())
+  deviceKey              String    @unique
+  deviceLabel            String    @default("") @db.VarChar(200)
+  ip                     String    @default("")
+  userAgent              String    @default("") @db.VarChar(500)
+  failedAttempts         Int       @default(0)
+  wrongPasswordCount     Int       @default(0)
+  wrongPinCount          Int       @default(0)
+  lockoutLevel           Int       @default(0)
+  totalLockouts          Int       @default(0)
+  lockedUntil            DateTime? @db.DateTime(3)
+  lastLockedAt           DateTime? @db.DateTime(3)
+  lastLockoutDurationMin Int       @default(0)
+  lastLockoutReason      String    @default("") @db.VarChar(500)
+  lastPortal             String    @default("")
+  lastAttemptedEmail     String    @default("")
+  attemptDetailsJson     Json?
+  lastEmailStatus        String    @default("")
+  lastEmailDetail        String    @default("") @db.VarChar(500)
+  unlockedByStaffId      String?
+  unlockedByStaffName    String?
+  unlockedAt             DateTime? @db.DateTime(3)
+  createdAt              DateTime  @default(now()) @db.DateTime(3)
+  updatedAt              DateTime  @updatedAt @db.DateTime(3)
+
+  @@index([lockedUntil])
+  @@index([ip])
+  @@index([updatedAt])
+}
+
 // ============================================================
 // MAIL, SUBSCRIBERS, THREADED INQUIRIES, TEMPLATES & CAMPAIGNS
 // ============================================================

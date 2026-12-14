@@ -8,9 +8,10 @@ import { redactSensitiveData } from './audit-meta';
 async function readRequestIp(): Promise<string | null> {
   try {
     const h = await headers();
-    const fwd = h.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const cf = h.get('cf-connecting-ip')?.trim();
     const real = h.get('x-real-ip')?.trim();
-    return fwd || real || null;
+    const fwd = h.get('x-forwarded-for')?.split(',')[0]?.trim();
+    return cf || real || fwd || null;
   } catch {
     return null;
   }

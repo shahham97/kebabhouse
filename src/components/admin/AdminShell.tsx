@@ -20,6 +20,7 @@ import {
   Globe,
   UserCog,
   ShieldCheck,
+  ShieldAlert,
   FileSearch,
   Settings,
   Store,
@@ -49,6 +50,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Globe,
   UserCog,
   ShieldCheck,
+  ShieldAlert,
   FileSearch,
   Settings,
 };

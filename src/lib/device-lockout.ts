@@ -1,0 +1,497 @@
+import 'server-only';
+import crypto from 'crypto';
+import { cookies, headers } from 'next/headers';
+import type { Prisma } from '@prisma/client';
+import { db } from './db';
+import { RateLimitedError } from './errors';
+import { writeAudit } from './audit';
+import { notifySecurityLockout } from './notify';
+import type { StaffActor } from './auth';
+import {
+  LOCKOUT_THRESHOLD,
+  buildFailureBreakdownText,
+  describeUserAgent,
+  formatLockoutDuration,
+  formatRemainingLockout,
+  getLockoutDurationMinutes,
+} from './security-policy';
+
+export const DEVICE_ID_COOKIE = 'sk_device_id';
+
+export interface AttemptDetailEntry {
+  type: 'password' | 'pin';
+  portal: 'admin' | 'staff';
+  email?: string;
+  at: string;
+}
+
+export interface DeviceIdentity {
+  deviceKey: string;
+  ip: string;
+  userAgent: string;
+  deviceLabel: string;
+  fromCookie: boolean;
+}
+
+export interface DeviceLockoutStatus {
+  locked: boolean;
+  deviceKey: string;
+  ip: string;
+  lockedUntil: Date | null;
+  remainingText: string;
+  lockoutLevel: number;
+  lastLockoutDurationMin: number;
+  lastLockoutReason: string;
+  failedAttempts: number;
+  remainingAttempts: number;
+}
+
+function getSigningSecret(): string {
+  return process.env.APP_SECRET || 'star-kebab-dev-secret-change-in-prod';
+}
+
+export function signDeviceId(rawId: string): string {
+  const sig = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(rawId)
+    .digest('hex')
+    .slice(0, 20);
+  return `${rawId}.${sig}`;
+}
+
+export function verifySignedDeviceId(cookieValue: string | undefined): string | null {
+  if (!cookieValue) return null;
+  const dotIdx = cookieValue.lastIndexOf('.');
+  if (dotIdx <= 0) return null;
+  const rawId = cookieValue.slice(0, dotIdx);
+  const sig = cookieValue.slice(dotIdx + 1);
+  if (!/^[a-f0-9-]{16,64}$/i.test(rawId) || !/^[a-f0-9]{20}$/i.test(sig)) {
+    return null;
+  }
+  const expected = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(rawId)
+    .digest('hex')
+    .slice(0, 20);
+  try {
+    if (crypto.timingSafeEqual(Buffer.from(sig, 'utf8'), Buffer.from(expected, 'utf8'))) {
+      return rawId;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function readClientIpAndUa(): Promise<{ ip: string; userAgent: string }> {
+  try {
+    const h = await headers();
+    const cfIp = h.get('cf-connecting-ip')?.trim();
+    const realIp = h.get('x-real-ip')?.trim();
+    const fwdIp = h.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const ip = cfIp || realIp || fwdIp || '127.0.0.1';
+    const userAgent = (h.get('user-agent') || '').slice(0, 500);
+    return { ip, userAgent };
+  } catch {
+    return { ip: '127.0.0.1', userAgent: '' };
+  }
+}
+
+/**
+ * Resolves the browser-profile device identity.
+ * - Normal browsers receive a signed HttpOnly `sk_device_id` cookie (shared across all tabs in
+ *   the same browser profile, distinct from separate browser profiles or other physical devices).
+ * - Headless/non-cookie clients fall back to a deterministic IP + User-Agent hash so cookie
+ *   stripping cannot bypass lockout.
+ */
+export async function resolveDeviceIdentity(options?: {
+  allowSetCookie?: boolean;
+}): Promise<DeviceIdentity> {
+  const { ip, userAgent } = await readClientIpAndUa();
+  const deviceLabel = describeUserAgent(userAgent);
+
+  try {
+    const cookieStore = await cookies();
+    const rawCookie = cookieStore.get(DEVICE_ID_COOKIE)?.value;
+    const verified = verifySignedDeviceId(rawCookie);
+    if (verified) {
+      return {
+        deviceKey: `dev:${verified}`,
+        ip,
+        userAgent,
+        deviceLabel,
+        fromCookie: true,
+      };
+    }
+
+    if (options?.allowSetCookie) {
+      const freshId = crypto.randomBytes(16).toString('hex');
+      const signed = signDeviceId(freshId);
+      const isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ?? false;
+      try {
+        cookieStore.set(DEVICE_ID_COOKIE, signed, {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: process.env.NODE_ENV === 'production' && isHttps,
+          path: '/',
+          maxAge: 365 * 24 * 60 * 60,
+        });
+      } catch {
+        // Ignore if called in a read-only server component render context
+      }
+      // If no cookie was sent on this request, use IP+UA fallback for this attempt so
+      // cookie-dropping scripts cannot reset their counter on every POST.
+      const fallbackHash = crypto
+        .createHash('sha256')
+        .update(`${ip}|${userAgent}`)
+        .digest('hex')
+        .slice(0, 24);
+      return {
+        deviceKey: `ipua:${fallbackHash}`,
+        ip,
+        userAgent,
+        deviceLabel,
+        fromCookie: false,
+      };
+    }
+  } catch {
+    // Fall through to ipua fallback
+  }
+
+  const fallbackHash = crypto
+    .createHash('sha256')
+    .update(`${ip}|${userAgent}`)
+    .digest('hex')
+    .slice(0, 24);
+  return {
+    deviceKey: `ipua:${fallbackHash}`,
+    ip,
+    userAgent,
+    deviceLabel,
+    fromCookie: false,
+  };
+}
+
+export async function checkDeviceLockoutStatus(): Promise<DeviceLockoutStatus> {
+  const identity = await resolveDeviceIdentity({ allowSetCookie: false });
+  const row = await db.authDeviceLockout.findUnique({
+    where: { deviceKey: identity.deviceKey },
+  });
+
+  const now = new Date();
+  const isLocked = Boolean(row?.lockedUntil && row.lockedUntil > now);
+
+  return {
+    locked: isLocked,
+    deviceKey: identity.deviceKey,
+    ip: identity.ip,
+    lockedUntil: isLocked && row?.lockedUntil ? row.lockedUntil : null,
+    remainingText: isLocked && row?.lockedUntil ? formatRemainingLockout(row.lockedUntil, now) : '',
+    lockoutLevel: row?.lockoutLevel ?? 0,
+    lastLockoutDurationMin: row?.lastLockoutDurationMin ?? 0,
+    lastLockoutReason: row?.lastLockoutReason ?? '',
+    failedAttempts: row?.failedAttempts ?? 0,
+    remainingAttempts: isLocked
+      ? 0
+      : Math.max(0, LOCKOUT_THRESHOLD - (row?.failedAttempts ?? 0)),
+  };
+}
+
+export async function assertDeviceNotLocked(): Promise<DeviceIdentity> {
+  const identity = await resolveDeviceIdentity({ allowSetCookie: true });
+  const row = await db.authDeviceLockout.findUnique({
+    where: { deviceKey: identity.deviceKey },
+  });
+
+  const now = new Date();
+  if (row?.lockedUntil && row.lockedUntil > now) {
+    const remaining = formatRemainingLockout(row.lockedUntil, now);
+    const durationText = formatLockoutDuration(row.lastLockoutDurationMin || 30);
+    throw new RateLimitedError(
+      `This device is locked for ${durationText} due to too many failed login attempts. Try again in ${remaining}, or ask the Admin to unlock this device.`
+    );
+  }
+
+  return identity;
+}
+
+function parseAttemptDetails(raw: unknown): AttemptDetailEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is AttemptDetailEntry => {
+      if (!item || typeof item !== 'object') return false;
+      const r = item as Record<string, unknown>;
+      return (r.type === 'password' || r.type === 'pin') && typeof r.at === 'string';
+    })
+    .slice(-14);
+}
+
+export async function recordFailedLoginAttempt(args: {
+  attemptType: 'password' | 'pin';
+  portal: 'admin' | 'staff';
+  attemptedEmail?: string;
+  reason?: string;
+}): Promise<{
+  lockedNow: boolean;
+  lockedUntil?: Date;
+  durationMin?: number;
+  lockoutLevel?: number;
+  breakdown?: string;
+  remainingAttempts: number;
+  failedAttempts: number;
+}> {
+  const identity = await resolveDeviceIdentity({ allowSetCookie: true });
+  const now = new Date();
+  const cleanEmail = (args.attemptedEmail || '').trim().toLowerCase();
+
+  const existing = await db.authDeviceLockout.findUnique({
+    where: { deviceKey: identity.deviceKey },
+  });
+
+  // If already actively locked, reject immediately without re-triggering email
+  if (existing?.lockedUntil && existing.lockedUntil > now) {
+    const remaining = formatRemainingLockout(existing.lockedUntil, now);
+    const durationText = formatLockoutDuration(existing.lastLockoutDurationMin || 30);
+    throw new RateLimitedError(
+      `This device is locked for ${durationText} due to too many failed login attempts. Try again in ${remaining}, or ask the Admin to unlock this device.`
+    );
+  }
+
+  const nextFailed = (existing?.failedAttempts ?? 0) + 1;
+  const nextWrongPassword =
+    (existing?.wrongPasswordCount ?? 0) + (args.attemptType === 'password' ? 1 : 0);
+  const nextWrongPin =
+    (existing?.wrongPinCount ?? 0) + (args.attemptType === 'pin' ? 1 : 0);
+
+  const prevDetails = parseAttemptDetails(existing?.attemptDetailsJson);
+  const nextDetails: AttemptDetailEntry[] = [
+    ...prevDetails,
+    {
+      type: args.attemptType,
+      portal: args.portal,
+      ...(cleanEmail ? { email: cleanEmail } : {}),
+      at: now.toISOString(),
+    },
+  ].slice(-15);
+
+  const anonymousActor = {
+    type: 'anonymous' as const,
+    id: null,
+    key: `ip:${identity.ip}`,
+  };
+
+  // Always audit the failed attempt
+  await writeAudit(
+    anonymousActor,
+    args.attemptType === 'pin' ? 'security.pin_failed' : 'security.login_failed',
+    {
+      entity: 'security',
+      entityId: identity.deviceKey,
+      roleName: args.portal === 'admin' ? 'Admin Login Attempt' : 'Staff Login Attempt',
+      after: {
+        portal: args.portal,
+        attemptType: args.attemptType,
+        ...(cleanEmail ? { email: cleanEmail } : {}),
+        deviceLabel: identity.deviceLabel,
+        deviceKey: identity.deviceKey.slice(0, 18),
+        failedCount: nextFailed,
+        wrongPasswordCount: nextWrongPassword,
+        wrongPinCount: nextWrongPin,
+        reason: args.reason || 'Invalid credentials',
+      },
+    }
+  );
+
+  // Trigger progressive device lockout on 3rd collective failed attempt
+  if (nextFailed >= LOCKOUT_THRESHOLD) {
+    const nextLevel = (existing?.lockoutLevel ?? 0) + 1;
+    const durationMin = getLockoutDurationMinutes(nextLevel);
+    const lockedUntil = new Date(now.getTime() + durationMin * 60 * 1000);
+    const breakdown = buildFailureBreakdownText(nextWrongPassword, nextWrongPin);
+
+    const saved = await db.authDeviceLockout.upsert({
+      where: { deviceKey: identity.deviceKey },
+      create: {
+        deviceKey: identity.deviceKey,
+        deviceLabel: identity.deviceLabel,
+        ip: identity.ip,
+        userAgent: identity.userAgent,
+        failedAttempts: 0,
+        wrongPasswordCount: 0,
+        wrongPinCount: 0,
+        lockoutLevel: nextLevel,
+        totalLockouts: 1,
+        lockedUntil,
+        lastLockedAt: now,
+        lastLockoutDurationMin: durationMin,
+        lastLockoutReason: breakdown,
+        lastPortal: args.portal,
+        lastAttemptedEmail: cleanEmail,
+        attemptDetailsJson: nextDetails as unknown as Prisma.InputJsonValue,
+      },
+      update: {
+        deviceLabel: identity.deviceLabel,
+        ip: identity.ip,
+        userAgent: identity.userAgent,
+        failedAttempts: 0,
+        wrongPasswordCount: 0,
+        wrongPinCount: 0,
+        lockoutLevel: nextLevel,
+        totalLockouts: { increment: 1 },
+        lockedUntil,
+        lastLockedAt: now,
+        lastLockoutDurationMin: durationMin,
+        lastLockoutReason: breakdown,
+        lastPortal: args.portal,
+        lastAttemptedEmail: cleanEmail || existing?.lastAttemptedEmail || '',
+        attemptDetailsJson: nextDetails as unknown as Prisma.InputJsonValue,
+        unlockedAt: null,
+        unlockedByStaffId: null,
+        unlockedByStaffName: null,
+      },
+    });
+
+    const attemptedEmails = Array.from(
+      new Set(
+        nextDetails
+          .slice(-LOCKOUT_THRESHOLD)
+          .map((d) => d.email)
+          .filter((e): e is string => Boolean(e))
+      )
+    );
+
+    await writeAudit(anonymousActor, 'security.device_locked', {
+      entity: 'security',
+      entityId: saved.id,
+      roleName: 'Security System',
+      after: {
+        name: `${identity.ip} (${formatLockoutDuration(durationMin)})`,
+        ip: identity.ip,
+        deviceLabel: identity.deviceLabel,
+        deviceKey: identity.deviceKey.slice(0, 18),
+        lockoutLevel: nextLevel,
+        durationMinutes: durationMin,
+        lockedUntil: lockedUntil.toISOString(),
+        wrongPasswordCount: nextWrongPassword,
+        wrongPinCount: nextWrongPin,
+        breakdown,
+        portal: args.portal,
+        attemptedEmails,
+      },
+    });
+
+    const emailJob = notifySecurityLockout({
+      lockoutId: saved.id,
+      ip: identity.ip,
+      deviceLabel: identity.deviceLabel,
+      deviceKey: identity.deviceKey,
+      userAgent: identity.userAgent,
+      durationMinutes: durationMin,
+      lockoutLevel: nextLevel,
+      lockedUntil,
+      occurredAt: now,
+      wrongPasswordCount: nextWrongPassword,
+      wrongPinCount: nextWrongPin,
+      failureBreakdown: breakdown,
+      portal: args.portal,
+      attemptedEmails,
+    });
+
+    if (process.env.NOTIFY_AWAIT_EMAILS === '1') {
+      await emailJob;
+    }
+
+    return {
+      lockedNow: true,
+      lockedUntil,
+      durationMin,
+      lockoutLevel: nextLevel,
+      breakdown,
+      remainingAttempts: 0,
+      failedAttempts: nextFailed,
+    };
+  }
+
+  // Under threshold: persist updated failure count
+  await db.authDeviceLockout.upsert({
+    where: { deviceKey: identity.deviceKey },
+    create: {
+      deviceKey: identity.deviceKey,
+      deviceLabel: identity.deviceLabel,
+      ip: identity.ip,
+      userAgent: identity.userAgent,
+      failedAttempts: nextFailed,
+      wrongPasswordCount: nextWrongPassword,
+      wrongPinCount: nextWrongPin,
+      lastPortal: args.portal,
+      lastAttemptedEmail: cleanEmail,
+      attemptDetailsJson: nextDetails as unknown as Prisma.InputJsonValue,
+    },
+    update: {
+      deviceLabel: identity.deviceLabel,
+      ip: identity.ip,
+      userAgent: identity.userAgent,
+      failedAttempts: nextFailed,
+      wrongPasswordCount: nextWrongPassword,
+      wrongPinCount: nextWrongPin,
+      lastPortal: args.portal,
+      lastAttemptedEmail: cleanEmail || existing?.lastAttemptedEmail || '',
+      attemptDetailsJson: nextDetails as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  return {
+    lockedNow: false,
+    remainingAttempts: Math.max(0, LOCKOUT_THRESHOLD - nextFailed),
+    failedAttempts: nextFailed,
+  };
+}
+
+export async function recordSuccessfulLoginOnDevice(): Promise<void> {
+  const identity = await resolveDeviceIdentity({ allowSetCookie: true });
+  await db.authDeviceLockout
+    .updateMany({
+      where: { deviceKey: identity.deviceKey },
+      data: {
+        failedAttempts: 0,
+        wrongPasswordCount: 0,
+        wrongPinCount: 0,
+        lockoutLevel: 0,
+        lockedUntil: null,
+      },
+    })
+    .catch(() => {});
+}
+
+export async function unlockDeviceLockoutRecord(
+  lockoutId: string,
+  admin: StaffActor
+): Promise<{ id: string; ip: string; deviceLabel: string }> {
+  const existing = await db.authDeviceLockout.findUnique({
+    where: { id: lockoutId },
+  });
+  if (!existing) {
+    throw new Error('Device lockout record not found');
+  }
+
+  const now = new Date();
+  await db.authDeviceLockout.update({
+    where: { id: existing.id },
+    data: {
+      lockedUntil: null,
+      failedAttempts: 0,
+      wrongPasswordCount: 0,
+      wrongPinCount: 0,
+      lockoutLevel: 0,
+      unlockedByStaffId: admin.id,
+      unlockedByStaffName: admin.name,
+      unlockedAt: now,
+    },
+  });
+
+  return {
+    id: existing.id,
+    ip: existing.ip,
+    deviceLabel: existing.deviceLabel,
+  };
+}

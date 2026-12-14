@@ -13,9 +13,14 @@ import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { computeVariantAvailability } from '@/modules/catalog/availability';
 import {
   classifyAuditEvent,
+  extractStoredActorEmail,
   extractStoredRoleName,
   type AuditCategory,
 } from '@/lib/audit-meta';
+import {
+  formatLockoutDuration,
+  formatRemainingLockout,
+} from '@/lib/security-policy';
 import { formatStoreDate, formatStoreTimeWithSeconds } from '@/lib/time';
 import type { Permission } from '@/config/permissions';
 
@@ -1350,6 +1355,7 @@ export interface AdminAuditLogRow {
   actorType: string;
   actorId: string | null;
   actorName: string;
+  actorEmail: string;
   actorRole: string;
   action: string;
   taskSummary: string;
@@ -1384,22 +1390,24 @@ export async function getAdminAuditLogs(options?: {
     )
   );
 
-  const staffRoleMap = new Map<string, string>();
+  const staffInfoMap = new Map<string, { roleName: string; email: string }>();
   if (staffActorIds.length > 0) {
     const staffRows = await db.staffUser.findMany({
       where: { id: { in: staffActorIds } },
-      select: { id: true, role: { select: { name: true } } },
+      select: { id: true, email: true, role: { select: { name: true } } },
     });
     for (const s of staffRows) {
-      staffRoleMap.set(s.id, s.role.name);
+      staffInfoMap.set(s.id, { roleName: s.role.name, email: s.email });
     }
   }
 
   let rows: AdminAuditLogRow[] = logs.map((l) => {
     const storedRole = extractStoredRoleName(l.afterJson);
+    const storedEmail = extractStoredActorEmail(l.afterJson);
+    const staffInfo = l.actorId ? staffInfoMap.get(l.actorId) : undefined;
     const resolvedRole =
       storedRole ||
-      (l.actorId ? staffRoleMap.get(l.actorId) : undefined) ||
+      staffInfo?.roleName ||
       (l.actorType === 'CUSTOMER'
         ? 'Customer'
         : l.actorType === 'DEVICE'
@@ -1407,6 +1415,7 @@ export async function getAdminAuditLogs(options?: {
           : l.actorType === 'STAFF'
             ? 'Staff'
             : 'System');
+    const resolvedEmail = storedEmail || staffInfo?.email || '';
 
     const classification = classifyAuditEvent(l.action, l.afterJson, l.entity);
 
@@ -1415,6 +1424,7 @@ export async function getAdminAuditLogs(options?: {
       actorType: l.actorType,
       actorId: l.actorId,
       actorName: l.actorName || 'System',
+      actorEmail: resolvedEmail,
       actorRole: resolvedRole,
       action: l.action,
       taskSummary: classification.taskSummary,
@@ -1435,6 +1445,7 @@ export async function getAdminAuditLogs(options?: {
     rows = rows.filter(
       (r) =>
         r.actorName.toLowerCase().includes(q) ||
+        r.actorEmail.toLowerCase().includes(q) ||
         r.actorRole.toLowerCase().includes(q) ||
         r.action.toLowerCase().includes(q) ||
         r.taskSummary.toLowerCase().includes(q) ||
@@ -1539,5 +1550,125 @@ export async function getAdminSettings(storeId: string) {
       showGstLine: r.showGstLine,
       active: r.active,
     })),
+  };
+}
+
+export interface SecurityPinAccountRow {
+  id: string;
+  name: string;
+  email: string;
+  roleName: string;
+  isSystemRole: boolean;
+  active: boolean;
+  hasPin: boolean;
+  lastLoginAt: string | null;
+}
+
+export interface SecurityDeviceLockoutRow {
+  id: string;
+  deviceKeyShort: string;
+  deviceLabel: string;
+  ip: string;
+  userAgent: string;
+  isLocked: boolean;
+  lockedUntil: string | null;
+  lockedUntilFormatted: string;
+  remainingText: string;
+  lockoutLevel: number;
+  totalLockouts: number;
+  failedAttempts: number;
+  wrongPasswordCount: number;
+  wrongPinCount: number;
+  lastLockoutDurationMin: number;
+  durationLabel: string;
+  lastLockoutReason: string;
+  lastPortal: string;
+  lastAttemptedEmail: string;
+  lastEmailStatus: string;
+  lastEmailDetail: string;
+  unlockedByStaffName: string | null;
+  unlockedAtFormatted: string | null;
+  updatedAtFormatted: string;
+}
+
+export async function getSecurityAuditWorkspaceData(storeId: string) {
+  const now = new Date();
+  const [logs, staffUsers, lockouts, store] = await Promise.all([
+    getAdminAuditLogs({ limit: 400 }),
+    db.staffUser.findMany({
+      where: { storeId },
+      include: {
+        role: { select: { name: true, isSystem: true } },
+      },
+      orderBy: [{ role: { isSystem: 'desc' } }, { active: 'desc' }, { name: 'asc' }],
+    }),
+    db.authDeviceLockout.findMany({
+      orderBy: [{ updatedAt: 'desc' }],
+      take: 200,
+    }),
+    db.store.findUnique({
+      where: { id: storeId },
+      select: { brandingJson: true },
+    }),
+  ]);
+
+  const featureCfg = parseStoreFeatureConfig(store?.brandingJson);
+  const adminNotificationEmail =
+    featureCfg.mailConfig.adminNotificationEmail ||
+    process.env.ADMIN_NOTIFICATION_EMAIL ||
+    '';
+
+  const staffAccounts: SecurityPinAccountRow[] = staffUsers.map((u) => ({
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    roleName: u.role.name,
+    isSystemRole: u.role.isSystem,
+    active: u.active,
+    hasPin: Boolean(u.pinHash),
+    lastLoginAt: u.lastLoginAt ? `${formatStoreDate(u.lastLoginAt)} ${formatStoreTimeWithSeconds(u.lastLoginAt)}` : null,
+  }));
+
+  const deviceLockouts: SecurityDeviceLockoutRow[] = lockouts
+    .map((l) => {
+      const isLocked = Boolean(l.lockedUntil && l.lockedUntil > now);
+      return {
+        id: l.id,
+        deviceKeyShort: l.deviceKey.slice(0, 16),
+        deviceLabel: l.deviceLabel || 'Unknown Browser',
+        ip: l.ip || 'Unknown',
+        userAgent: l.userAgent || '',
+        isLocked,
+        lockedUntil: l.lockedUntil?.toISOString() ?? null,
+        lockedUntilFormatted: l.lockedUntil
+          ? `${formatStoreDate(l.lockedUntil)} ${formatStoreTimeWithSeconds(l.lockedUntil)}`
+          : '',
+        remainingText: isLocked && l.lockedUntil ? formatRemainingLockout(l.lockedUntil, now) : '',
+        lockoutLevel: l.lockoutLevel,
+        totalLockouts: l.totalLockouts,
+        failedAttempts: l.failedAttempts,
+        wrongPasswordCount: l.wrongPasswordCount,
+        wrongPinCount: l.wrongPinCount,
+        lastLockoutDurationMin: l.lastLockoutDurationMin,
+        durationLabel: l.lastLockoutDurationMin > 0 ? formatLockoutDuration(l.lastLockoutDurationMin) : '—',
+        lastLockoutReason: l.lastLockoutReason || '',
+        lastPortal: l.lastPortal || '',
+        lastAttemptedEmail: l.lastAttemptedEmail || '',
+        lastEmailStatus: l.lastEmailStatus || '',
+        lastEmailDetail: l.lastEmailDetail || '',
+        unlockedByStaffName: l.unlockedByStaffName ?? null,
+        unlockedAtFormatted: l.unlockedAt
+          ? `${formatStoreDate(l.unlockedAt)} ${formatStoreTimeWithSeconds(l.unlockedAt)}`
+          : null,
+        updatedAtFormatted: `${formatStoreDate(l.updatedAt)} ${formatStoreTimeWithSeconds(l.updatedAt)}`,
+      };
+    })
+    .sort((a, b) => Number(b.isLocked) - Number(a.isLocked));
+
+  return {
+    logs,
+    staffAccounts,
+    deviceLockouts,
+    adminNotificationEmail,
   };
 }

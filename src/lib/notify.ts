@@ -3,7 +3,9 @@ import { db } from './db';
 import { getResolvedMailSecrets } from './secrets';
 import { parseStoreFeatureConfig } from './store-config';
 import { sendResendEmail } from './email/resend';
-import { renderOrderEmail } from './email/templates';
+import { renderOrderEmail, renderSecurityLockoutEmail } from './email/templates';
+import { formatLockoutDuration, resolveAdminPortalOrigin } from './security-policy';
+import { formatStoreDateTime } from './time';
 import { ensureSubscriber, getPublicSiteUrlFromEnv } from '@/modules/mail/service';
 
 export type NotifyEvent =
@@ -227,5 +229,124 @@ async function sendOrderEmails(
     }
   } catch (err) {
     console.error('[notifyOrder] Non-fatal notification error:', err);
+  }
+}
+
+export interface SecurityLockoutNotifyInput {
+  lockoutId: string;
+  ip: string;
+  deviceLabel: string;
+  deviceKey: string;
+  userAgent: string;
+  durationMinutes: number;
+  lockoutLevel: number;
+  lockedUntil: Date;
+  occurredAt: Date;
+  wrongPasswordCount: number;
+  wrongPinCount: number;
+  failureBreakdown: string;
+  portal: string;
+  attemptedEmails: string[];
+}
+
+/**
+ * Automated Admin email alert when a device is locked out after collective wrong entries.
+ * Mirrors notifyOrder's Resend + store mailConfig pipeline and updates AuthDeviceLockout
+ * with delivery status so Security Audit displays full confirmation.
+ */
+export async function notifySecurityLockout(
+  input: SecurityLockoutNotifyInput
+): Promise<{ status: 'SENT' | 'SKIPPED' | 'FAILED'; detail: string }> {
+  try {
+    const store = await db.store.findFirst({ orderBy: { createdAt: 'asc' } });
+    if (!store) {
+      return { status: 'SKIPPED', detail: 'No store record configured' };
+    }
+
+    const { mailConfig } = parseStoreFeatureConfig(store.brandingJson);
+    const adminEmail = (
+      mailConfig.adminNotificationEmail ||
+      process.env.ADMIN_NOTIFICATION_EMAIL ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (!adminEmail || !adminEmail.includes('@')) {
+      const detail = 'Admin notification email not configured';
+      await db.authDeviceLockout
+        .update({
+          where: { id: input.lockoutId },
+          data: { lastEmailStatus: 'SKIPPED', lastEmailDetail: detail },
+        })
+        .catch(() => {});
+      return { status: 'SKIPPED', detail };
+    }
+
+    const secrets = await getResolvedMailSecrets(store.id);
+    const adminOrigin = resolveAdminPortalOrigin();
+    const securityAuditUrl = `${adminOrigin}/admin/security-audit?tab=lockouts`;
+    const durationLabel = formatLockoutDuration(input.durationMinutes);
+    const rendered = renderSecurityLockoutEmail({
+      storeName: store.name,
+      ip: input.ip,
+      deviceLabel: input.deviceLabel,
+      deviceKeyShort: input.deviceKey.slice(0, 14),
+      userAgent: input.userAgent,
+      durationLabel,
+      lockoutLevel: input.lockoutLevel,
+      lockedUntilFormatted: formatStoreDateTime(input.lockedUntil),
+      occurredAtFormatted: formatStoreDateTime(input.occurredAt),
+      wrongPasswordCount: input.wrongPasswordCount,
+      wrongPinCount: input.wrongPinCount,
+      failureBreakdown: input.failureBreakdown,
+      portal: input.portal,
+      attemptedEmails: input.attemptedEmails,
+      securityAuditUrl,
+    });
+
+    if (!secrets.resendApiKey) {
+      const detail = `Alert prepared for ${adminEmail} (RESEND_API_KEY not configured in this environment)`;
+      await db.authDeviceLockout
+        .update({
+          where: { id: input.lockoutId },
+          data: { lastEmailStatus: 'SKIPPED', lastEmailDetail: detail.slice(0, 480) },
+        })
+        .catch(() => {});
+      return { status: 'SKIPPED', detail };
+    }
+
+    const res = await sendResendEmail(secrets.resendApiKey, {
+      from: `${store.name} Security <${mailConfig.orderFromEmail}>`,
+      to: adminEmail,
+      reply_to: mailConfig.supportEmail,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+    });
+
+    const status = res.ok ? 'SENT' : 'FAILED';
+    const detail = res.ok
+      ? `Emailed ${adminEmail} (Resend ID: ${res.id || 'ok'})`
+      : `Failed emailing ${adminEmail}: ${res.error}`.slice(0, 480);
+
+    await db.authDeviceLockout
+      .update({
+        where: { id: input.lockoutId },
+        data: { lastEmailStatus: status, lastEmailDetail: detail },
+      })
+      .catch(() => {});
+
+    return { status, detail };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Unexpected email error';
+    await db.authDeviceLockout
+      .update({
+        where: { id: input.lockoutId },
+        data: { lastEmailStatus: 'FAILED', lastEmailDetail: detail.slice(0, 480) },
+      })
+      .catch(() => {});
+    console.error('[notifySecurityLockout] Non-fatal notification error:', err);
+    return { status: 'FAILED', detail };
   }
 }

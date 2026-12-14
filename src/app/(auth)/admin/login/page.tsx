@@ -2,6 +2,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getStaffActor } from '@/lib/auth';
+import { checkDeviceLockoutStatus } from '@/lib/device-lockout';
+import { formatLockoutDuration } from '@/lib/security-policy';
 import { AdminLoginForm } from '@/components/auth/AdminLoginForm';
 
 export const dynamic = 'force-dynamic';
@@ -16,6 +18,17 @@ export default async function AdminLoginPage() {
   if (actor && (actor.isSuperAdmin || actor.permissions.has('dashboard.view'))) {
     redirect('/admin');
   }
+
+  const lockout = await checkDeviceLockoutStatus();
+  const initialLockout = lockout.locked
+    ? {
+        locked: true,
+        lockedUntilIso: lockout.lockedUntil?.toISOString() ?? null,
+        remainingText: lockout.remainingText,
+        durationLabel: formatLockoutDuration(lockout.lastLockoutDurationMin || 30),
+        reason: lockout.lastLockoutReason,
+      }
+    : null;
 
   return (
     <main className="min-h-screen bg-char text-cream flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
@@ -51,7 +64,7 @@ export default async function AdminLoginPage() {
           </div>
         </div>
 
-        <AdminLoginForm />
+        <AdminLoginForm initialLockout={initialLockout} />
       </div>
     </main>
   );

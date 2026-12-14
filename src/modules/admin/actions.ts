@@ -15,6 +15,7 @@ import {
   type StaffActor,
 } from '@/lib/auth';
 import { writeAudit } from '@/lib/audit';
+import { unlockDeviceLockoutRecord } from '@/lib/device-lockout';
 import { CACHE_TAGS, safeRevalidateTag } from '@/lib/cache';
 import {
   ConflictError,
@@ -58,10 +59,10 @@ export async function adminLogoutAction(): Promise<void> {
     await writeAudit(actor, 'admin.logout', {
       entity: 'auth',
       entityId: actor.id,
-      after: { name: actor.name },
+      after: { name: actor.name, email: actor.email },
     });
   }
-  await destroyStaffSession();
+  await destroyStaffSession('admin');
   redirect('/admin/login');
 }
 
@@ -1778,6 +1779,9 @@ export const updateStaffCredentialsAction = defineAction({
       include: { role: true },
     });
     if (!target) throw new NotFoundError('Staff member not found');
+    if (target.role.isSystem && !staff.isSuperAdmin) {
+      throw new ForbiddenError('Only the Super Admin (Owner) can modify a Super Admin account');
+    }
 
     const targetRole = await db.role.findFirst({
       where: { id: input.roleId, storeId: staff.storeId },
@@ -2241,5 +2245,118 @@ export const deleteUpsellRuleAction = defineAction({
     revalidatePath('/admin/deals');
     revalidatePath('/menu');
     return { id: existing.id, name: existing.title, deleted: true };
+  },
+});
+
+// ============================================================
+// SECURITY AUDIT: PIN MANAGEMENT & DEVICE LOCKOUT UNLOCKS
+// ============================================================
+
+export const updateStaffPinAction = defineAction({
+  name: 'admin.security.updatePin',
+  permission: 'staff.manage',
+  schema: z.object({
+    staffUserId: z.string().min(1),
+    pin: z.string().trim().regex(/^\d{4,6}$/, 'PIN must be 4 to 6 numeric digits'),
+  }),
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const target = await db.staffUser.findFirst({
+      where: { id: input.staffUserId, storeId: staff.storeId },
+      include: { role: true },
+    });
+    if (!target) throw new NotFoundError('Account not found');
+
+    if (target.role.isSystem && !staff.isSuperAdmin) {
+      throw new ForbiddenError('Only the Super Admin (Owner) can change the Admin PIN.');
+    }
+
+    // Ensure PIN uniqueness across active staff in this store
+    const othersWithPins = await db.staffUser.findMany({
+      where: {
+        storeId: staff.storeId,
+        id: { not: target.id },
+        active: true,
+        pinHash: { not: null },
+      },
+      select: { id: true, name: true, pinHash: true },
+    });
+    for (const other of othersWithPins) {
+      if (other.pinHash && (await verifySecret(input.pin, other.pinHash))) {
+        throw new ConflictError('That PIN is already assigned to another staff member. Choose a unique PIN.');
+      }
+    }
+
+    const pinHash = await hashSecret(input.pin);
+    await db.staffUser.update({
+      where: { id: target.id },
+      data: {
+        pinHash,
+        pinFailedCount: 0,
+        pinLockedUntil: null,
+      },
+    });
+
+    revalidatePath('/admin/security-audit');
+    revalidatePath('/admin/staff');
+    return { id: target.id, name: target.name, email: target.email };
+  },
+});
+
+export const clearStaffPinAction = defineAction({
+  name: 'admin.security.clearPin',
+  permission: 'staff.manage',
+  schema: z.object({
+    staffUserId: z.string().min(1),
+  }),
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const target = await db.staffUser.findFirst({
+      where: { id: input.staffUserId, storeId: staff.storeId },
+      include: { role: true },
+    });
+    if (!target) throw new NotFoundError('Account not found');
+
+    if (target.role.isSystem && !staff.isSuperAdmin) {
+      throw new ForbiddenError('Only the Super Admin (Owner) can remove the Admin PIN.');
+    }
+
+    await db.staffUser.update({
+      where: { id: target.id },
+      data: {
+        pinHash: null,
+        pinFailedCount: 0,
+        pinLockedUntil: null,
+      },
+    });
+
+    revalidatePath('/admin/security-audit');
+    revalidatePath('/admin/staff');
+    return { id: target.id, name: target.name, email: target.email, cleared: true };
+  },
+});
+
+export const unlockDeviceLockoutAction = defineAction({
+  name: 'admin.security.unlockDevice',
+  permission: 'audit.view',
+  schema: z.object({
+    lockoutId: z.string().min(1),
+  }),
+  handler: async (input, { actor }) => {
+    const staff = requireStaffActor(actor);
+    if (!staff.isSuperAdmin) {
+      throw new ForbiddenError('Only the Admin (Sole Owner) can unlock locked devices.');
+    }
+
+    const result = await unlockDeviceLockoutRecord(input.lockoutId, staff);
+    revalidatePath('/admin/security-audit');
+    revalidatePath('/admin/login');
+    revalidatePath('/staff/login');
+    return {
+      id: result.id,
+      name: `${result.ip} (${result.deviceLabel})`,
+      ip: result.ip,
+      deviceLabel: result.deviceLabel,
+    };
   },
 });

@@ -3,9 +3,10 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Delete, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Delete, KeyRound, Lock, Mail, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { staffLoginAction, staffPinLoginAction } from '@/modules/till/actions';
 import { staffLoginSchema } from '@/modules/auth/schemas';
+import type { InitialLockoutBanner } from '@/components/auth/AdminLoginForm';
 
 const DEMO_ACCOUNTS = [
   {
@@ -24,17 +25,29 @@ const DEMO_ACCOUNTS = [
   },
 ] as const;
 
-export function StaffLoginForm() {
+export function StaffLoginForm({
+  initialLockout,
+}: {
+  initialLockout?: InitialLockoutBanner | null;
+}) {
   const router = useRouter();
   const [tab, setTab] = useState<'email' | 'pin'>('email');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [lockedMessage, setLockedMessage] = useState<string | null>(
+    initialLockout?.locked
+      ? `This device is locked for ${initialLockout.durationLabel} (${initialLockout.remainingText} remaining) due to repeated failed attempts.`
+      : null
+  );
   const [isPending, startTransition] = useTransition();
+
+  const isLocked = Boolean(lockedMessage);
 
   function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isLocked) return;
     setError(null);
     const parsed = staffLoginSchema.safeParse({ email, password, portal: 'staff' });
     if (!parsed.success) {
@@ -44,6 +57,9 @@ export function StaffLoginForm() {
     startTransition(async () => {
       const res = await staffLoginAction({ email, password, portal: 'staff' });
       if (!res.ok) {
+        if (res.error.code === 'RATE_LIMITED') {
+          setLockedMessage(res.error.message);
+        }
         setError(res.error.message);
         return;
       }
@@ -53,11 +69,14 @@ export function StaffLoginForm() {
   }
 
   function submitPin(nextPin: string) {
-    if (nextPin.length < 4) return;
+    if (isLocked || nextPin.length < 4) return;
     setError(null);
     startTransition(async () => {
-      const res = await staffPinLoginAction({ pin: nextPin });
+      const res = await staffPinLoginAction({ pin: nextPin, portal: 'staff' });
       if (!res.ok) {
+        if (res.error.code === 'RATE_LIMITED') {
+          setLockedMessage(res.error.message);
+        }
         setError(res.error.message);
         setPin('');
         return;
@@ -68,17 +87,13 @@ export function StaffLoginForm() {
   }
 
   function handleDigit(digit: string) {
-    if (isPending || pin.length >= 6) return;
-    const next = `${pin}${digit}`;
-    setPin(next);
+    if (isPending || isLocked || pin.length >= 6) return;
+    setPin((prev) => `${prev}${digit}`);
     setError(null);
-    if (next.length === 4) {
-      submitPin(next);
-    }
   }
 
   function handleBackspace() {
-    if (isPending) return;
+    if (isPending || isLocked) return;
     setPin((prev) => prev.slice(0, -1));
     setError(null);
   }
@@ -120,7 +135,21 @@ export function StaffLoginForm() {
       </div>
 
       <div className="p-6">
-        {error && (
+        {lockedMessage && (
+          <div
+            role="alert"
+            data-testid="device-lockout-banner"
+            className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-400 bg-red-100 px-4 py-3 text-sm font-semibold text-red-900"
+          >
+            <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5 text-red-700" />
+            <div>
+              <p className="font-bold">Device Temporarily Locked</p>
+              <p className="mt-0.5 text-xs font-medium text-red-800">{lockedMessage}</p>
+            </div>
+          </div>
+        )}
+
+        {error && !lockedMessage && (
           <div
             role="alert"
             className="mb-4 rounded-xl border border-chilli/30 bg-chilli/10 px-3.5 py-2.5 text-sm font-medium text-chilli"
@@ -144,11 +173,12 @@ export function StaffLoginForm() {
                   id="staff-email"
                   type="email"
                   required
+                  disabled={isLocked}
                   autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@starkebab.com.au"
-                  className="w-full rounded-xl border border-border-warm bg-white pl-10 pr-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none focus:ring-2 focus:ring-ember/20"
+                  className="w-full rounded-xl border border-border-warm bg-white pl-10 pr-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none focus:ring-2 focus:ring-ember/20 disabled:opacity-50"
                 />
               </div>
             </div>
@@ -166,18 +196,19 @@ export function StaffLoginForm() {
                   id="staff-password"
                   type="password"
                   required
+                  disabled={isLocked}
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-xl border border-border-warm bg-white pl-10 pr-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none focus:ring-2 focus:ring-ember/20"
+                  className="w-full rounded-xl border border-border-warm bg-white pl-10 pr-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none focus:ring-2 focus:ring-ember/20 disabled:opacity-50"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              disabled={isPending}
+              disabled={isPending || isLocked}
               className="w-full rounded-xl bg-ember hover:bg-ember-dark disabled:opacity-60 text-cream font-bold py-3 text-sm transition-colors shadow-sm cursor-pointer"
             >
               {isPending ? 'Signing in…' : 'Sign In to Staff Portal'}
@@ -187,16 +218,18 @@ export function StaffLoginForm() {
           <div className="space-y-4">
             <div className="text-center">
               <p className="text-xs font-bold uppercase tracking-wider text-smoke mb-2">
-                Enter 4-Digit Quick-Switch PIN
+                Enter 4–6 Digit Quick-Switch PIN
               </p>
-              <div className="flex items-center justify-center gap-3 py-2">
-                {[0, 1, 2, 3].map((idx) => (
+              <div className="flex items-center justify-center gap-2.5 py-2">
+                {[0, 1, 2, 3, 4, 5].map((idx) => (
                   <div
                     key={idx}
-                    className={`h-4 w-4 rounded-full border-2 transition-all ${
+                    className={`h-3.5 w-3.5 rounded-full border-2 transition-all ${
                       pin.length > idx
                         ? 'bg-ember border-ember scale-110'
-                        : 'border-border-warm bg-white'
+                        : idx < 4
+                          ? 'border-border-warm bg-white'
+                          : 'border-border-warm/50 bg-cream-deep'
                     }`}
                   />
                 ))}
@@ -208,48 +241,52 @@ export function StaffLoginForm() {
                 <button
                   key={d}
                   type="button"
-                  disabled={isPending}
+                  disabled={isPending || isLocked}
                   onClick={() => handleDigit(d)}
-                  className="h-14 rounded-xl bg-white hover:bg-cream-deep active:scale-95 border border-border-warm font-mono text-2xl font-bold text-char transition-all cursor-pointer"
+                  className="h-14 rounded-xl bg-white hover:bg-cream-deep active:scale-95 border border-border-warm font-mono text-2xl font-bold text-char transition-all cursor-pointer disabled:opacity-50"
                 >
                   {d}
                 </button>
               ))}
               <button
                 type="button"
-                disabled={isPending}
+                disabled={isPending || isLocked}
                 onClick={() => {
                   setPin('');
                   setError(null);
                 }}
-                className="h-14 rounded-xl bg-cream-deep hover:bg-border-warm text-xs font-bold uppercase tracking-wider text-smoke transition-colors cursor-pointer"
+                className="h-14 rounded-xl bg-cream-deep hover:bg-border-warm text-xs font-bold uppercase tracking-wider text-smoke transition-colors cursor-pointer disabled:opacity-50"
               >
                 Clear
               </button>
               <button
                 type="button"
-                disabled={isPending}
+                disabled={isPending || isLocked}
                 onClick={() => handleDigit('0')}
-                className="h-14 rounded-xl bg-white hover:bg-cream-deep active:scale-95 border border-border-warm font-mono text-2xl font-bold text-char transition-all cursor-pointer"
+                className="h-14 rounded-xl bg-white hover:bg-cream-deep active:scale-95 border border-border-warm font-mono text-2xl font-bold text-char transition-all cursor-pointer disabled:opacity-50"
               >
                 0
               </button>
               <button
                 type="button"
-                disabled={isPending}
+                disabled={isPending || isLocked}
                 onClick={handleBackspace}
                 aria-label="Backspace"
-                className="h-14 rounded-xl bg-cream-deep hover:bg-border-warm flex items-center justify-center text-smoke transition-colors cursor-pointer"
+                className="h-14 rounded-xl bg-cream-deep hover:bg-border-warm flex items-center justify-center text-smoke transition-colors cursor-pointer disabled:opacity-50"
               >
                 <Delete className="h-5 w-5" />
               </button>
             </div>
 
-            {isPending && (
-              <p className="text-center text-xs font-semibold text-ember">
-                Verifying PIN…
-              </p>
-            )}
+            <button
+              type="button"
+              disabled={isPending || isLocked || pin.length < 4}
+              onClick={() => submitPin(pin)}
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl bg-ember hover:bg-ember-dark disabled:opacity-60 text-cream font-bold text-sm shadow-sm transition-colors cursor-pointer"
+            >
+              <span>{isPending ? 'Verifying PIN…' : 'Sign In with Staff PIN'}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
         )}
 
@@ -264,7 +301,7 @@ export function StaffLoginForm() {
               <button
                 key={acct.email}
                 type="button"
-                disabled={isPending}
+                disabled={isPending || isLocked}
                 onClick={() => {
                   setError(null);
                   if (tab === 'email') {
@@ -275,7 +312,7 @@ export function StaffLoginForm() {
                     submitPin(acct.pin);
                   }
                 }}
-                className="w-full flex items-center justify-between gap-2 rounded-xl border border-border-warm bg-white hover:bg-cream-deep px-3 py-2 text-left transition-colors cursor-pointer"
+                className="w-full flex items-center justify-between gap-2 rounded-xl border border-border-warm bg-white hover:bg-cream-deep px-3 py-2 text-left transition-colors cursor-pointer disabled:opacity-50"
               >
                 <div>
                   <p className="text-xs font-bold text-char">{acct.label}</p>
@@ -290,9 +327,9 @@ export function StaffLoginForm() {
             ))}
           </div>
           <div className="pt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-smoke border-t border-border-warm mt-3">
-            <Link href="/admin/login" className="font-semibold text-ember hover:underline">
-              Admin Portal Login →
-            </Link>
+            <span className="text-[11px] text-smoke/80">
+              Protected by 3-strike device lockout
+            </span>
             <Link href="/account/login" className="hover:text-char transition">
               Customer Account
             </Link>

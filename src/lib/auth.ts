@@ -8,6 +8,7 @@ import { ForbiddenError, UnauthorizedError } from './errors';
 import { ALL_PERMISSION_KEYS, type Permission } from '@/config/permissions';
 
 export const STAFF_COOKIE = 'sk_staff_session';
+export const ADMIN_COOKIE = 'sk_admin_session';
 export const CUSTOMER_COOKIE = 'sk_cust_session';
 export const DEVICE_COOKIE = 'sk_device_token';
 
@@ -80,69 +81,81 @@ export async function verifySecret(plain: string, hash: string): Promise<boolean
 async function getClientIp(): Promise<string> {
   try {
     const h = await headers();
-    return h.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
+    const cf = h.get('cf-connecting-ip')?.trim();
+    const real = h.get('x-real-ip')?.trim();
+    const fwd = h.get('x-forwarded-for')?.split(',')[0]?.trim();
+    return cf || real || fwd || '127.0.0.1';
   } catch {
     return '127.0.0.1';
   }
 }
 
+async function resolveStaffSessionFromRawToken(raw: string): Promise<StaffActor | null> {
+  const hashed = hashToken(raw);
+  const cached = staffSessionCache.get(hashed);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.actor;
+  }
+
+  const session = await db.staffSession.findUnique({
+    where: { tokenHash: hashed },
+    include: {
+      staffUser: {
+        include: {
+          role: { include: { permissions: { include: { permission: true } } } },
+          grants: { include: { permission: true } },
+        },
+      },
+    },
+  });
+
+  if (!session || session.expiresAt < new Date()) {
+    staffSessionCache.delete(hashed);
+    return null;
+  }
+  const u = session.staffUser;
+  if (!u.active || u.sessionVersion !== session.sessionVersion) {
+    staffSessionCache.delete(hashed);
+    return null;
+  }
+
+  const perms = new Set<Permission>();
+  if (u.role.isSystem) {
+    for (const k of ALL_PERMISSION_KEYS) perms.add(k);
+  } else {
+    for (const rp of u.role.permissions) perms.add(rp.permission.key as Permission);
+    for (const g of u.grants) perms.add(g.permission.key as Permission);
+  }
+
+  const actor: StaffActor = {
+    type: 'staff',
+    id: u.id,
+    storeId: u.storeId,
+    name: u.name,
+    email: u.email,
+    roleId: u.roleId,
+    roleName: u.role.name,
+    isSuperAdmin: u.role.isSystem,
+    maxDiscountPct: u.role.maxDiscountPct,
+    permissions: perms,
+    key: `staff:${u.id}`,
+  };
+  staffSessionCache.set(hashed, { actor, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
+  return actor;
+}
+
 export const getStaffActor = cache(async (): Promise<StaffActor | null> => {
   try {
     const store = await cookies();
-    const raw = store.get(STAFF_COOKIE)?.value;
-    if (!raw) return null;
-
-    const hashed = hashToken(raw);
-    const cached = staffSessionCache.get(hashed);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.actor;
+    const adminRaw = store.get(ADMIN_COOKIE)?.value;
+    if (adminRaw) {
+      const adminActor = await resolveStaffSessionFromRawToken(adminRaw);
+      if (adminActor) return adminActor;
     }
 
-    const session = await db.staffSession.findUnique({
-      where: { tokenHash: hashed },
-      include: {
-        staffUser: {
-          include: {
-            role: { include: { permissions: { include: { permission: true } } } },
-            grants: { include: { permission: true } },
-          },
-        },
-      },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      staffSessionCache.delete(hashed);
-      return null;
-    }
-    const u = session.staffUser;
-    if (!u.active || u.sessionVersion !== session.sessionVersion) {
-      staffSessionCache.delete(hashed);
-      return null;
-    }
-
-    const perms = new Set<Permission>();
-    if (u.role.isSystem) {
-      for (const k of ALL_PERMISSION_KEYS) perms.add(k);
-    } else {
-      for (const rp of u.role.permissions) perms.add(rp.permission.key as Permission);
-      for (const g of u.grants) perms.add(g.permission.key as Permission);
-    }
-
-    const actor: StaffActor = {
-      type: 'staff',
-      id: u.id,
-      storeId: u.storeId,
-      name: u.name,
-      email: u.email,
-      roleId: u.roleId,
-      roleName: u.role.name,
-      isSuperAdmin: u.role.isSystem,
-      maxDiscountPct: u.role.maxDiscountPct,
-      permissions: perms,
-      key: `staff:${u.id}`,
-    };
-    staffSessionCache.set(hashed, { actor, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
-    return actor;
+    const staffRaw = store.get(STAFF_COOKIE)?.value;
+    if (!staffRaw) return null;
+    return await resolveStaffSessionFromRawToken(staffRaw);
   } catch {
     return null;
   }
@@ -223,25 +236,46 @@ export async function requireStaff(permission?: Permission): Promise<StaffActor>
   return staff;
 }
 
-export async function createStaffSession(staffUserId: string, sessionVersion: number, deviceId?: string) {
+export async function createStaffSession(
+  staffUserId: string,
+  sessionVersion: number,
+  deviceIdOrOptions?: string | { deviceId?: string; portal?: 'admin' | 'staff' }
+) {
+  const opts =
+    typeof deviceIdOrOptions === 'string'
+      ? { deviceId: deviceIdOrOptions, portal: 'staff' as const }
+      : {
+          deviceId: deviceIdOrOptions?.deviceId,
+          portal: deviceIdOrOptions?.portal ?? ('staff' as const),
+        };
+
   const raw = generateToken();
   const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000); // 12h
   const ip = await getClientIp();
+  let userAgent: string | undefined;
+  try {
+    const h = await headers();
+    userAgent = (h.get('user-agent') || '').slice(0, 500) || undefined;
+  } catch {
+    userAgent = undefined;
+  }
 
   await db.staffSession.create({
     data: {
       tokenHash: hashToken(raw),
       staffUserId,
       sessionVersion,
-      deviceId,
+      deviceId: opts.deviceId,
       expiresAt,
       ip,
+      userAgent,
     },
   });
 
   const isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ?? false;
   const c = await cookies();
-  c.set(STAFF_COOKIE, raw, {
+  const cookieName = opts.portal === 'admin' ? ADMIN_COOKIE : STAFF_COOKIE;
+  c.set(cookieName, raw, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production' && isHttps,
@@ -250,15 +284,24 @@ export async function createStaffSession(staffUserId: string, sessionVersion: nu
   });
 }
 
-export async function destroyStaffSession() {
+export async function destroyStaffSession(scope: 'staff' | 'admin' | 'all' = 'staff') {
   const c = await cookies();
-  const raw = c.get(STAFF_COOKIE)?.value;
-  if (raw) {
-    const hashed = hashToken(raw);
-    invalidateStaffSessionCache(hashed);
-    await db.staffSession.deleteMany({ where: { tokenHash: hashed } });
+  const targets: string[] =
+    scope === 'all'
+      ? [ADMIN_COOKIE, STAFF_COOKIE]
+      : scope === 'admin'
+        ? [ADMIN_COOKIE]
+        : [STAFF_COOKIE];
+
+  for (const name of targets) {
+    const raw = c.get(name)?.value;
+    if (raw) {
+      const hashed = hashToken(raw);
+      invalidateStaffSessionCache(hashed);
+      await db.staffSession.deleteMany({ where: { tokenHash: hashed } });
+    }
+    c.delete(name);
   }
-  c.delete(STAFF_COOKIE);
 }
 
 export async function createCustomerSession(customerId: string, sessionVersion: number) {

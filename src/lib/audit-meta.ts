@@ -102,11 +102,18 @@ const ACTION_LABELS: Record<string, string> = {
   'admin.billing.saveTemplate': 'Updated tax invoice / receipt template',
   'admin.audit.export': 'Downloaded audit trail export',
 
-  // Auth
+  // Auth & Security
   'staff.login': 'Staff signed in (email/password)',
   'staff.pin_login': 'Staff signed in (PIN)',
+  'admin.pin_login': 'Admin signed in (PIN)',
   'staff.logout': 'Staff signed out',
   'admin.logout': 'Admin signed out',
+  'security.login_failed': 'Failed login attempt (wrong email/password)',
+  'security.pin_failed': 'Failed PIN login attempt',
+  'security.device_locked': 'Device locked after 3 collective failed attempts',
+  'admin.security.unlockDevice': 'Admin unlocked locked device',
+  'admin.security.updatePin': 'Admin updated staff/account PIN',
+  'admin.security.clearPin': 'Admin cleared staff/account PIN',
 
   // Till & Orders
   'till.order.create': 'Created POS order',
@@ -155,8 +162,12 @@ const SENSITIVE_ACTIONS = new Set([
   'admin.audit.export',
   'staff.login',
   'staff.pin_login',
+  'admin.pin_login',
   'staff.logout',
   'admin.logout',
+  'admin.security.unlockDevice',
+  'admin.security.updatePin',
+  'admin.security.clearPin',
   'till.cash.open',
   'till.cash.close',
   'till.cash.movement',
@@ -185,6 +196,20 @@ export function classifyAuditEvent(
 ): AuditClassification {
   const lower = action.toLowerCase();
   const after = readAfterRecord(afterJson);
+
+  // 0. Security lockouts & failed login attempts ALWAYS Danger (Red)
+  if (
+    action === 'security.device_locked' ||
+    action === 'security.login_failed' ||
+    action === 'security.pin_failed'
+  ) {
+    const label = ACTION_LABELS[action] ?? formatFallbackAction(action, entity);
+    return {
+      category: 'danger',
+      categoryLabel: action === 'security.device_locked' ? 'Device Locked' : 'Failed Auth',
+      taskSummary: enrichSummary(label, after),
+    };
+  }
 
   // 1. Payment settings & sensitive information ALWAYS Orange
   if (
@@ -316,4 +341,23 @@ export function extractStoredRoleName(afterJson: unknown): string | null {
   if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
   const roleName = (meta as Record<string, unknown>).roleName;
   return typeof roleName === 'string' && roleName.trim() ? roleName.trim() : null;
+}
+
+/**
+ * Extract account email persisted inside audit afterJson._meta.email or result.email (if present).
+ */
+export function extractStoredActorEmail(afterJson: unknown): string | null {
+  if (!afterJson || typeof afterJson !== 'object' || Array.isArray(afterJson)) return null;
+  const obj = afterJson as Record<string, unknown>;
+  const meta = obj._meta;
+  if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
+    const email = (meta as Record<string, unknown>).email;
+    if (typeof email === 'string' && email.trim()) return email.trim();
+  }
+  const result = obj.result;
+  if (result && typeof result === 'object' && !Array.isArray(result)) {
+    const email = (result as Record<string, unknown>).email;
+    if (typeof email === 'string' && email.trim()) return email.trim();
+  }
+  return null;
 }

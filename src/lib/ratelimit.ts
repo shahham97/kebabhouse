@@ -10,8 +10,10 @@ export type LimitName =
   | 'track';
 
 const LIMITS: Record<LimitName, { max: number; windowMs: number }> = {
-  login: { max: 5, windowMs: 15 * 60 * 1000 },
-  pin: { max: 5, windowMs: 60 * 1000 },
+  // Per-device 3-strike progressive lockout (AuthDeviceLockout) is the primary brute-force shield;
+  // IP-level limits provide a secondary DoS ceiling without blocking multiple shop devices on one Wi-Fi NAT IP.
+  login: { max: 30, windowMs: 15 * 60 * 1000 },
+  pin: { max: 30, windowMs: 5 * 60 * 1000 },
   checkout: { max: 10, windowMs: 60 * 1000 },
   coupon: { max: 10, windowMs: 60 * 1000 },
   contact: { max: 10, windowMs: 10 * 60 * 1000 },
