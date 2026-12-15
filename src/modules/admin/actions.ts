@@ -815,12 +815,6 @@ export const toggleProductFeaturedHeroAction = defineAction({
     if (!existing) throw new NotFoundError('Product not found');
 
     const nextFeatured = !existing.isFeaturedHero;
-    if (nextFeatured) {
-      await Promise.all([
-        db.product.updateMany({ where: { storeId: staff.storeId, isFeaturedHero: true }, data: { isFeaturedHero: false } }),
-        db.deal.updateMany({ where: { storeId: staff.storeId, isFeatured: true }, data: { isFeatured: false } }),
-      ]);
-    }
 
     const updated = await db.product.update({
       where: { id: existing.id },

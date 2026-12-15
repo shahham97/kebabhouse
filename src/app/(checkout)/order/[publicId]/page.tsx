@@ -46,9 +46,14 @@ export default async function OrderTrackingPage({
       const secrets = await getResolvedPaymentSecrets(order.store.id);
       if (secrets.stripeSecretKey) {
         const stripe = new Stripe(secrets.stripeSecretKey);
-        const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
-          expand: ['latest_charge'],
-        });
+        let pi: Stripe.Response<Stripe.PaymentIntent>;
+        try {
+          pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
+            expand: ['latest_charge'],
+          });
+        } catch {
+          pi = await stripe.paymentIntents.retrieve(paymentIntentId);
+        }
         const verification = verifyStripePaymentIntentForOrder({
           expectedOrderId: order.id,
           expectedAmountCents: order.totalCents,

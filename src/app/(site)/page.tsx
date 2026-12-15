@@ -23,10 +23,12 @@ import {
   getApprovedReviews,
   getBestSellers,
   getFeaturedCategories,
+  getFeaturedSectionProducts,
   getHeroFeaturedSpotlight,
   getStorefrontContext,
 } from '@/modules/storefront/queries';
 import { BestSellerGrid } from '@/components/storefront/MenuBrowser';
+import { FeaturedCarouselSection } from '@/components/storefront/FeaturedCarouselSection';
 import { RevealOnScroll } from '@/components/storefront/MotionPrimitives';
 import { ReviewsCarousel } from '@/components/storefront/ReviewsCarousel';
 import {
@@ -67,16 +69,25 @@ const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default async function HomePage() {
-  const [ctx, deals, coupons, bestSellers, featuredCategories, heroSpotlight, approvedReviews] =
-    await Promise.all([
-      getStorefrontContext(),
-      getActiveDeals(),
-      getActiveCoupons(),
-      getBestSellers(),
-      getFeaturedCategories(),
-      getHeroFeaturedSpotlight(),
-      getApprovedReviews(),
-    ]);
+  const [
+    ctx,
+    deals,
+    coupons,
+    bestSellers,
+    featuredCategories,
+    heroSpotlight,
+    approvedReviews,
+    featuredProducts,
+  ] = await Promise.all([
+    getStorefrontContext(),
+    getActiveDeals(),
+    getActiveCoupons(),
+    getBestSellers(),
+    getFeaturedCategories(),
+    getHeroFeaturedSpotlight(),
+    getApprovedReviews(),
+    getFeaturedSectionProducts(),
+  ]);
 
   const websiteJsonLd = buildWebSiteJsonLd();
   const restaurantJsonLd = buildRestaurantJsonLd(ctx.store, ctx.openingHours);
@@ -247,9 +258,18 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ACTIVE DEALS CAROUSEL DIRECTLY UNDER HERO */}
+      {/* FEATURED SECTION — AUTO-SLIDING CAROUSEL DIRECTLY BELOW HERO */}
+      {featuredProducts.length > 0 && (
+        <FeaturedCarouselSection products={featuredProducts} />
+      )}
+
+      {/* ACTIVE DEALS CAROUSEL */}
       {deals.length > 0 && (
-        <section className="relative -mt-6 z-10 mx-auto max-w-7xl px-4 sm:px-6">
+        <section
+          className={`relative z-10 mx-auto max-w-7xl px-4 sm:px-6 ${
+            featuredProducts.length > 0 ? 'mt-4' : '-mt-6'
+          }`}
+        >
           <div className="rounded-3xl border border-border-warm bg-cream-deep p-5 sm:p-7 shadow-xl">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div>

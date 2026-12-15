@@ -112,41 +112,52 @@ export async function POST(req: NextRequest) {
   const currency = (order.store.currency || 'AUD').toLowerCase();
 
   // Automatic payment methods in AUD enables Cards (Visa/Mastercard), Apple Pay,
-  // and Google Pay natively through Stripe Payment Element.
-  const intent = await stripe.paymentIntents.create(
-    {
-      amount: order.totalCents,
-      currency,
-      automatic_payment_methods: { enabled: true },
-      receipt_email: order.customerEmail || undefined,
-      description: `Star Kebab Order ${order.number}`,
-      shipping: {
-        name: order.customerName || 'Star Kebab Customer',
-        phone: order.customerPhone || undefined,
-        address: {
-          line1: order.deliveryAddress || 'Shop 9, 33 Hibberson St',
-          city: order.deliverySuburb || 'Gungahlin',
-          state: 'ACT',
-          postal_code: order.deliveryPostcode || '2912',
-          country: 'AU',
+  // Google Pay, Afterpay, and Link natively through Stripe Payment Element.
+  try {
+    const intent = await stripe.paymentIntents.create(
+      {
+        amount: order.totalCents,
+        currency,
+        automatic_payment_methods: { enabled: true },
+        receipt_email: order.customerEmail || undefined,
+        description: `Star Kebab Order ${order.number}`,
+        shipping: {
+          name: order.customerName || 'Star Kebab Customer',
+          phone: order.customerPhone || undefined,
+          address: {
+            line1: order.deliveryAddress || 'Shop 9, 33 Hibberson St',
+            city: order.deliverySuburb || 'Gungahlin',
+            state: 'ACT',
+            postal_code: order.deliveryPostcode || '2912',
+            country: 'AU',
+          },
+        },
+        metadata: {
+          orderId: order.id,
+          publicId: order.publicId,
+          orderNumber: order.number,
+          storeId: order.storeId,
         },
       },
-      metadata: {
-        orderId: order.id,
-        publicId: order.publicId,
-        orderNumber: order.number,
-        storeId: order.storeId,
-      },
-    },
-    {
-      idempotencyKey: `pi_${order.id}_${order.totalCents}_${currency}`,
-    }
-  );
+      {
+        idempotencyKey: `pi_${order.id}_${order.totalCents}_${currency}`,
+      }
+    );
 
-  return NextResponse.json({
-    clientSecret: intent.client_secret,
-    paymentIntentId: intent.id,
-    amountCents: order.totalCents,
-    currency,
-  });
+    return NextResponse.json({
+      clientSecret: intent.client_secret,
+      paymentIntentId: intent.id,
+      amountCents: order.totalCents,
+      currency,
+    });
+  } catch (err) {
+    console.error('[stripe-intent] Failed to create PaymentIntent:', err);
+    return NextResponse.json(
+      {
+        error:
+          'Unable to initialize online payment right now. Please try again or choose Pay on Pickup.',
+      },
+      { status: 502 }
+    );
+  }
 }

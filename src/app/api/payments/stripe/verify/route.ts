@@ -92,9 +92,26 @@ export async function POST(req: NextRequest) {
   }
 
   const stripe = new Stripe(secrets.stripeSecretKey);
-  const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
-    expand: ['latest_charge'],
-  });
+  let pi: Stripe.Response<Stripe.PaymentIntent>;
+  try {
+    try {
+      pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
+        expand: ['latest_charge'],
+      });
+    } catch {
+      // Fallback without expand in case a restricted key lacks Charges:Read
+      pi = await stripe.paymentIntents.retrieve(paymentIntentId);
+    }
+  } catch (err) {
+    console.error('[stripe-verify] Failed to retrieve PaymentIntent:', err);
+    return NextResponse.json(
+      {
+        verified: false,
+        error: 'Unable to verify payment right now. Your order will confirm automatically via webhook.',
+      },
+      { status: 502 }
+    );
+  }
 
   const verification = verifyStripePaymentIntentForOrder({
     expectedOrderId: order.id,

@@ -771,8 +771,8 @@ export function CatalogManager({
                         showMsg(
                           'ok',
                           res.data.isFeaturedHero
-                            ? `"${p.name}" is now featured in the homepage Hero!`
-                            : `Removed "${p.name}" from homepage Hero.`
+                            ? `"${p.name}" added to Homepage Featured section!`
+                            : `Removed "${p.name}" from Homepage Featured section.`
                         );
                         router.refresh();
                       } else {
@@ -780,6 +780,7 @@ export function CatalogManager({
                       }
                     })
                   }
+                  title="Show in Homepage Featured auto-sliding section"
                   className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                     p.isFeaturedHero
                       ? 'bg-saffron text-char hover:bg-saffron/85'
@@ -787,7 +788,7 @@ export function CatalogManager({
                   }`}
                 >
                   <Star className={`h-3.5 w-3.5 ${p.isFeaturedHero ? 'fill-char' : ''}`} />
-                  {p.isFeaturedHero ? 'Hero Featured' : 'Feature in Hero'}
+                  {p.isFeaturedHero ? 'Featured' : 'Add to Featured'}
                 </button>
 
                 <button

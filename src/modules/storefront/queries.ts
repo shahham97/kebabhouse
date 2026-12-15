@@ -72,6 +72,7 @@ export interface PublicProduct {
   spicyLevel: number;
   soldOut: boolean;
   isBestSeller: boolean;
+  isFeaturedHero: boolean;
   isMultiVariant: boolean;
   pricingMode: 'UNIT' | 'PER_PERSON';
   minQuantity: number;
@@ -109,6 +110,7 @@ function mapProduct(
     spicyLevel: number;
     soldOut: boolean;
     isBestSeller: boolean;
+    isFeaturedHero?: boolean;
     isMultiVariant: boolean;
     pricingMode?: string;
     minQuantity?: number;
@@ -167,6 +169,7 @@ function mapProduct(
     spicyLevel: p.spicyLevel,
     soldOut: p.soldOut,
     isBestSeller: p.isBestSeller,
+    isFeaturedHero: Boolean(p.isFeaturedHero),
     isMultiVariant: p.isMultiVariant,
     pricingMode: p.pricingMode === 'PER_PERSON' ? 'PER_PERSON' : 'UNIT',
     minQuantity: Math.max(1, p.minQuantity ?? 1),
@@ -388,6 +391,7 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
         spicyLevel: true,
         soldOut: true,
         isBestSeller: true,
+        isFeaturedHero: true,
         isMultiVariant: true,
         pricingMode: true,
         minQuantity: true,
@@ -803,6 +807,7 @@ async function fetchHeroFeaturedSpotlight(): Promise<HeroFeaturedSpotlight | nul
     select: {
       id: true,
       name: true,
+      slug: true,
       description: true,
       imageUrl: true,
       category: { select: { slug: true, name: true } },
@@ -824,7 +829,7 @@ async function fetchHeroFeaturedSpotlight(): Promise<HeroFeaturedSpotlight | nul
       subtitle: featuredProduct.description || featuredProduct.category.name,
       priceCents: featuredProduct.variants[0]?.priceCents ?? null,
       imageUrl: featuredProduct.imageUrl || '/images/hero-grill.jpg',
-      href: `/menu?category=${featuredProduct.category.slug}`,
+      href: `/menu/${featuredProduct.slug}`,
     };
   }
 
@@ -932,6 +937,49 @@ export async function getBestSellers(): Promise<PublicProduct[]> {
     .filter((p) => p.isBestSeller)
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .slice(0, 8);
+}
+
+/**
+ * Products for the Homepage "Featured" auto-sliding carousel directly below the Hero.
+ * Uses products marked Featured in Admin Catalog (`isFeaturedHero: true`), falling back
+ * to best sellers / popular menu items if none are starred yet.
+ */
+export async function getFeaturedSectionProducts(): Promise<PublicProduct[]> {
+  const menu = await getPublicMenu();
+  const allProducts = menu.flatMap((cat) => cat.products);
+  const explicitlyFeatured = allProducts.filter((p) => p.isFeaturedHero);
+  if (explicitlyFeatured.length > 0) {
+    return explicitlyFeatured.slice(0, 16);
+  }
+  const best = allProducts
+    .filter((p) => p.isBestSeller)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  if (best.length >= 4) {
+    return best.slice(0, 12);
+  }
+  return allProducts.slice(0, 10);
+}
+
+export async function getPublicProductBySlug(slug: string): Promise<{
+  product: PublicProduct;
+  categorySlug: string;
+  relatedProducts: PublicProduct[];
+} | null> {
+  const menu = await getPublicMenu();
+  for (const cat of menu) {
+    const match = cat.products.find((p) => p.slug === slug);
+    if (match) {
+      const relatedProducts = cat.products
+        .filter((p) => p.id !== match.id && !p.soldOut)
+        .slice(0, 4);
+      return {
+        product: match,
+        categorySlug: cat.slug,
+        relatedProducts,
+      };
+    }
+  }
+  return null;
 }
 
 export async function getOrderForTracking(publicId: string, token?: string | null) {
