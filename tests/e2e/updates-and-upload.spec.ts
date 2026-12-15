@@ -79,11 +79,17 @@ test.describe('Star Kebab — New Updates, Safe Image Upload & Core E2E', () => 
     const expectedAfterPesto = baseCents + Math.max(0, selectedSoFar + 2 - 3) * 50;
     expect(await parsePrice()).toBe(expectedAfterPesto);
 
-    // Add to cart and verify cart drawer opens with the exact price
-    await addBtn.click();
-    await expect(
-      page.getByText(`$${(expectedAfterPesto / 100).toFixed(2)}`).first()
-    ).toBeVisible();
+    // Verify Catering Menu header link and DB-backed catering platters
+    await page.goto('/menu?category=catering-menu');
+    await expect(page.getByRole('heading', { name: 'Catering Menu', exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Kebab & Grill Platter for 10').first()).toBeVisible();
+    await expect(page.getByText('Kebab & Grill Platter for 5').first()).toBeVisible();
+
+    // Add a catering platter to basket via customizer modal
+    await page.locator('article', { hasText: 'Kebab & Grill Platter for 5' }).first().click();
+    await expect(page.getByRole('button', { name: /Add to Order/i })).toBeVisible();
+    await page.getByRole('button', { name: /Add to Order/i }).click();
+    await expect(page.getByText('$125.00').first()).toBeVisible();
   });
 
   test('2. Admin: Safe Image Upload (valid PNG + reject spoofed SVG), Popular Categories, Modifiers & Hero Featured Toggle', async ({
@@ -133,7 +139,10 @@ test.describe('Star Kebab — New Updates, Safe Image Upload & Core E2E', () => 
     expect(imgRes.headers()['content-type']).toBe('image/png');
     expect(imgRes.headers()['x-content-type-options']).toBe('nosniff');
 
-    // 3. Verify Modifiers Admin shows tiered sauce rule
+    // 3. Verify Catering Menu is admin-configurable in Catalog and Modifiers show tiered sauce rule
+    await page.goto('/admin/catalog?tab=categories');
+    await expect(page.getByText('Catering Menu').first()).toBeVisible();
+
     await page.goto('/admin/catalog?tab=modifiers');
     await expect(page.getByText(/First 3 free, \+\$0\.50\/extra/i).first()).toBeVisible();
 

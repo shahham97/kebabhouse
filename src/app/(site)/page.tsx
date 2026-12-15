@@ -57,6 +57,8 @@ const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
   'bread-and-kids': '/images/turkish-pizza.jpg',
   beverages: '/images/sides-chips.jpg',
   desserts: '/images/sides-chips.jpg',
+  sauces: '/images/sides-chips.jpg',
+  'catering-menu': '/images/grill-plate.jpg',
 };
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

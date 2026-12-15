@@ -50,6 +50,10 @@ export async function POST(req: NextRequest) {
       totalCents: true,
       customerEmail: true,
       customerName: true,
+      customerPhone: true,
+      deliveryAddress: true,
+      deliverySuburb: true,
+      deliveryPostcode: true,
     },
   });
 
@@ -79,8 +83,9 @@ export async function POST(req: NextRequest) {
 
   const stripe = new Stripe(stripeKey);
 
-  // Automatic payment methods in AUD enables Cards, Apple Pay, Google Pay, Link,
-  // and Afterpay natively as configured in Stripe Dashboard -> Payment Methods.
+  // Automatic payment methods in AUD enables Cards (Visa/Mastercard), Apple Pay,
+  // Google Pay, Link, and Afterpay natively as configured in Stripe Dashboard -> Payment Methods.
+  // Include shipping info (delivery address or store pickup address) so Afterpay is always eligible.
   const intent = await stripe.paymentIntents.create(
     {
       amount: order.totalCents,
@@ -88,6 +93,17 @@ export async function POST(req: NextRequest) {
       automatic_payment_methods: { enabled: true },
       receipt_email: order.customerEmail || undefined,
       description: `Star Kebab Order ${order.number}`,
+      shipping: {
+        name: order.customerName || 'Star Kebab Customer',
+        phone: order.customerPhone || undefined,
+        address: {
+          line1: order.deliveryAddress || 'Shop 9, 33 Hibberson St',
+          city: order.deliverySuburb || 'Gungahlin',
+          state: 'ACT',
+          postal_code: order.deliveryPostcode || '2912',
+          country: 'AU',
+        },
+      },
       metadata: {
         orderId: order.id,
         publicId: order.publicId,
