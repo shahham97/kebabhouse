@@ -115,7 +115,7 @@ export function SettingsWorkspace({
     {
       key: 'payments',
       label: 'Payments & Gateways',
-      description: 'Encrypted Stripe & PayPal keys, webhooks, and card surcharge configuration.',
+      description: 'Encrypted Stripe keys, Apple Pay & Google Pay, webhooks, and card surcharge configuration.',
       icon: KeyRound,
       badge: data.paymentSettings.hasLiveStripe ? 'LIVE' : 'TEST',
       badgeTone: data.paymentSettings.hasLiveStripe ? 'ok' : 'warn',

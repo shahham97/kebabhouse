@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   Store,
@@ -9,7 +10,6 @@ import {
   Clock,
   CreditCard,
   Banknote,
-  Wallet,
   Tag,
   CheckCircle2,
   AlertCircle,
@@ -28,16 +28,24 @@ import {
   validateCouponAction,
 } from '@/modules/storefront/actions';
 import { calcCartItemUnitCents, useCart } from './CartProvider';
-import { saveRecentTrackedOrder } from './TrackOrderClient';
-import { StripePaymentPanel } from './StripePaymentPanel';
-import { PayPalCheckoutButtons } from './PayPalCheckoutButtons';
-import { CheckoutPromoModal } from './CheckoutPromoModal';
+import { setActiveSessionOrder } from './FloatingOrderTracker';
 import {
   getActiveRuntimeAutoPromo,
   type CheckoutPromoPopupConfig,
 } from '@/lib/store-config';
+import type { CheckoutUpsellOfferDto } from '@/modules/storefront/queries';
 
-type PaymentTab = 'CARD' | 'PAYPAL' | 'CASH_ON_DELIVERY';
+const StripePaymentPanel = dynamic(
+  () => import('./StripePaymentPanel').then((m) => m.StripePaymentPanel),
+  { ssr: false }
+);
+
+const CheckoutPromoModal = dynamic(
+  () => import('./CheckoutPromoModal').then((m) => m.CheckoutPromoModal),
+  { ssr: false }
+);
+
+type PaymentTab = 'CARD' | 'CASH_ON_DELIVERY';
 
 interface ActiveCouponChip {
   id: string;
@@ -58,26 +66,22 @@ interface CheckoutFormProps {
     pauseMessage: string | null;
   };
   initialCouponCode?: string;
-  customerDefaults: { name: string; email: string; phone: string } | null;
   hasLiveStripe: boolean;
   stripePublishableKey?: string;
-  hasLivePayPal?: boolean;
-  paypalClientId?: string;
   activeCoupons?: ActiveCouponChip[];
   checkoutPromoPopup?: CheckoutPromoPopupConfig;
+  upsellOffers?: CheckoutUpsellOfferDto[];
   showGstNote?: boolean;
 }
 
 export function CheckoutForm({
   store,
   initialCouponCode = '',
-  customerDefaults,
   hasLiveStripe,
   stripePublishableKey = '',
-  hasLivePayPal = false,
-  paypalClientId = '',
   activeCoupons = [],
   checkoutPromoPopup,
+  upsellOffers = [],
   showGstNote = true,
 }: CheckoutFormProps) {
   const router = useRouter();
@@ -90,19 +94,21 @@ export function CheckoutForm({
     timing,
     scheduledFor,
     hydrated,
+    addItem,
     setFulfilment,
     setPostcode,
     setDeliveryZone,
     setTiming,
     setScheduledFor,
+    setAppliedPromo,
     switchItemVariant,
     clearCart,
   } = useCart();
 
   // Contact & delivery fields
-  const [customerName, setCustomerName] = useState(customerDefaults?.name ?? '');
-  const [customerEmail, setCustomerEmail] = useState(customerDefaults?.email ?? '');
-  const [customerPhone, setCustomerPhone] = useState(customerDefaults?.phone ?? '');
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliverySuburb, setDeliverySuburb] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
@@ -223,6 +229,10 @@ export function CheckoutForm({
       label: res.data.label,
       discountCents: res.data.discountCents,
     });
+    setAppliedPromo({
+      code: res.data.code,
+      label: res.data.label,
+    });
   }
 
   const deliveryFeeCents = fulfilment === 'DELIVERY' && deliveryZone ? deliveryZone.feeCents : 0;
@@ -288,18 +298,17 @@ export function CheckoutForm({
     number: string;
     trackingToken: string;
   }) {
-    saveRecentTrackedOrder({
+    setActiveSessionOrder({
       publicId: order.publicId,
       number: order.number,
       trackingToken: order.trackingToken,
-      placedAt: new Date().toISOString(),
     });
     clearCart();
-    router.push(`/order/${order.publicId}?t=${encodeURIComponent(order.trackingToken)}`);
+    router.push(`/order/${order.publicId}?t=${encodeURIComponent(order.trackingToken)}&placed=1`);
   }
 
   async function createWebOrder(
-    mode: 'CASH_ON_DELIVERY' | 'STRIPE' | 'PAYPAL' | 'TEST_CARD'
+    mode: 'CASH_ON_DELIVERY' | 'STRIPE' | 'TEST_CARD'
   ) {
     const err = validateCheckoutFields();
     if (err) {
@@ -345,11 +354,6 @@ export function CheckoutForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitError(null);
-
-    if (paymentTab === 'PAYPAL') {
-      // PayPal Smart Payment Buttons handle order creation + capture directly
-      return;
-    }
 
     if (paymentTab === 'CASH_ON_DELIVERY') {
       const order = await createWebOrder('CASH_ON_DELIVERY');
@@ -430,19 +434,49 @@ export function CheckoutForm({
     );
   }
 
+  // Filter admin-configured Make-a-Meal / upsell offers relevant to the customer's cart
+  const eligibleUpsells = useMemo(() => {
+    const cartProductIds = new Set(items.map((i) => i.productId));
+    const cartVariantIds = new Set(items.map((i) => i.variantId));
+    return upsellOffers.filter((u) => {
+      if (cartVariantIds.has(u.offerVariantId)) return false;
+      if (u.triggerProductId) return cartProductIds.has(u.triggerProductId);
+      return true;
+    });
+  }, [items, upsellOffers]);
+
+  const hasEligiblePromotions = Boolean(
+    checkoutPromoPopup?.enabled || eligibleUpsells.length > 0
+  );
+
   const showPromoModal = Boolean(
-    hydrated && items.length > 0 && checkoutPromoPopup?.enabled && !promoModalDismissed
+    hydrated && items.length > 0 && hasEligiblePromotions && !promoModalDismissed
   );
 
   return (
     <>
-      {showPromoModal && checkoutPromoPopup && (
+      {showPromoModal && (
         <CheckoutPromoModal
           config={checkoutPromoPopup}
+          upsellOffers={eligibleUpsells}
+          activeCoupons={activeCoupons}
           subtotalCents={subtotalCents}
           onClose={() => setPromoModalDismissed(true)}
           onApplyCouponCode={(code) => {
             void handleApplyCoupon(code);
+          }}
+          onAddUpsellOffer={(offer) => {
+            addItem({
+              variantId: offer.offerVariantId,
+              productId: offer.offerProductId,
+              productName: offer.offerProductName,
+              variantName: offer.offerVariantName,
+              imageUrl: offer.offerImageUrl,
+              basePriceCents: offer.offerPriceCents,
+              modifiers: [],
+              quantity: 1,
+              notes: offer.title ? `Promo: ${offer.title}` : '',
+            });
           }}
         />
       )}
@@ -696,11 +730,11 @@ export function CheckoutForm({
             </span>
           </div>
 
-          {/* 3-Tab Payment Method Selector */}
+          {/* 2-Tab Payment Method Selector (Stripe Card/Apple Pay/Google Pay + Pay on Pickup) */}
           <div
             role="radiogroup"
             aria-label="Payment method"
-            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
           >
             <button
               type="button"
@@ -716,31 +750,10 @@ export function CheckoutForm({
             >
               <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-char">
                 <CreditCard className="h-4 w-4 text-ember" />
-                Card / Wallets
+                Card / Apple Pay / Google Pay
               </span>
               <span className="text-[11px] leading-snug text-smoke">
-                Card, Apple Pay, Google Pay, Afterpay
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="radio"
-              aria-checked={paymentTab === 'PAYPAL'}
-              onClick={() => handleSelectPaymentTab('PAYPAL')}
-              className={cn(
-                'flex flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition cursor-pointer',
-                paymentTab === 'PAYPAL'
-                  ? 'border-ember bg-ember/5 shadow-xs'
-                  : 'border-border-warm bg-white hover:border-char/30'
-              )}
-            >
-              <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-char">
-                <Wallet className="h-4 w-4 text-ember" />
-                PayPal
-              </span>
-              <span className="text-[11px] leading-snug text-smoke">
-                PayPal Balance &amp; Pay in 4
+                Visa, Mastercard, Apple Pay &amp; Google Pay via Stripe
               </span>
             </button>
 
@@ -779,9 +792,34 @@ export function CheckoutForm({
                     typeof window !== 'undefined' ? window.location.origin : ''
                   }/order/${stripeSession.publicId}?t=${encodeURIComponent(
                     stripeSession.trackingToken
-                  )}`}
+                  )}&placed=1`}
                   totalCents={totalCents}
-                  onConfirmed={() => finishAndNavigateToTracker(stripeSession)}
+                  onConfirmed={async (paymentIntentId) => {
+                    try {
+                      const verifyRes = await fetch('/api/payments/stripe/verify', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          publicId: stripeSession.publicId,
+                          trackingToken: stripeSession.trackingToken,
+                          paymentIntentId,
+                        }),
+                      });
+                      if (!verifyRes.ok) {
+                        const errJson = (await verifyRes.json().catch(() => ({}))) as {
+                          error?: string;
+                        };
+                        setSubmitError(
+                          errJson.error ||
+                            'Payment verification pending. Please check your order status.'
+                        );
+                        return;
+                      }
+                      finishAndNavigateToTracker(stripeSession);
+                    } catch {
+                      finishAndNavigateToTracker(stripeSession);
+                    }
+                  }}
                   onError={(msg) => setSubmitError(msg || null)}
                 />
               ) : (
@@ -790,7 +828,7 @@ export function CheckoutForm({
                     <span className="flex items-center gap-2 font-bold text-char text-sm">
                       <CreditCard className="h-4 w-4 text-ember" />
                       {hasLiveStripe
-                        ? 'Stripe All-in-One (Card, Apple Pay, Google Pay, Afterpay)'
+                        ? 'Stripe Secure Checkout (Card, Apple Pay, Google Pay)'
                         : 'Instant Demo Card (Visa •••• 4242)'}
                     </span>
                     <span className="rounded-full bg-saffron/30 px-2.5 py-0.5 text-[11px] font-bold text-char">
@@ -799,46 +837,8 @@ export function CheckoutForm({
                   </div>
                   <p className="text-xs text-smoke">
                     {hasLiveStripe
-                      ? 'Click below to load the encrypted Stripe Payment Element for Cards, Apple Pay, Google Pay, or Afterpay.'
+                      ? 'Click below to load the encrypted Stripe Payment Element for Cards, Apple Pay, or Google Pay.'
                       : 'Clicking Pay confirms your order immediately, reserves kitchen stock, fires station tickets, and opens your live order tracker.'}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {paymentTab === 'PAYPAL' && (
-            <div className="space-y-3">
-              {hasLivePayPal && paypalClientId ? (
-                <div className="rounded-2xl border border-border-warm bg-cream/40 p-4 space-y-3">
-                  <p className="text-xs text-smoke">
-                    Complete your details above, then tap PayPal or Pay in 4 below to pay{' '}
-                    <span className="font-mono font-bold text-char">{formatAUD(totalCents)}</span>{' '}
-                    securely in AUD.
-                  </p>
-                  <PayPalCheckoutButtons
-                    clientId={paypalClientId}
-                    disabled={submitting || minDeliveryNotMet}
-                    onCreatePendingOrder={async () => {
-                      const order = await createWebOrder('PAYPAL');
-                      if (!order) return null;
-                      return {
-                        publicId: order.publicId,
-                        number: order.number,
-                        trackingToken: order.trackingToken,
-                      };
-                    }}
-                    onPaymentCaptured={(order) => finishAndNavigateToTracker(order)}
-                    onError={(msg) => setSubmitError(msg || null)}
-                  />
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-saffron/40 bg-saffron/10 p-4 text-xs text-char space-y-1">
-                  <p className="font-bold">PayPal Checkout Ready to Activate</p>
-                  <p className="text-smoke">
-                    Add <code className="font-mono">NEXT_PUBLIC_PAYPAL_CLIENT_ID</code> and{' '}
-                    <code className="font-mono">PAYPAL_CLIENT_SECRET</code> in your environment to
-                    enable live PayPal &amp; Pay in 4 buttons. You can use Card or Cash right now.
                   </p>
                 </div>
               )}
@@ -873,7 +873,7 @@ export function CheckoutForm({
             </div>
           )}
 
-          {paymentTab !== 'PAYPAL' && !(paymentTab === 'CARD' && hasLiveStripe && stripeSession) && (
+          {!(paymentTab === 'CARD' && hasLiveStripe && stripeSession) && (
             <button
               type="submit"
               disabled={submitting || minDeliveryNotMet}
@@ -970,6 +970,7 @@ export function CheckoutForm({
                   type="button"
                   onClick={() => {
                     setAppliedCoupon(null);
+                    setAppliedPromo(null);
                     setCouponInput('');
                   }}
                   className="text-xs font-semibold text-smoke hover:text-chilli inline-flex items-center gap-1 cursor-pointer"

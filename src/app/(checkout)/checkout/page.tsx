@@ -1,8 +1,10 @@
 import React from 'react';
-import { getCustomerActor } from '@/lib/auth';
-import { db } from '@/lib/db';
 import { getResolvedPaymentSecrets } from '@/lib/secrets';
-import { getActiveCoupons, getStorefrontContext } from '@/modules/storefront/queries';
+import {
+  getActiveCoupons,
+  getCheckoutUpsellOffers,
+  getStorefrontContext,
+} from '@/modules/storefront/queries';
 import { CheckoutForm } from '@/components/storefront/CheckoutForm';
 
 export const dynamic = 'force-dynamic';
@@ -16,22 +18,14 @@ export default async function CheckoutPage({
 }: {
   searchParams: Promise<{ coupon?: string }>;
 }) {
-  const [params, ctx, customerActor, activeCoupons] = await Promise.all([
+  const [params, ctx, activeCoupons, upsellOffers] = await Promise.all([
     searchParams,
     getStorefrontContext(),
-    getCustomerActor(),
     getActiveCoupons(),
+    getCheckoutUpsellOffers(),
   ]);
 
-  const [paymentSecrets, customerDefaults] = await Promise.all([
-    getResolvedPaymentSecrets(ctx.store.id),
-    customerActor
-      ? db.customer.findUnique({
-          where: { id: customerActor.id },
-          select: { name: true, email: true, phone: true },
-        })
-      : Promise.resolve(null),
-  ]);
+  const paymentSecrets = await getResolvedPaymentSecrets(ctx.store.id);
 
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-12">
@@ -55,16 +49,12 @@ export default async function CheckoutPage({
           pauseMessage: ctx.store.pauseMessage,
         }}
         initialCouponCode={params.coupon ?? ''}
-        customerDefaults={customerDefaults}
         hasLiveStripe={Boolean(
           paymentSecrets.stripeSecretKey && paymentSecrets.stripePublishableKey
         )}
         stripePublishableKey={paymentSecrets.stripePublishableKey}
-        hasLivePayPal={Boolean(
-          paymentSecrets.paypalClientId && paymentSecrets.paypalClientSecret
-        )}
-        paypalClientId={paymentSecrets.paypalClientId}
         checkoutPromoPopup={ctx.featureConfig.checkoutPromoPopup}
+        upsellOffers={upsellOffers}
         showGstNote={ctx.featureConfig.siteFormat.showGstNote}
         activeCoupons={activeCoupons.map((c) => ({
           id: c.id,

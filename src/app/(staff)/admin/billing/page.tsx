@@ -39,7 +39,12 @@ export default async function AdminBillingPage({
         </p>
       </div>
 
-      <BillingManager store={data.store} templates={data.templates} initialTab={sp.tab} />
+      <BillingManager
+        store={data.store}
+        slipDesign={data.slipDesign}
+        templates={data.templates}
+        initialTab={sp.tab}
+      />
     </div>
   );
 }

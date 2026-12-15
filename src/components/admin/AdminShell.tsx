@@ -15,6 +15,7 @@ import {
   Truck,
   Tag,
   Users,
+  Star,
   Mail,
   Landmark,
   Globe,
@@ -45,6 +46,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Truck,
   Tag,
   Users,
+  Star,
   Mail,
   Landmark,
   Globe,
@@ -276,6 +278,25 @@ export function AdminShell({
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </main>
+
+        <footer className="border-t border-border-warm bg-white/80 px-4 py-3.5 sm:px-6 lg:px-8 text-xs text-smoke">
+          <div className="mx-auto flex max-w-7xl flex-col sm:flex-row items-center justify-between gap-2">
+            <span>
+              © {new Date().getFullYear()} Star Kebab House Gungahlin · Admin Portal
+            </span>
+            <div className="flex items-center gap-4">
+              <Link href="/" className="hover:text-ember transition">
+                Storefront
+              </Link>
+              <Link href="/till" className="hover:text-ember transition">
+                Till / POS
+              </Link>
+              <Link href="/station/all" className="hover:text-ember transition">
+                Kitchen KDS
+              </Link>
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   );

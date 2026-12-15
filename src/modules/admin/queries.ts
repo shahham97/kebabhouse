@@ -1019,10 +1019,10 @@ export async function getAdminDealsAndCoupons(storeId: string) {
 }
 
 export async function getAdminCustomers(storeId: string) {
-  const [customers, orderStats] = await Promise.all([
+  const [customers, subscribers, orderRows] = await Promise.all([
     db.customer.findMany({
       orderBy: { createdAt: 'desc' },
-      take: 500,
+      take: 1000,
       select: {
         id: true,
         name: true,
@@ -1032,51 +1032,126 @@ export async function getAdminCustomers(storeId: string) {
         loyaltyAccount: { select: { balance: true } },
       },
     }),
-    db.order.groupBy({
-      by: ['customerId', 'paymentStatus'],
-      where: { storeId, customerId: { not: null } },
-      _count: { id: true },
-      _sum: { totalCents: true },
-      _max: { createdAt: true },
+    db.emailSubscriber.findMany({
+      where: { storeId },
+      orderBy: { createdAt: 'desc' },
+      take: 1000,
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        phone: true,
+        status: true,
+        createdAt: true,
+      },
+    }),
+    db.order.findMany({
+      where: { storeId, customerEmail: { not: '' } },
+      select: {
+        customerEmail: true,
+        customerName: true,
+        customerPhone: true,
+        paymentStatus: true,
+        status: true,
+        totalCents: true,
+        createdAt: true,
+      },
     }),
   ]);
 
-  const statsByCustomer = new Map<
+  const map = new Map<
     string,
-    { orderCount: number; totalSpentCents: number; lastOrderAt: Date | null }
+    {
+      id: string;
+      name: string;
+      email: string;
+      phone: string;
+      loyaltyPoints: number;
+      orderCount: number;
+      totalSpentCents: number;
+      lastOrderAt: Date | null;
+      createdAt: Date;
+    }
   >();
 
-  for (const row of orderStats) {
-    if (!row.customerId) continue;
-    let agg = statsByCustomer.get(row.customerId);
-    if (!agg) {
-      agg = { orderCount: 0, totalSpentCents: 0, lastOrderAt: null };
-      statsByCustomer.set(row.customerId, agg);
-    }
-    agg.orderCount += row._count.id;
-    if (row.paymentStatus === 'PAID' || row.paymentStatus === 'PARTIALLY_PAID') {
-      agg.totalSpentCents += row._sum.totalCents ?? 0;
-    }
-    const maxAt = row._max.createdAt;
-    if (maxAt && (!agg.lastOrderAt || maxAt.getTime() > agg.lastOrderAt.getTime())) {
-      agg.lastOrderAt = maxAt;
+  for (const c of customers) {
+    const key = c.email.trim().toLowerCase();
+    if (!key) continue;
+    map.set(key, {
+      id: c.id,
+      name: c.name,
+      email: key,
+      phone: c.phone,
+      loyaltyPoints: c.loyaltyAccount?.balance ?? 0,
+      orderCount: 0,
+      totalSpentCents: 0,
+      lastOrderAt: null,
+      createdAt: c.createdAt,
+    });
+  }
+
+  for (const s of subscribers) {
+    const key = s.email.trim().toLowerCase();
+    if (!key) continue;
+    const existing = map.get(key);
+    if (existing) {
+      if (!existing.name && s.name) existing.name = s.name;
+      if (!existing.phone && s.phone) existing.phone = s.phone;
+    } else {
+      map.set(key, {
+        id: s.id,
+        name: s.name || key.split('@')[0] || 'Subscriber',
+        email: key,
+        phone: s.phone,
+        loyaltyPoints: 0,
+        orderCount: 0,
+        totalSpentCents: 0,
+        lastOrderAt: null,
+        createdAt: s.createdAt,
+      });
     }
   }
 
-  return customers.map((c) => {
-    const agg = statsByCustomer.get(c.id);
-    return {
-      id: c.id,
-      name: c.name,
-      email: c.email,
-      phone: c.phone,
-      loyaltyPoints: c.loyaltyAccount?.balance ?? 0,
-      orderCount: agg?.orderCount ?? 0,
-      totalSpentCents: agg?.totalSpentCents ?? 0,
-      lastOrderAt: agg?.lastOrderAt ? agg.lastOrderAt.toISOString() : null,
-      createdAt: c.createdAt.toISOString(),
-    };
-  });
+  for (const o of orderRows) {
+    const key = o.customerEmail.trim().toLowerCase();
+    if (!key) continue;
+    let rec = map.get(key);
+    if (!rec) {
+      rec = {
+        id: `guest:${key}`,
+        name: o.customerName || key.split('@')[0] || 'Guest',
+        email: key,
+        phone: o.customerPhone || '',
+        loyaltyPoints: 0,
+        orderCount: 0,
+        totalSpentCents: 0,
+        lastOrderAt: null,
+        createdAt: o.createdAt,
+      };
+      map.set(key, rec);
+    }
+    rec.orderCount += 1;
+    if (o.paymentStatus === 'PAID' || o.paymentStatus === 'PARTIALLY_PAID' || o.status === 'COMPLETED') {
+      rec.totalSpentCents += o.totalCents;
+    }
+    if (!rec.lastOrderAt || o.createdAt.getTime() > rec.lastOrderAt.getTime()) {
+      rec.lastOrderAt = o.createdAt;
+    }
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => (b.lastOrderAt?.getTime() ?? b.createdAt.getTime()) - (a.lastOrderAt?.getTime() ?? a.createdAt.getTime()))
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      email: r.email,
+      phone: r.phone,
+      loyaltyPoints: r.loyaltyPoints,
+      orderCount: r.orderCount,
+      totalSpentCents: r.totalSpentCents,
+      lastOrderAt: r.lastOrderAt ? r.lastOrderAt.toISOString() : null,
+      createdAt: r.createdAt.toISOString(),
+    }));
 }
 
 export async function getAdminFinance(storeId: string) {
@@ -1260,6 +1335,7 @@ export async function getAdminBilling(storeId: string) {
         address: true,
         gstRatePct: true,
         gstRegistered: true,
+        brandingJson: true,
       },
     }),
     db.receiptTemplate.findMany({
@@ -1269,8 +1345,20 @@ export async function getAdminBilling(storeId: string) {
     }),
   ]);
 
+  const { slipDesign } = parseStoreFeatureConfig(store.brandingJson);
+
   return {
-    store,
+    store: {
+      id: store.id,
+      name: store.name,
+      abn: store.abn,
+      phone: store.phone,
+      email: store.email,
+      address: store.address,
+      gstRatePct: store.gstRatePct,
+      gstRegistered: store.gstRegistered,
+    },
+    slipDesign,
     templates: templates.map((t) => ({
       id: t.id,
       version: t.version,

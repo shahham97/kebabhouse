@@ -2,12 +2,17 @@
 
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { Search, Flame, Leaf, ShieldCheck, Star, Plus, SlidersHorizontal } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import type { PublicMenuCategory, PublicProduct } from '@/modules/storefront/queries';
-import { ProductCustomizerModal } from './ProductCustomizerModal';
 import { useCart, type CartModifier } from './CartProvider';
+
+const ProductCustomizerModal = dynamic(
+  () => import('./ProductCustomizerModal').then((m) => m.ProductCustomizerModal),
+  { ssr: false }
+);
 
 type FilterChip = 'ALL' | 'HALAL' | 'VEG' | 'SPICY' | 'BEST_SELLERS';
 

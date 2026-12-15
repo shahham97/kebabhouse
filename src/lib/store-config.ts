@@ -41,6 +41,18 @@ export interface PopularCategoryCardConfig {
   categorySlug: string;
 }
 
+export interface ReceiptSlipDesignConfig {
+  paperWidthMm: '58' | '80';
+  fontSize: 'compact' | 'standard' | 'large';
+  customSubheader: string;
+  showLogo: boolean;
+  showCustomerDetails: boolean;
+  showItemModifiers: boolean;
+  showOrderNotes: boolean;
+  showKitchenCopyOption: boolean;
+  autoCutEscPos: boolean;
+}
+
 export interface StoreFeatureConfig {
   /**
    * When false, isolates & disables the Ingredients/Inventory module, skips all
@@ -51,6 +63,7 @@ export interface StoreFeatureConfig {
   siteFormat: SiteFormatConfig;
   mailConfig: MailConfig;
   popularCategories: PopularCategoryCardConfig[];
+  slipDesign: ReceiptSlipDesignConfig;
 }
 
 export const DEFAULT_POPULAR_CATEGORIES: PopularCategoryCardConfig[] = [
@@ -92,6 +105,18 @@ export const DEFAULT_MAIL_CONFIG: MailConfig = {
   forwardSupportToAdminGmail: true,
 };
 
+export const DEFAULT_SLIP_DESIGN: ReceiptSlipDesignConfig = {
+  paperWidthMm: '80',
+  fontSize: 'standard',
+  customSubheader: '100% Halal Certified · Carved Fresh Daily',
+  showLogo: true,
+  showCustomerDetails: true,
+  showItemModifiers: true,
+  showOrderNotes: true,
+  showKitchenCopyOption: true,
+  autoCutEscPos: true,
+};
+
 export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
   inventoryTrackingEnabled: true,
   checkoutPromoPopup: {
@@ -115,6 +140,7 @@ export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
   },
   mailConfig: { ...DEFAULT_MAIL_CONFIG },
   popularCategories: DEFAULT_POPULAR_CATEGORIES.map((c) => ({ ...c })),
+  slipDesign: { ...DEFAULT_SLIP_DESIGN },
 };
 
 function isRecord(val: unknown): val is Record<string, unknown> {
@@ -134,6 +160,7 @@ export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConf
   const rawPopup = isRecord(root.checkoutPromoPopup) ? root.checkoutPromoPopup : {};
   const rawFormat = isRecord(root.siteFormat) ? root.siteFormat : {};
   const rawMail = isRecord(root.mailConfig) ? root.mailConfig : {};
+  const rawSlip = isRecord(root.slipDesign) ? root.slipDesign : {};
 
   const envDomain = readNonEmptyString(process.env.MAIL_DOMAIN, DEFAULT_MAIL_CONFIG.domain);
   const envAdminEmail = readNonEmptyString(
@@ -252,6 +279,39 @@ export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConf
             };
           })
       : DEFAULT_POPULAR_CATEGORIES.map((c) => ({ ...c })),
+    slipDesign: {
+      paperWidthMm: rawSlip.paperWidthMm === '58' ? '58' : '80',
+      fontSize:
+        rawSlip.fontSize === 'compact' || rawSlip.fontSize === 'large'
+          ? rawSlip.fontSize
+          : 'standard',
+      customSubheader:
+        typeof rawSlip.customSubheader === 'string'
+          ? rawSlip.customSubheader.trim().slice(0, 140)
+          : DEFAULT_SLIP_DESIGN.customSubheader,
+      showLogo:
+        typeof rawSlip.showLogo === 'boolean' ? rawSlip.showLogo : DEFAULT_SLIP_DESIGN.showLogo,
+      showCustomerDetails:
+        typeof rawSlip.showCustomerDetails === 'boolean'
+          ? rawSlip.showCustomerDetails
+          : DEFAULT_SLIP_DESIGN.showCustomerDetails,
+      showItemModifiers:
+        typeof rawSlip.showItemModifiers === 'boolean'
+          ? rawSlip.showItemModifiers
+          : DEFAULT_SLIP_DESIGN.showItemModifiers,
+      showOrderNotes:
+        typeof rawSlip.showOrderNotes === 'boolean'
+          ? rawSlip.showOrderNotes
+          : DEFAULT_SLIP_DESIGN.showOrderNotes,
+      showKitchenCopyOption:
+        typeof rawSlip.showKitchenCopyOption === 'boolean'
+          ? rawSlip.showKitchenCopyOption
+          : DEFAULT_SLIP_DESIGN.showKitchenCopyOption,
+      autoCutEscPos:
+        typeof rawSlip.autoCutEscPos === 'boolean'
+          ? rawSlip.autoCutEscPos
+          : DEFAULT_SLIP_DESIGN.autoCutEscPos,
+    },
   };
 }
 
@@ -272,6 +332,7 @@ export function mergeStoreFeatureConfig(
     siteFormat: patch.siteFormat ?? current.siteFormat,
     mailConfig: patch.mailConfig ?? current.mailConfig,
     popularCategories: patch.popularCategories ?? current.popularCategories,
+    slipDesign: patch.slipDesign ?? current.slipDesign,
   };
 }
 

@@ -6,6 +6,7 @@ import { getStoreDateKey } from '@/lib/time';
 import { signTrackingToken } from '@/lib/auth';
 import { publishRealtime } from '@/lib/realtime';
 import { notifyOrder } from '@/lib/notify';
+import { scheduleReviewInviteForOrder } from '@/modules/reviews/service';
 import { calculateOrderPricing, type PricingLineInput } from './pricing';
 import { getCashCollectionLabel, type WebPaymentMode } from './payment-helpers';
 import {
@@ -404,6 +405,16 @@ export async function createOrder(input: CreateOrderInput) {
     const number = await nextOrderNumber(tx, store.id, store.timezone);
     const trackingToken = signTrackingToken(publicId);
 
+    const normalizedEmail = (input.customerEmail || '').trim().toLowerCase();
+    let resolvedCustomerId = input.customerId ?? null;
+    if (!resolvedCustomerId && normalizedEmail) {
+      const existingCustomer = await tx.customer.findUnique({
+        where: { email: normalizedEmail },
+        select: { id: true },
+      });
+      if (existingCustomer) resolvedCustomerId = existingCustomer.id;
+    }
+
     const order = await tx.order.create({
       data: {
         publicId,
@@ -419,10 +430,10 @@ export async function createOrder(input: CreateOrderInput) {
         promisedAt,
         status: initialStatus,
         paymentStatus: 'UNPAID',
-        customerId: input.customerId ?? null,
+        customerId: resolvedCustomerId,
         customerName: input.customerName.trim() || 'Walk-in',
         customerPhone: input.customerPhone?.trim() || '',
-        customerEmail: input.customerEmail?.trim() || '',
+        customerEmail: normalizedEmail,
         deliveryAddress: input.deliveryAddress?.trim() || null,
         deliverySuburb: input.deliverySuburb?.trim() || null,
         deliveryPostcode: input.deliveryPostcode?.trim() || null,
@@ -840,7 +851,19 @@ export async function markAllTicketsReadyFromTill(args: {
 export async function tryCompleteOrder(tx: Tx, orderId: string): Promise<boolean> {
   const order = await tx.order.findUniqueOrThrow({
     where: { id: orderId },
-    select: { id: true, storeId: true, fulfilment: true, status: true, paymentStatus: true, customerId: true, subtotalCents: true, discountCents: true },
+    select: {
+      id: true,
+      storeId: true,
+      fulfilment: true,
+      status: true,
+      paymentStatus: true,
+      customerId: true,
+      customerEmail: true,
+      customerName: true,
+      customerPhone: true,
+      subtotalCents: true,
+      discountCents: true,
+    },
   });
 
   const requiredStatus = FULFILLED_STATUS[order.fulfilment as FulfilmentType];
@@ -865,17 +888,44 @@ export async function tryCompleteOrder(tx: Tx, orderId: string): Promise<boolean
     },
   });
 
-  // Award loyalty points idempotently if customer is attached
-  if (order.customerId) {
+  // Award loyalty points idempotently if customer is attached OR email is a Star Rewards subscriber
+  let loyaltyCustomerId = order.customerId;
+  const cleanEmail = (order.customerEmail || '').trim().toLowerCase();
+  if (!loyaltyCustomerId && cleanEmail) {
+    const sub = await tx.emailSubscriber.findUnique({
+      where: { storeId_email: { storeId: order.storeId, email: cleanEmail } },
+      select: { status: true },
+    });
+    if (sub?.status === 'SUBSCRIBED') {
+      const cust = await tx.customer.upsert({
+        where: { email: cleanEmail },
+        update: {},
+        create: {
+          email: cleanEmail,
+          name: order.customerName || cleanEmail.split('@')[0] || 'Star Rewards Member',
+          phone: order.customerPhone || '',
+          loyaltyAccount: { create: { balance: 0 } },
+        },
+        select: { id: true },
+      });
+      loyaltyCustomerId = cust.id;
+      await tx.order.update({
+        where: { id: orderId },
+        data: { customerId: cust.id },
+      });
+    }
+  }
+
+  if (loyaltyCustomerId) {
     const rule = await tx.loyaltyRule.findFirst({ where: { storeId: order.storeId, active: true } });
     if (rule && rule.pointsPerDollar > 0) {
       const paidDollars = Math.floor(Math.max(0, order.subtotalCents - order.discountCents) / 100);
       const pts = paidDollars * rule.pointsPerDollar;
       if (pts > 0) {
         const acct = await tx.loyaltyAccount.upsert({
-          where: { customerId: order.customerId },
+          where: { customerId: loyaltyCustomerId },
           update: {},
-          create: { customerId: order.customerId, balance: 0 },
+          create: { customerId: loyaltyCustomerId, balance: 0 },
         });
         try {
           await tx.loyaltyTransaction.create({
@@ -964,6 +1014,9 @@ export async function handoffReadyOrder(args: {
   });
   if (args.to === 'OUT_FOR_DELIVERY') {
     await notifyOrder('OUT_FOR_DELIVERY', updated);
+  }
+  if (['COMPLETED', 'COLLECTED', 'SERVED'].includes(updated.status)) {
+    void scheduleReviewInviteForOrder(updated.id);
   }
   return updated;
 }
@@ -1075,6 +1128,13 @@ export async function recordTillPayment(args: {
     orderId: updated.id,
     status: updated.status,
   });
+  await publishRealtime(`order:${updated.publicId}`, 'order.status', {
+    orderId: updated.id,
+    status: updated.status,
+  });
+  if (['COMPLETED', 'COLLECTED', 'SERVED'].includes(updated.status)) {
+    void scheduleReviewInviteForOrder(updated.id);
+  }
   return updated;
 }
 

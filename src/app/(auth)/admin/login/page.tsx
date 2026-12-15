@@ -66,6 +66,10 @@ export default async function AdminLoginPage() {
         </div>
 
         <AdminLoginForm initialLockout={initialLockout} />
+
+        <footer className="mt-8 text-center text-xs text-cream/55 space-y-1">
+          <p>© {new Date().getFullYear()} Star Kebab House Gungahlin · Executive Admin Portal</p>
+        </footer>
       </div>
     </main>
   );

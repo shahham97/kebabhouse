@@ -134,18 +134,17 @@ export function AdminImageUploadField({
 
       if (!res.ok || !json?.url) {
         if (res.status === 413) {
-          setError('Image is too large for the server. Please use a smaller photo.');
+          setError('This image is too large. Please choose a smaller photo and try again.');
         } else if (res.status === 401) {
-          setError('Your admin session expired. Please refresh and sign in again.');
+          setError('Your session has expired. Please refresh and sign in again.');
         } else {
-          setError(json?.error ?? `Upload failed (HTTP ${res.status}). Please try again.`);
+          setError('Unable to upload this image. Please choose a valid image file and try again.');
         }
       } else {
         onChange(json.url);
       }
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : '';
-      setError(detail ? `Upload failed: ${detail}` : 'Network error during upload — please try again.');
+    } catch {
+      setError('Unable to upload this image right now. Please check your connection and try again.');
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';

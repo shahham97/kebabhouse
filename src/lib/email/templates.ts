@@ -1,5 +1,6 @@
 import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime } from '@/lib/time';
+import { resolveAdminPortalOrigin } from '@/lib/security-policy';
 
 export const DEFAULT_PUBLIC_SITE_URL = 'https://www.starkebabhouse.com.au';
 
@@ -621,8 +622,8 @@ export function renderOrderEmail(args: {
   const logoUrl = resolveAssetUrl('/images/logo-transparent.png', args.siteUrl || publicBase);
   const tz = store.timezone || 'Australia/Sydney';
 
-  const trackUrl = `${publicBase}/order/${encodeURIComponent(order.publicId)}?token=${encodeURIComponent(order.trackingToken)}`;
-  const adminOrdersUrl = `${publicBase}/admin/orders`;
+  const trackUrl = `${publicBase}/order/${encodeURIComponent(order.publicId)}?t=${encodeURIComponent(order.trackingToken)}`;
+  const adminOrdersUrl = `${resolveAdminPortalOrigin()}/orders`;
 
   const copy =
     recipientRole === 'admin'

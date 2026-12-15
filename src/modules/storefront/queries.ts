@@ -9,6 +9,7 @@ import {
   type CustomerAvailabilityStatus,
 } from '@/modules/catalog/availability';
 import { parseStoreFeatureConfig } from '@/lib/store-config';
+import { constantTimeEqual } from '@/modules/orders/payment-security';
 
 export const STORE_SLUG = 'star-kebab';
 
@@ -956,7 +957,7 @@ export async function getOrderForTracking(publicId: string, token?: string | nul
   if (!order) return null;
 
   const expectedToken = signTrackingToken(order.publicId);
-  const tokenValid = !!token && token === expectedToken;
+  const tokenValid = !!token && constantTimeEqual(token, expectedToken);
 
   if (!tokenValid) {
     const [customer, staff] = await Promise.all([getCustomerActor(), getStaffActor()]);
@@ -995,4 +996,132 @@ export async function getCustomerAccountData(customerId: string) {
   });
 
   return customer;
+}
+
+export interface ApprovedReviewDto {
+  id: string;
+  customerName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  orderNumber: string;
+  createdAt: string;
+}
+
+async function fetchApprovedReviews(): Promise<ApprovedReviewDto[]> {
+  const storeId = await getStoreId();
+  if (!storeId) return [];
+
+  const rows = await db.customerReview.findMany({
+    where: {
+      storeId,
+      status: 'APPROVED',
+    },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      customerName: true,
+      rating: true,
+      title: true,
+      comment: true,
+      orderNumber: true,
+      createdAt: true,
+    },
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    customerName: r.customerName,
+    rating: r.rating,
+    title: r.title,
+    comment: r.comment,
+    orderNumber: r.orderNumber,
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+const getApprovedReviewsL2 = unstable_cache(
+  fetchApprovedReviews,
+  ['storefront-approved-reviews'],
+  { revalidate: 120, tags: [CACHE_TAGS.cms] }
+);
+
+export function getApprovedReviews(): Promise<ApprovedReviewDto[]> {
+  return withMemoryCache(
+    'storefront-approved-reviews',
+    { ttlMs: 120_000, staleMs: 300_000, tags: [CACHE_TAGS.cms] },
+    getApprovedReviewsL2
+  );
+}
+
+export interface CheckoutUpsellOfferDto {
+  id: string;
+  title: string;
+  badgeText: string;
+  triggerCategoryId: string | null;
+  triggerProductId: string | null;
+  offerVariantId: string;
+  offerProductId: string;
+  offerProductName: string;
+  offerVariantName: string;
+  offerImageUrl: string | null;
+  regularPriceCents: number;
+  offerPriceCents: number;
+  savingsCents: number;
+}
+
+async function fetchCheckoutUpsellOffers(): Promise<CheckoutUpsellOfferDto[]> {
+  const storeId = await getStoreId();
+  if (!storeId) return [];
+
+  const rules = await db.productUpsellRule.findMany({
+    where: {
+      storeId,
+      active: true,
+      offerVariant: {
+        active: true,
+        soldOut: false,
+        comingSoon: false,
+        product: { active: true, soldOut: false },
+      },
+    },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+    include: {
+      offerVariant: {
+        include: {
+          product: { select: { id: true, name: true, imageUrl: true } },
+        },
+      },
+    },
+  });
+
+  return rules.map((r) => ({
+    id: r.id,
+    title: r.title,
+    badgeText: r.badgeText,
+    triggerCategoryId: r.triggerCategoryId,
+    triggerProductId: r.triggerProductId,
+    offerVariantId: r.offerVariantId,
+    offerProductId: r.offerVariant.product.id,
+    offerProductName: r.offerVariant.product.name,
+    offerVariantName: r.offerVariant.name,
+    offerImageUrl: r.offerVariant.product.imageUrl,
+    regularPriceCents: r.offerVariant.priceCents,
+    offerPriceCents: r.offerPriceCents,
+    savingsCents: Math.max(0, r.offerVariant.priceCents - r.offerPriceCents),
+  }));
+}
+
+const getCheckoutUpsellOffersL2 = unstable_cache(
+  fetchCheckoutUpsellOffers,
+  ['storefront-checkout-upsells'],
+  { revalidate: 180, tags: [CACHE_TAGS.deals, CACHE_TAGS.menu] }
+);
+
+export function getCheckoutUpsellOffers(): Promise<CheckoutUpsellOfferDto[]> {
+  return withMemoryCache(
+    'storefront-checkout-upsells',
+    { ttlMs: 180_000, staleMs: 360_000, tags: [CACHE_TAGS.deals, CACHE_TAGS.menu] },
+    getCheckoutUpsellOffersL2
+  );
 }

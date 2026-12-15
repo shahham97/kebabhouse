@@ -26,6 +26,8 @@ import {
   Printer,
   RefreshCw,
   Search,
+  Usb,
+  Unplug,
   ShoppingBag,
   Trash2,
   Truck,
@@ -58,6 +60,15 @@ import {
 import { setTicketStatusAction } from '@/modules/kitchen/actions';
 import { calcInclusiveGst, formatAUD } from '@/lib/money';
 import { formatStoreDateTime, formatStoreTime, minutesSince } from '@/lib/time';
+import {
+  connectSerialThermalPrinter,
+  disconnectSerialThermalPrinter,
+  isSerialPrinterConnected,
+  isWebSerialSupported,
+  printSlipViaBrowserPrinter,
+  printViaSerialThermalPrinter,
+  type PrintableSlipPayload,
+} from '@/lib/printer';
 import {
   getCashCollectionLabel,
   isCashToCollectOrder,
@@ -183,7 +194,98 @@ export function TillWorkspace({
   const [cancelReason, setCancelReason] = useState('');
 
   const [receiptOrder, setReceiptOrder] = useState<TillOrderDTO | null>(null);
+  const [slipKind, setSlipKind] = useState<'CUSTOMER' | 'KITCHEN'>('CUSTOMER');
+  const [serialConnected, setSerialConnected] = useState(() => isSerialPrinterConnected());
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+
+  function buildSlipPayload(
+    order: TillOrderDTO,
+    kind: 'CUSTOMER' | 'KITCHEN'
+  ): PrintableSlipPayload {
+    return {
+      slipKind: kind,
+      store: {
+        name: data.store.name,
+        address: data.store.address,
+        phone: data.store.phone,
+        abn: data.store.abn,
+        gstRatePct: data.store.gstRatePct,
+      },
+      template: data.receiptTemplate,
+      design: data.slipDesign,
+      order: {
+        number: order.number,
+        fulfilment: order.fulfilment,
+        tableNumber: order.tableNumber,
+        channel: order.channel,
+        createdAtLabel: formatStoreDateTime(order.createdAt, data.store.timezone),
+        customerName: order.customerName,
+        customerPhone: order.customerPhone,
+        deliveryAddress: [order.deliveryAddress, order.deliverySuburb, order.deliveryPostcode]
+          .filter(Boolean)
+          .join(', '),
+        notes: order.notes,
+        subtotalCents: order.subtotalCents,
+        discountCents: order.discountCents,
+        deliveryFeeCents: order.deliveryFeeCents,
+        surchargeCents: order.surchargeCents,
+        gstCents: order.gstCents,
+        totalCents: order.totalCents,
+        paymentStatus: order.paymentStatus,
+        items: order.items.map((i) => ({
+          quantity: i.quantity,
+          productName: i.productName,
+          variantName: i.variantName,
+          lineTotalCents: i.lineTotalCents,
+          notes: i.notes,
+          modifiers: i.modifiers.map((m) => ({
+            optionName: m.optionName,
+            priceDeltaCents: m.priceDeltaCents,
+          })),
+        })),
+        payments: order.payments.map((p) => ({
+          method: p.method,
+          amountCents: p.amountCents,
+          tenderedCents: p.tenderedCents,
+          changeCents: p.changeCents,
+        })),
+      },
+    };
+  }
+
+  async function handleToggleThermalPrinter() {
+    if (serialConnected) {
+      await disconnectSerialThermalPrinter();
+      setSerialConnected(false);
+      notify('ok', 'Thermal receipt printer disconnected.');
+      return;
+    }
+    try {
+      const ok = await connectSerialThermalPrinter();
+      if (ok) {
+        setSerialConnected(true);
+        notify('ok', 'Thermal receipt printer connected and ready.');
+      }
+    } catch {
+      notify('err', 'Could not connect to a thermal printer. Check the printer connection and try again.');
+    }
+  }
+
+  async function handlePrintSlip(order: TillOrderDTO, kind: 'CUSTOMER' | 'KITCHEN') {
+    const payload = buildSlipPayload(order, kind);
+    if (serialConnected) {
+      try {
+        const ok = await printViaSerialThermalPrinter(payload);
+        if (ok) {
+          notify('ok', `Order ${order.number} slip sent to thermal printer.`);
+          return;
+        }
+      } catch {
+        notify('err', 'Direct thermal print failed — opening standard print dialog.');
+      }
+    }
+    printSlipViaBrowserPrinter(payload);
+  }
 
   const [cashModalOpen, setCashModalOpen] = useState(false);
   const [floatDollars, setFloatDollars] = useState('200.00');
@@ -916,6 +1018,31 @@ export function TillWorkspace({
                 {data.activeCashSession
                   ? `Drawer ${formatAUD(data.activeCashSession.expectedCashCents)}`
                   : 'Open Drawer'}
+              </button>
+            )}
+
+            {isWebSerialSupported() && (
+              <button
+                type="button"
+                onClick={handleToggleThermalPrinter}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold border transition-colors cursor-pointer ${
+                  serialConnected
+                    ? 'bg-herb/25 text-cream border-herb/50 hover:bg-herb/35'
+                    : 'bg-char-soft text-cream/85 border-cream/15 hover:bg-cream/15'
+                }`}
+                title="Connect USB/Serial ESC/POS thermal receipt printer"
+              >
+                {serialConnected ? (
+                  <>
+                    <Unplug className="h-3.5 w-3.5 text-saffron" />
+                    Printer Ready
+                  </>
+                ) : (
+                  <>
+                    <Usb className="h-3.5 w-3.5 text-saffron" />
+                    Connect Printer
+                  </>
+                )}
               </button>
             )}
 
@@ -1685,6 +1812,18 @@ export function TillWorkspace({
                             Pay {formatAUD(balance)}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSlipKind('CUSTOMER');
+                            setReceiptOrder(order);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl border border-border-warm bg-cream hover:bg-cream-deep text-char py-2 px-2.5 text-xs font-bold cursor-pointer"
+                          title="Print order slip"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          Slip
+                        </button>
                         {staff.canCancel && (
                           <button
                             type="button"
@@ -1837,6 +1976,18 @@ export function TillWorkspace({
                             Take Payment
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSlipKind('CUSTOMER');
+                            setReceiptOrder(order);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl border border-border-warm bg-cream hover:bg-cream-deep text-char py-2.5 px-3 text-xs font-bold cursor-pointer"
+                          title="Print order slip"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          Print Slip
+                        </button>
                       </div>
                     </div>
                   );
@@ -1924,6 +2075,17 @@ export function TillWorkspace({
                             + Add Round {order.currentRound + 1}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSlipKind('CUSTOMER');
+                            setReceiptOrder(order);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl border border-border-warm bg-cream hover:bg-cream-deep text-char py-2.5 px-3 text-xs font-bold cursor-pointer"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          Print Slip
+                        </button>
                       </div>
                     </div>
                   );
@@ -1992,26 +2154,39 @@ export function TillWorkspace({
                         </div>
                       </div>
 
-                      {staff.canTakePayment && balance > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={isPending}
-                            onClick={() => handleQuickMarkCashCollected(order)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-herb hover:brightness-110 text-cream py-2.5 px-3 text-xs font-extrabold cursor-pointer"
-                          >
-                            <Banknote className="h-4 w-4" />
-                            Mark Cash Collected ({formatAUD(balance)})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openPaymentModal(order)}
-                            className="rounded-xl bg-char hover:bg-char-soft text-cream py-2.5 px-3 text-xs font-bold cursor-pointer"
-                          >
-                            Split / Card
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {staff.canTakePayment && balance > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isPending}
+                              onClick={() => handleQuickMarkCashCollected(order)}
+                              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-herb hover:brightness-110 text-cream py-2.5 px-3 text-xs font-extrabold cursor-pointer"
+                            >
+                              <Banknote className="h-4 w-4" />
+                              Mark Cash Collected ({formatAUD(balance)})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openPaymentModal(order)}
+                              className="rounded-xl bg-char hover:bg-char-soft text-cream py-2.5 px-3 text-xs font-bold cursor-pointer"
+                            >
+                              Split / Card
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSlipKind('CUSTOMER');
+                            setReceiptOrder(order);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl border border-border-warm bg-cream hover:bg-cream-deep text-char py-2.5 px-3 text-xs font-bold cursor-pointer"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          Print Slip
+                        </button>
+                      </div>
                     </div>
                   );
                 })
@@ -2082,6 +2257,18 @@ export function TillWorkspace({
                           className="flex-1 rounded-xl bg-ember hover:bg-ember-dark text-cream py-2.5 px-3 text-xs font-extrabold cursor-pointer"
                         >
                           Fire to Kitchen Now
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSlipKind('CUSTOMER');
+                            setReceiptOrder(order);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl border border-border-warm bg-cream hover:bg-cream-deep text-char py-2 px-2.5 text-xs font-bold cursor-pointer"
+                          title="Print order slip"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          Slip
                         </button>
                         {staff.canCancel && (
                           <button
@@ -2891,14 +3078,38 @@ export function TillWorkspace({
         </ModalShell>
       )}
 
-      {/* 9. Print 80mm AU Tax Invoice Modal */}
+      {/* 9. Print Thermal Order Slip Modal (uses Admin-configured Slip Design) */}
       {receiptOrder && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden">
             <div className="no-print flex items-center justify-between px-4 py-3 border-b border-border-warm bg-cream">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-char">
-                80mm Tax Invoice Preview
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-char">
+                  {data.slipDesign.paperWidthMm}mm Order Slip
+                </span>
+                {data.slipDesign.showKitchenCopyOption && (
+                  <div className="flex items-center gap-1 rounded-lg bg-white border border-border-warm p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setSlipKind('CUSTOMER')}
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                        slipKind === 'CUSTOMER' ? 'bg-char text-saffron' : 'text-smoke'
+                      }`}
+                    >
+                      Receipt
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSlipKind('KITCHEN')}
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                        slipKind === 'KITCHEN' ? 'bg-char text-saffron' : 'text-smoke'
+                      }`}
+                    >
+                      Kitchen
+                    </button>
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setReceiptOrder(null)}
@@ -2908,17 +3119,45 @@ export function TillWorkspace({
               </button>
             </div>
 
-            <div className="receipt-80mm p-5 font-mono text-xs text-char space-y-3">
-              <div className="text-center border-b border-dashed border-char/40 pb-3">
-                <p className="text-base font-extrabold">{data.store.name}</p>
-                <p className="text-[11px]">{data.store.address}</p>
-                <p className="text-[11px]">{data.store.phone}</p>
-                {data.receiptTemplate.showAbn && data.store.abn && (
-                  <p className="text-[11px] font-bold mt-1">ABN {data.store.abn}</p>
+            <div
+              className={`receipt-80mm mx-auto p-5 font-mono text-char space-y-3 ${
+                data.slipDesign.paperWidthMm === '58' ? 'max-w-[240px]' : ''
+              } ${
+                data.slipDesign.fontSize === 'compact'
+                  ? 'text-[10px]'
+                  : data.slipDesign.fontSize === 'large'
+                    ? 'text-[13px]'
+                    : 'text-xs'
+              }`}
+            >
+              <div className="text-center border-b border-dashed border-char/40 pb-3 space-y-0.5">
+                {data.slipDesign.showLogo && slipKind === 'CUSTOMER' && (
+                  <Image
+                    src="/images/logo-transparent.png"
+                    alt={data.store.name}
+                    width={72}
+                    height={47}
+                    className="mx-auto mb-1 h-10 w-auto object-contain grayscale contrast-125"
+                  />
                 )}
-                <p className="text-xs font-extrabold mt-1.5 tracking-widest">
-                  {data.receiptTemplate.headerText}
+                <p className="text-xs font-extrabold tracking-widest uppercase">
+                  {slipKind === 'KITCHEN'
+                    ? 'KITCHEN ORDER SLIP'
+                    : data.receiptTemplate.headerText}
                 </p>
+                <p className="text-base font-extrabold">{data.store.name}</p>
+                {slipKind === 'CUSTOMER' && data.slipDesign.customSubheader && (
+                  <p className="text-[10px] text-smoke">{data.slipDesign.customSubheader}</p>
+                )}
+                {slipKind === 'CUSTOMER' && (
+                  <>
+                    <p className="text-[11px]">{data.store.address}</p>
+                    <p className="text-[11px]">{data.store.phone}</p>
+                    {data.receiptTemplate.showAbn && data.store.abn && (
+                      <p className="text-[11px] font-bold mt-1">ABN {data.store.abn}</p>
+                    )}
+                  </>
+                )}
               </div>
 
               <div className="space-y-0.5 text-[11px] border-b border-dashed border-char/40 pb-2">
@@ -2937,98 +3176,132 @@ export function TillWorkspace({
                     {receiptOrder.tableNumber ? ` (T${receiptOrder.tableNumber})` : ''}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Customer:</span>
-                  <span>{receiptOrder.customerName}</span>
-                </div>
+                {data.slipDesign.showCustomerDetails && (
+                  <>
+                    <div className="flex justify-between">
+                      <span>Customer:</span>
+                      <span>{receiptOrder.customerName}</span>
+                    </div>
+                    {receiptOrder.customerPhone && (
+                      <div className="flex justify-between">
+                        <span>Phone:</span>
+                        <span>{receiptOrder.customerPhone}</span>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
 
               <div className="space-y-1.5 border-b border-dashed border-char/40 pb-2">
                 {receiptOrder.items.map((item) => (
                   <div key={item.id}>
-                    <div className="flex justify-between gap-2">
+                    <div className="flex justify-between gap-2 font-bold">
                       <span>
-                        {item.quantity}x {item.productName}
+                        {item.quantity}x {item.productName} ({item.variantName})
                       </span>
-                      <span className="tabular-nums">{formatAUD(item.lineTotalCents)}</span>
+                      {slipKind === 'CUSTOMER' && (
+                        <span className="tabular-nums">{formatAUD(item.lineTotalCents)}</span>
+                      )}
                     </div>
-                    {item.modifiers.length > 0 && (
+                    {data.slipDesign.showItemModifiers && item.modifiers.length > 0 && (
                       <p className="text-[10px] text-smoke pl-3">
-                        {item.modifiers.map((m) => m.optionName).join(', ')}
+                        + {item.modifiers.map((m) => m.optionName).join(', ')}
                       </p>
+                    )}
+                    {data.slipDesign.showOrderNotes && item.notes && (
+                      <p className="text-[10px] italic text-smoke pl-3">* {item.notes}</p>
                     )}
                   </div>
                 ))}
-              </div>
-
-              <div className="space-y-1 border-b border-dashed border-char/40 pb-2 text-[11px]">
-                <div className="flex justify-between">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums">{formatAUD(receiptOrder.subtotalCents)}</span>
-                </div>
-                {receiptOrder.discountCents > 0 && (
-                  <div className="flex justify-between">
-                    <span>Discount</span>
-                    <span className="tabular-nums">-{formatAUD(receiptOrder.discountCents)}</span>
-                  </div>
-                )}
-                {receiptOrder.deliveryFeeCents > 0 && (
-                  <div className="flex justify-between">
-                    <span>Delivery</span>
-                    <span className="tabular-nums">{formatAUD(receiptOrder.deliveryFeeCents)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-sm font-extrabold pt-1">
-                  <span>TOTAL (AUD)</span>
-                  <span className="tabular-nums">{formatAUD(receiptOrder.totalCents)}</span>
-                </div>
-                {data.receiptTemplate.showGstLine && (
-                  <div className="flex justify-between text-[10px]">
-                    <span>Includes GST (10%)</span>
-                    <span className="tabular-nums">{formatAUD(receiptOrder.gstCents)}</span>
-                  </div>
+                {data.slipDesign.showOrderNotes && receiptOrder.notes && (
+                  <p className="text-[10px] font-bold pt-1">NOTE: {receiptOrder.notes}</p>
                 )}
               </div>
 
-              {receiptOrder.payments.length > 0 && (
-                <div className="space-y-1 border-b border-dashed border-char/40 pb-2 text-[11px]">
-                  {receiptOrder.payments.map((p) => (
-                    <div key={p.id} className="space-y-0.5">
-                      <div className="flex justify-between">
-                        <span>Paid ({p.method})</span>
-                        <span className="tabular-nums">{formatAUD(p.amountCents)}</span>
-                      </div>
-                      {p.tenderedCents !== null && (
-                        <div className="flex justify-between text-[10px]">
-                          <span>Tendered / Change</span>
-                          <span>
-                            {formatAUD(p.tenderedCents)} / {formatAUD(p.changeCents ?? 0)}
-                          </span>
-                        </div>
-                      )}
+              {slipKind === 'CUSTOMER' && (
+                <>
+                  <div className="space-y-1 border-b border-dashed border-char/40 pb-2 text-[11px]">
+                    <div className="flex justify-between">
+                      <span>Subtotal</span>
+                      <span className="tabular-nums">{formatAUD(receiptOrder.subtotalCents)}</span>
                     </div>
-                  ))}
-                </div>
-              )}
+                    {receiptOrder.discountCents > 0 && (
+                      <div className="flex justify-between">
+                        <span>Discount</span>
+                        <span className="tabular-nums">
+                          -{formatAUD(receiptOrder.discountCents)}
+                        </span>
+                      </div>
+                    )}
+                    {receiptOrder.deliveryFeeCents > 0 && (
+                      <div className="flex justify-between">
+                        <span>Delivery</span>
+                        <span className="tabular-nums">
+                          {formatAUD(receiptOrder.deliveryFeeCents)}
+                        </span>
+                      </div>
+                    )}
+                    {receiptOrder.surchargeCents > 0 && (
+                      <div className="flex justify-between">
+                        <span>Card Surcharge</span>
+                        <span className="tabular-nums">
+                          {formatAUD(receiptOrder.surchargeCents)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-sm font-extrabold pt-1">
+                      <span>TOTAL (AUD)</span>
+                      <span className="tabular-nums">{formatAUD(receiptOrder.totalCents)}</span>
+                    </div>
+                    {data.receiptTemplate.showGstLine && (
+                      <div className="flex justify-between text-[10px]">
+                        <span>Includes GST ({data.store.gstRatePct}%)</span>
+                        <span className="tabular-nums">{formatAUD(receiptOrder.gstCents)}</span>
+                      </div>
+                    )}
+                  </div>
 
-              <p className="text-center text-[11px] pt-1">{data.receiptTemplate.footerText}</p>
+                  {receiptOrder.payments.length > 0 && (
+                    <div className="space-y-1 border-b border-dashed border-char/40 pb-2 text-[11px]">
+                      {receiptOrder.payments.map((p) => (
+                        <div key={p.id} className="space-y-0.5">
+                          <div className="flex justify-between">
+                            <span>Paid ({p.method})</span>
+                            <span className="tabular-nums">{formatAUD(p.amountCents)}</span>
+                          </div>
+                          {p.tenderedCents !== null && (
+                            <div className="flex justify-between text-[10px]">
+                              <span>Tendered / Change</span>
+                              <span>
+                                {formatAUD(p.tenderedCents)} / {formatAUD(p.changeCents ?? 0)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <p className="text-center text-[11px] pt-1">{data.receiptTemplate.footerText}</p>
+                </>
+              )}
             </div>
 
             <div className="no-print p-3 bg-cream border-t border-border-warm flex gap-2">
               <button
                 type="button"
                 onClick={() => setReceiptOrder(null)}
-                className="flex-1 rounded-xl border border-border-warm bg-white py-2.5 text-xs font-bold cursor-pointer"
+                className="rounded-xl border border-border-warm bg-white px-4 py-2.5 text-xs font-bold cursor-pointer"
               >
                 Close
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-char text-cream py-2.5 text-xs font-extrabold cursor-pointer"
+                onClick={() => handlePrintSlip(receiptOrder, slipKind)}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-char text-cream py-2.5 text-xs font-extrabold hover:bg-ember transition cursor-pointer"
               >
                 <Printer className="h-4 w-4" />
-                Print Invoice
+                {serialConnected ? 'Direct Thermal Print' : 'Print Order Slip'}
               </button>
             </div>
           </div>

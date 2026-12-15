@@ -181,7 +181,7 @@ describe('Mail System Unit Tests', () => {
     expect(orderEmail.subject).toContain('#SK-0099');
     expect(orderEmail.html).toContain('/images/logo-transparent.png');
     expect(orderEmail.html).toContain('$26.95');
-    expect(orderEmail.html).toContain('/admin/orders');
+    expect(orderEmail.html).toContain('admin.starkebabhouse.com.au/orders');
   });
 
   it('parses and merges mailConfig in StoreFeatureConfig without clobbering existing settings', () => {

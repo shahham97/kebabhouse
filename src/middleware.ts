@@ -15,6 +15,7 @@ const ADMIN_SUBPATHS = new Set([
   '/purchasing',
   '/deals',
   '/customers',
+  '/reviews',
   '/mail',
   '/billing',
   '/finance',

@@ -304,6 +304,45 @@ body {
   will-change: transform;
 }
 
+@keyframes promoTickerLtr {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100vw, 0, 0);
+  }
+}
+
+.promo-ticker-ltr {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: promoTickerLtr 18s linear infinite;
+  will-change: transform;
+}
+
+.promo-ticker-ltr:hover {
+  animation-play-state: paused;
+}
+
+@keyframes reviewsMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.reviews-marquee {
+  width: max-content;
+  animation: reviewsMarquee var(--reviews-duration, 32s) linear infinite;
+  will-change: transform;
+}
+
+.reviews-marquee:hover {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

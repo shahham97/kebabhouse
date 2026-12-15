@@ -1820,6 +1820,19 @@ export const saveReceiptTemplateAction = defineAction({
     footerText: z.string().trim().min(2, 'Footer text is required').max(400),
     showAbn: z.boolean().default(true),
     showGstLine: z.boolean().default(true),
+    slipDesign: z
+      .object({
+        paperWidthMm: z.enum(['58', '80']).default('80'),
+        fontSize: z.enum(['compact', 'standard', 'large']).default('standard'),
+        customSubheader: z.string().trim().max(140).default(''),
+        showLogo: z.boolean().default(true),
+        showCustomerDetails: z.boolean().default(true),
+        showItemModifiers: z.boolean().default(true),
+        showOrderNotes: z.boolean().default(true),
+        showKitchenCopyOption: z.boolean().default(true),
+        autoCutEscPos: z.boolean().default(true),
+      })
+      .optional(),
   }),
   tx: true,
   handler: async (input, { actor, db }) => {
@@ -1846,6 +1859,20 @@ export const saveReceiptTemplateAction = defineAction({
         active: true,
       },
     });
+
+    if (input.slipDesign) {
+      const storeRow = await db.store.findUniqueOrThrow({
+        where: { id: staff.storeId },
+        select: { brandingJson: true },
+      });
+      const merged = mergeStoreFeatureConfig(storeRow.brandingJson, {
+        slipDesign: input.slipDesign,
+      });
+      await db.store.update({
+        where: { id: staff.storeId },
+        data: { brandingJson: merged as unknown as Prisma.InputJsonValue },
+      });
+    }
 
     safeRevalidateTag(CACHE_TAGS.settings);
     revalidatePath('/admin/billing');

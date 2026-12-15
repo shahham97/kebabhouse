@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { Sparkles, CheckCircle2, Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2, ArrowRight } from 'lucide-react';
 import { subscribeNewsletterAction } from '@/modules/storefront/actions';
 
 export function NewsletterSignupForm() {
@@ -15,7 +15,7 @@ export function NewsletterSignupForm() {
     startTransition(async () => {
       const res = await subscribeNewsletterAction({ email });
       if (res.ok) {
-        setMsg({ type: 'ok', text: 'Subscribed! Watch your inbox for weekly specials.' });
+        setMsg({ type: 'ok', text: 'Subscribed to VIP offers & Star Rewards.' });
         setEmail('');
       } else {
         setMsg({ type: 'err', text: res.error.message });
@@ -24,12 +24,9 @@ export function NewsletterSignupForm() {
   };
 
   return (
-    <div className="rounded-2xl border border-saffron/25 bg-char-soft p-3.5">
-      <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-saffron mb-1">
-        <Sparkles className="h-3.5 w-3.5" /> VIP Offers &amp; Deals
-      </p>
-      <p className="text-xs text-cream/75 mb-2.5">
-        Get exclusive Star Kebab promo codes &amp; weekend house deals.
+    <div className="pt-3 border-t border-cream/10 space-y-2">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-cream/65">
+        VIP Offers &amp; Star Rewards
       </p>
       <form onSubmit={handleSubscribe} className="flex items-center gap-1.5">
         <input
@@ -37,21 +34,26 @@ export function NewsletterSignupForm() {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="Your email address"
+          placeholder="Email for weekly deals"
           aria-label="Email address for VIP offers"
-          className="min-w-0 flex-1 rounded-lg border border-cream/15 bg-char px-2.5 py-1.5 text-xs text-cream placeholder:text-cream/45 focus:border-saffron focus:outline-none"
+          className="min-w-0 flex-1 rounded-lg border border-cream/15 bg-char-soft/60 px-2.5 py-1.5 text-xs text-cream placeholder:text-cream/40 focus:border-saffron focus:outline-none"
         />
         <button
           type="submit"
           disabled={isPending}
-          className="inline-flex shrink-0 items-center justify-center rounded-lg bg-saffron px-3 py-1.5 text-xs font-bold text-char hover:bg-saffron/90 disabled:opacity-60 transition"
+          aria-label="Subscribe to VIP offers"
+          className="inline-flex shrink-0 items-center justify-center rounded-lg bg-saffron/90 px-2.5 py-1.5 text-xs font-bold text-char hover:bg-saffron disabled:opacity-60 transition cursor-pointer"
         >
-          {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Join'}
+          {isPending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <ArrowRight className="h-3.5 w-3.5" />
+          )}
         </button>
       </form>
       {msg && (
         <p
-          className={`mt-2 flex items-center gap-1 text-[11px] font-medium ${
+          className={`flex items-center gap-1 text-[11px] font-medium ${
             msg.type === 'ok' ? 'text-saffron' : 'text-chilli'
           }`}
         >

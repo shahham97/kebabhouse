@@ -19,7 +19,7 @@ function getStripePromise(publishableKey: string): Promise<Stripe | null> {
 interface InnerFormProps {
   returnUrl: string;
   totalCents: number;
-  onConfirmed: () => void;
+  onConfirmed: (paymentIntentId: string) => void | Promise<void>;
   onError: (msg: string) => void;
 }
 
@@ -48,12 +48,16 @@ function StripePaymentInnerForm({
 
     if (error) {
       setConfirming(false);
-      onError(error.message || 'Payment could not be completed. Please try another method.');
+      const safeMsg =
+        error.type === 'card_error' || error.type === 'validation_error'
+          ? 'Your payment could not be authorised. Please check your card or wallet details and try again.'
+          : 'We could not complete your payment right now. Please try again or choose another method.';
+      onError(safeMsg);
       return;
     }
 
     if (paymentIntent && (paymentIntent.status === 'succeeded' || paymentIntent.status === 'processing')) {
-      onConfirmed();
+      await onConfirmed(paymentIntent.id);
       return;
     }
 
@@ -101,7 +105,7 @@ export interface StripePaymentPanelProps {
   clientSecret: string;
   returnUrl: string;
   totalCents: number;
-  onConfirmed: () => void;
+  onConfirmed: (paymentIntentId: string) => void | Promise<void>;
   onError: (msg: string) => void;
 }
 

@@ -23,7 +23,7 @@ import { formatAUD } from '@/lib/money';
 import { playAddToCartSound, primeAudioContext } from '@/lib/sound-engine';
 import { cn } from '@/lib/utils';
 import { checkDeliveryPostcodeAction } from '@/modules/storefront/actions';
-import { KebabCartIcon } from './KebabCartIcon';
+import { FloatingOrderTracker } from './FloatingOrderTracker';
 
 export interface CartModifier {
   optionId: string;
@@ -118,6 +118,11 @@ interface FlyingCartItem {
   quantity: number;
 }
 
+export interface AppliedPromoBanner {
+  code: string;
+  label: string;
+}
+
 interface CartContextValue {
   items: CartItem[];
   itemCount: number;
@@ -127,6 +132,7 @@ interface CartContextValue {
   deliveryZone: VerifiedDeliveryZone | null;
   timing: TimingMode;
   scheduledFor: string;
+  appliedPromo: AppliedPromoBanner | null;
   drawerOpen: boolean;
   fulfilmentModalOpen: boolean;
   hydrated: boolean;
@@ -141,6 +147,7 @@ interface CartContextValue {
   setDeliveryZone: (zone: VerifiedDeliveryZone | null) => void;
   setTiming: (timing: TimingMode) => void;
   setScheduledFor: (iso: string) => void;
+  setAppliedPromo: (promo: AppliedPromoBanner | null) => void;
   openDrawer: () => void;
   closeDrawer: () => void;
   openFulfilmentModal: () => void;
@@ -181,6 +188,7 @@ export function CartProvider({
 }) {
   const pathname = usePathname();
   const [state, setState] = useState<PersistedCart>(DEFAULT_CART);
+  const [appliedPromo, setAppliedPromoState] = useState<AppliedPromoBanner | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fulfilmentModalOpen, setFulfilmentModalOpen] = useState(false);
@@ -217,6 +225,13 @@ export function CartProvider({
           timing: parsed.timing === 'SCHEDULED' ? 'SCHEDULED' : 'ASAP',
           scheduledFor: typeof parsed.scheduledFor === 'string' ? parsed.scheduledFor : '',
         });
+      }
+      const rawPromo = window.sessionStorage.getItem('sk_applied_promo_v1');
+      if (rawPromo) {
+        const parsedPromo = JSON.parse(rawPromo) as Partial<AppliedPromoBanner>;
+        if (parsedPromo.code && parsedPromo.label) {
+          setAppliedPromoState({ code: parsedPromo.code, label: parsedPromo.label });
+        }
       }
     } catch {
       // Ignore corrupt localStorage
@@ -334,9 +349,24 @@ export function CartProvider({
     }));
   }, []);
 
+  const setAppliedPromo = useCallback((promo: AppliedPromoBanner | null) => {
+    setAppliedPromoState(promo);
+    if (typeof window === 'undefined') return;
+    try {
+      if (promo) {
+        window.sessionStorage.setItem('sk_applied_promo_v1', JSON.stringify(promo));
+      } else {
+        window.sessionStorage.removeItem('sk_applied_promo_v1');
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const clearCart = useCallback(() => {
     setState((prev) => ({ ...prev, items: [] }));
-  }, []);
+    setAppliedPromo(null);
+  }, [setAppliedPromo]);
 
   const setFulfilment = useCallback((fulfilment: FulfilmentMode) => {
     setState((prev) => ({ ...prev, fulfilment }));
@@ -378,6 +408,7 @@ export function CartProvider({
       deliveryZone: state.deliveryZone,
       timing: state.timing,
       scheduledFor: state.scheduledFor,
+      appliedPromo,
       drawerOpen,
       fulfilmentModalOpen,
       hydrated,
@@ -392,6 +423,7 @@ export function CartProvider({
       setDeliveryZone,
       setTiming,
       setScheduledFor,
+      setAppliedPromo,
       openDrawer: () => {
         clearPendingDrawerTimer();
         setDrawerOpen(true);
@@ -421,6 +453,8 @@ export function CartProvider({
       setDeliveryZone,
       setTiming,
       setScheduledFor,
+      appliedPromo,
+      setAppliedPromo,
       clearPendingDrawerTimer,
     ]
   );
@@ -453,6 +487,9 @@ export function CartProvider({
           }}
         />
       )}
+
+      {/* Persistent Left-Side Active Order Tracker */}
+      <FloatingOrderTracker />
 
       {/* Fulfilment Modal */}
       {fulfilmentModalOpen && <FulfilmentModal onClose={() => setFulfilmentModalOpen(false)} />}
@@ -611,9 +648,9 @@ function FloatingCartOverlay({
             ref={cartIconAnchorRef}
             className="relative flex h-10 w-10 items-center justify-center rounded-full bg-char text-cream ring-1 ring-saffron/40 shadow-inner"
           >
-            <KebabCartIcon
+            <ShoppingBag
               key={catchEffect ? `icon-${catchEffect.id}` : 'icon-idle'}
-              className={cn('h-6 w-6 text-cream', catchEffect && 'kebab-icon-jiggle')}
+              className={cn('h-5 w-5 text-cream', catchEffect && 'kebab-icon-jiggle')}
             />
             <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-saffron px-1 font-mono text-[11px] font-extrabold text-char shadow tabular-nums">
               {itemCount}

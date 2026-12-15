@@ -2,6 +2,7 @@ import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { db } from '@/lib/db';
 import { CACHE_TAGS, withMemoryCache } from '@/lib/cache';
+import { parseStoreFeatureConfig, type ReceiptSlipDesignConfig } from '@/lib/store-config';
 
 export interface TillModifierSnapshot {
   groupName: string;
@@ -185,6 +186,7 @@ export interface TillWorkspaceData {
     showAbn: boolean;
     showGstLine: boolean;
   };
+  slipDesign: ReceiptSlipDesignConfig;
   stations: Array<{
     id: string;
     code: string;
@@ -640,6 +642,7 @@ function getCachedTillStore(storeId: string) {
           pauseMessage: true,
           gstRatePct: true,
           gstRegistered: true,
+          brandingJson: true,
         },
       })
   );
@@ -706,14 +709,29 @@ export async function getTillWorkspaceData(storeId: string): Promise<TillWorkspa
   const mappedLive = liveOrders.map(mapOrder);
   const mappedHistory = historyOrders.map(mapOrder);
 
+  const { slipDesign } = parseStoreFeatureConfig(store.brandingJson);
+
   return {
-    store,
+    store: {
+      id: store.id,
+      name: store.name,
+      abn: store.abn,
+      phone: store.phone,
+      address: store.address,
+      timezone: store.timezone,
+      soloMode: store.soloMode,
+      onlinePaused: store.onlinePaused,
+      pauseMessage: store.pauseMessage,
+      gstRatePct: store.gstRatePct,
+      gstRegistered: store.gstRegistered,
+    },
     receiptTemplate: receiptTemplate ?? {
       headerText: 'TAX INVOICE',
       footerText: 'Thanks for dining with Star Kebab! Halal certified.',
       showAbn: true,
       showGstLine: true,
     },
+    slipDesign,
     stations,
     deliveryZones,
     categories,

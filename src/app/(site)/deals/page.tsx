@@ -65,7 +65,7 @@ export default async function DealsPage() {
 
       {/* Active Announcements Banner */}
       {ctx.announcements.length > 0 && (
-        <div className="space-y-2">
+        <div id="promotions" className="scroll-mt-28 space-y-2">
           {ctx.announcements.map((ann) => (
             <div
               key={ann.id}
@@ -89,7 +89,7 @@ export default async function DealsPage() {
       )}
 
       {/* Coupons Section */}
-      <section className="space-y-5">
+      <section id="welcome-offers" className="scroll-mt-28 space-y-5">
         <div className="flex items-center gap-2">
           <Ticket className="h-5 w-5 text-ember" />
           <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-wide text-char">
@@ -147,7 +147,7 @@ export default async function DealsPage() {
       </section>
 
       {/* Active Deals Section */}
-      <section className="space-y-5">
+      <section id="star-of-the-week" className="scroll-mt-28 space-y-5">
         <div className="flex items-center gap-2">
           <Tag className="h-5 w-5 text-ember" />
           <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-wide text-char">

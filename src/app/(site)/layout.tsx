@@ -1,5 +1,5 @@
 import React from 'react';
-import { getCustomerActor, getStaffActor } from '@/lib/auth';
+import { getStaffActor } from '@/lib/auth';
 import { getActiveCoupons, getStorefrontContext } from '@/modules/storefront/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
@@ -9,9 +9,8 @@ import { StaffOrderNotifier } from '@/components/staff/StaffOrderNotifier';
 export const dynamic = 'force-dynamic';
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const [ctx, customer, staff, activeCoupons] = await Promise.all([
+  const [ctx, staff, activeCoupons] = await Promise.all([
     getStorefrontContext(),
-    getCustomerActor(),
     getStaffActor(),
     getActiveCoupons(),
   ]);
@@ -60,7 +59,6 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             label: n.label,
             href: n.href,
           }))}
-          customerName={customer?.name ?? null}
         />
         <main className="flex-1">{children}</main>
         <StoreFooter

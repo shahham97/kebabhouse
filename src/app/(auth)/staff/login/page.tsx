@@ -93,6 +93,10 @@ export default async function StaffLoginPortalPage() {
         )}
 
         <StaffLoginForm initialLockout={initialLockout} />
+
+        <footer className="mt-8 text-center text-xs text-cream/55 space-y-1">
+          <p>© {new Date().getFullYear()} Star Kebab House Gungahlin · Authorized Staff Only</p>
+        </footer>
       </div>
     </main>
   );

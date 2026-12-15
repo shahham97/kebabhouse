@@ -19,6 +19,7 @@ import {
 import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime, formatStoreTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
+import { clearActiveSessionOrder, setActiveSessionOrder } from './FloatingOrderTracker';
 
 interface TrackedOrder {
   publicId: string;
@@ -88,11 +89,36 @@ function getStageIndex(status: string): number {
   }
 }
 
-export function LiveOrderTracker({ order }: { order: TrackedOrder }) {
+export function LiveOrderTracker({
+  order,
+  justPlaced = false,
+  trackingToken,
+}: {
+  order: TrackedOrder;
+  justPlaced?: boolean;
+  trackingToken?: string;
+}) {
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
 
-  const isTerminal = ['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(order.status);
+  const isTerminal = ['COMPLETED', 'COLLECTED', 'SERVED', 'CANCELLED', 'REFUNDED'].includes(
+    order.status
+  );
+
+  // Sync active order into sessionStorage for the persistent left-side floating tracker
+  useEffect(() => {
+    if (isTerminal) {
+      clearActiveSessionOrder();
+      return;
+    }
+    if (trackingToken && order.status !== 'PENDING_PAYMENT') {
+      setActiveSessionOrder({
+        publicId: order.publicId,
+        number: order.number,
+        trackingToken,
+      });
+    }
+  }, [order.publicId, order.number, order.status, isTerminal, trackingToken]);
 
   // Auto-refresh via SSE + 10s polling fallback
   useEffect(() => {
@@ -162,6 +188,37 @@ export function LiveOrderTracker({ order }: { order: TrackedOrder }) {
 
   return (
     <div className="space-y-6">
+      {/* Immediate Order Confirmation Banner */}
+      {justPlaced && !isCancelled && order.status !== 'PENDING_PAYMENT' && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-herb/40 bg-herb/10 px-5 py-4 text-char shadow-xs"
+        >
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="h-6 w-6 shrink-0 text-herb mt-0.5" />
+            <div>
+              <p className="font-display text-xl font-extrabold uppercase tracking-wide text-char">
+                Order {order.number} Confirmed!
+              </p>
+              <p className="text-xs sm:text-sm text-smoke">
+                {order.paymentStatus === 'PAID'
+                  ? 'Your payment has been verified and your order is now with our Gungahlin kitchen.'
+                  : order.fulfilment === 'DELIVERY'
+                    ? 'Your order is confirmed and in the kitchen. Cash on Delivery is due upon arrival.'
+                    : 'Your order is confirmed and in the kitchen. Pay on Pickup is due at the counter.'}
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-herb px-3 py-1 text-xs font-bold uppercase text-cream">
+            {order.paymentStatus === 'PAID'
+              ? 'Payment Verified'
+              : order.fulfilment === 'DELIVERY'
+                ? 'Cash on Delivery'
+                : 'Pay on Pickup'}
+          </span>
+        </div>
+      )}
+
       {/* Top Status Hero Card */}
       <div className="rounded-3xl bg-char p-6 sm:p-8 text-cream shadow-2xl space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">

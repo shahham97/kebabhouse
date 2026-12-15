@@ -71,6 +71,8 @@ model Store {
   mailMessages     MailMessage[]
   mailTemplates    MailTemplate[]
   mailCampaigns    MailCampaign[]
+  customerReviews  CustomerReview[]
+  reviewInvites    ReviewInvite[]
 }
 
 model OpeningHours {
@@ -754,11 +756,15 @@ model Order {
   statusHistory  OrderStatusHistory[]
   loyaltyTxns    LoyaltyTransaction[]
   notifications  NotificationLog[]
+  review         CustomerReview?
+  reviewInvite   ReviewInvite?
 
   @@index([storeId, status, createdAt])
   @@index([storeId, paymentStatus])
   @@index([storeId, releaseAt])
   @@index([storeId, scheduledFor])
+  @@index([storeId, customerEmail])
+  @@index([storeId, number])
   @@index([customerId, createdAt])
   @@index([createdById])
 }
@@ -1247,6 +1253,7 @@ model EmailSubscriber {
 
   @@unique([storeId, email])
   @@index([storeId, status])
+  @@index([email])
 }
 
 model MailThread {
@@ -1372,4 +1379,58 @@ model MediaAsset {
   createdAt    DateTime @default(now()) @db.DateTime(3)
 
   @@index([createdAt])
+}
+
+// ============================================================
+// AUTOMATED CUSTOMER REVIEWS & SINGLE-USE REVIEW INVITES
+// ============================================================
+
+model ReviewInvite {
+  id            String    @id @default(cuid())
+  storeId       String
+  orderId       String    @unique
+  orderNumber   String
+  customerEmail String
+  customerName  String    @default("")
+  tokenHash     String    @unique @db.VarChar(64)
+  rawTokenEnc   String?   @db.Text
+  status        String    @default("SCHEDULED") // SCHEDULED | SENT | USED | EXPIRED | FAILED
+  scheduledFor  DateTime  @db.DateTime(3)
+  sentAt        DateTime? @db.DateTime(3)
+  expiresAt     DateTime  @db.DateTime(3)
+  usedAt        DateTime? @db.DateTime(3)
+  errorDetail   String?   @db.VarChar(500)
+  createdAt     DateTime  @default(now()) @db.DateTime(3)
+  updatedAt     DateTime  @updatedAt @db.DateTime(3)
+
+  store Store @relation(fields: [storeId], references: [id])
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([storeId, status, scheduledFor])
+  @@index([customerEmail])
+  @@index([expiresAt])
+}
+
+model CustomerReview {
+  id             String    @id @default(cuid())
+  storeId        String
+  orderId        String    @unique
+  orderNumber    String
+  customerEmail  String
+  customerName   String
+  rating         Int       // 1..5
+  title          String    @default("") @db.VarChar(200)
+  comment        String    @db.Text
+  status         String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  moderatedById  String?
+  moderatedAt    DateTime? @db.DateTime(3)
+  moderationNote String?   @db.VarChar(500)
+  createdAt      DateTime  @default(now()) @db.DateTime(3)
+  updatedAt      DateTime  @updatedAt @db.DateTime(3)
+
+  store Store @relation(fields: [storeId], references: [id])
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([storeId, status, createdAt])
+  @@index([customerEmail])
 }

@@ -3,7 +3,6 @@ import { z } from 'zod';
 export const webPaymentModeSchema = z.enum([
   'CASH_ON_DELIVERY',
   'STRIPE',
-  'PAYPAL',
   'TEST_CARD',
 ]);
 

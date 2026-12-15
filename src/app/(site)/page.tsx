@@ -12,23 +12,26 @@ import {
   Store,
   Tag,
   Award,
+  UtensilsCrossed,
+  ChefHat,
+  Sparkles,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import {
   getActiveCoupons,
   getActiveDeals,
+  getApprovedReviews,
   getBestSellers,
   getFeaturedCategories,
   getHeroFeaturedSpotlight,
   getStorefrontContext,
 } from '@/modules/storefront/queries';
 import { BestSellerGrid } from '@/components/storefront/MenuBrowser';
-import { RevealOnScroll, FaqAccordion } from '@/components/storefront/MotionPrimitives';
+import { RevealOnScroll } from '@/components/storefront/MotionPrimitives';
+import { ReviewsCarousel } from '@/components/storefront/ReviewsCarousel';
 import {
-  buildFaqJsonLd,
   buildRestaurantJsonLd,
   buildWebSiteJsonLd,
-  STAR_KEBAB_FAQS,
 } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -64,18 +67,19 @@ const CATEGORY_FALLBACK_IMAGES: Record<string, string> = {
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default async function HomePage() {
-  const [ctx, deals, coupons, bestSellers, featuredCategories, heroSpotlight] = await Promise.all([
-    getStorefrontContext(),
-    getActiveDeals(),
-    getActiveCoupons(),
-    getBestSellers(),
-    getFeaturedCategories(),
-    getHeroFeaturedSpotlight(),
-  ]);
+  const [ctx, deals, coupons, bestSellers, featuredCategories, heroSpotlight, approvedReviews] =
+    await Promise.all([
+      getStorefrontContext(),
+      getActiveDeals(),
+      getActiveCoupons(),
+      getBestSellers(),
+      getFeaturedCategories(),
+      getHeroFeaturedSpotlight(),
+      getApprovedReviews(),
+    ]);
 
   const websiteJsonLd = buildWebSiteJsonLd();
   const restaurantJsonLd = buildRestaurantJsonLd(ctx.store, ctx.openingHours);
-  const faqJsonLd = buildFaqJsonLd();
 
   const heroCardImage = heroSpotlight?.imageUrl || ctx.store.heroImageUrl || '/images/hero-grill.jpg';
   const heroCardEyebrow = heroSpotlight?.badgeText || 'Fresh Off The Spit';
@@ -136,12 +140,8 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(restaurantJsonLd) }}
       />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
-      />
 
-      {/* EDITORIAL HERO */}
+      {/* EDITORIAL HERO — compact vertical spacing so full hero fits above the fold on desktop */}
       <section className="relative overflow-hidden bg-char text-cream">
         <div className="absolute inset-0 overflow-hidden">
           <Image
@@ -156,10 +156,10 @@ export default async function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-t from-char via-transparent to-char/45" />
         </div>
 
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 py-16 sm:py-24 lg:py-28">
-          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-12">
-            <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-saffron/40 bg-char/85 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-saffron">
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 py-8 sm:py-12 lg:py-14">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 lg:gap-10">
+            <div className="lg:col-span-7 space-y-4">
+              <div className="inline-flex items-center gap-2 rounded-full border border-saffron/40 bg-char/85 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.18em] text-saffron">
                 <Flame className="h-3.5 w-3.5 text-ember" />
                 {ctx.featureConfig.siteFormat.heroEyebrow}
               </div>
@@ -167,20 +167,20 @@ export default async function HomePage() {
               {/* Smaller screens: floating showcase card right below eyebrow */}
               <div className="lg:hidden pt-1">{renderHeroFloatingCard(false)}</div>
 
-              <h1 className="font-display text-5xl sm:text-7xl lg:text-8xl font-extrabold uppercase leading-[0.95] tracking-tight text-cream drop-shadow-lg">
+              <h1 className="font-display text-4xl sm:text-6xl lg:text-7xl font-extrabold uppercase leading-[0.95] tracking-tight text-cream drop-shadow-lg">
                 CARVED FRESH{' '}
                 <span className="text-saffron">OFF THE</span> SPIT
               </h1>
 
-              <p className="max-w-xl text-base sm:text-lg leading-relaxed text-cream/85">
+              <p className="max-w-xl text-sm sm:text-base lg:text-lg leading-relaxed text-cream/85">
                 Hand-stacked lamb &amp; chicken doner roasted fresh to order, loaded Halal Snack
                 Packs dripping in garlic toum, and blistered stone-baked Turkish pide.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
                   href="/menu"
-                  className="btn-glow inline-flex items-center gap-2.5 rounded-full bg-ember px-7 py-4 font-display text-xl font-bold uppercase tracking-wide text-cream shadow-xl shadow-ember/30 hover:bg-ember-dark"
+                  className="btn-glow inline-flex items-center gap-2.5 rounded-full bg-ember px-6 py-3.5 font-display text-lg sm:text-xl font-bold uppercase tracking-wide text-cream shadow-xl shadow-ember/30 hover:bg-ember-dark"
                 >
                   <Store className="h-5 w-5" />
                   Order Pickup
@@ -188,14 +188,14 @@ export default async function HomePage() {
                 </Link>
                 <Link
                   href="/menu?mode=delivery"
-                  className="btn-glow inline-flex items-center gap-2.5 rounded-full border-2 border-saffron/70 bg-char/85 px-7 py-4 font-display text-xl font-bold uppercase tracking-wide text-saffron hover:bg-saffron hover:text-char"
+                  className="btn-glow inline-flex items-center gap-2.5 rounded-full border-2 border-saffron/70 bg-char/85 px-6 py-3.5 font-display text-lg sm:text-xl font-bold uppercase tracking-wide text-saffron hover:bg-saffron hover:text-char"
                 >
                   <Truck className="h-5 w-5" />
                   Order Delivery
                 </Link>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-3 text-xs sm:text-sm text-cream/75">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-1 text-xs sm:text-sm text-cream/75">
                 <span className="flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-saffron" /> 100% Halal Certified
                 </span>
@@ -429,7 +429,7 @@ export default async function HomePage() {
 
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/account/login"
+                href="/star-rewards"
                 className="inline-flex items-center gap-2 rounded-full bg-saffron px-7 py-3.5 font-display text-xl font-extrabold uppercase tracking-wide text-char shadow-lg transition hover:bg-cream"
               >
                 <Award className="h-5 w-5" />
@@ -439,7 +439,7 @@ export default async function HomePage() {
                 href="/deals"
                 className="inline-flex items-center gap-2 rounded-full border border-cream/25 px-6 py-3.5 text-sm font-bold text-cream hover:border-saffron hover:text-saffron transition"
               >
-                See Member Coupons
+                Explore Active Deals
               </Link>
             </div>
           </div>
@@ -491,6 +491,90 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* OUR CRAFT & SIGNATURE KITCHEN (SEO & Culinary Story Section) */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 py-14">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-6 space-y-4">
+            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-ember">
+              <ChefHat className="h-4 w-4" /> Authentic Turkish Kitchen in Gungahlin
+            </p>
+            <h2 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-wide text-char leading-none">
+              Real Ingredients, <span className="text-ember">Zero Shortcuts</span>
+            </h2>
+            <p className="text-sm sm:text-base leading-relaxed text-smoke">
+              At Star Kebab House on Hibberson Street, every dish starts from scratch each morning.
+              We marinate 100% Australian Halal lamb shoulder and chicken thighs overnight in sumac,
+              Aleppo pepper, Turkish oregano, and olive oil before carving them hot off the vertical
+              rotisserie.
+            </p>
+            <p className="text-sm sm:text-base leading-relaxed text-smoke">
+              Our traditional Turkish pide dough ferments for 24 hours so every boat-shaped crust
+              blisters crisp in our stone deck oven, while our creamy garlic toum, smoky chilli, and
+              hummus dips are whipped fresh in-house daily.
+            </p>
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <div className="rounded-2xl border border-border-warm bg-white p-4">
+                <p className="font-display text-2xl font-extrabold text-ember">24hr</p>
+                <p className="text-xs font-semibold text-char">Slow-Fermented Pide Dough</p>
+              </div>
+              <div className="rounded-2xl border border-border-warm bg-white p-4">
+                <p className="font-display text-2xl font-extrabold text-herb">100%</p>
+                <p className="text-xs font-semibold text-char">Certified Halal Kitchen</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 grid grid-cols-2 gap-4">
+            <div className="relative aspect-[4/5] overflow-hidden rounded-3xl border border-border-warm bg-char shadow-md">
+              <Image
+                src="/images/turkish-pizza.jpg"
+                alt="Stone-baked Turkish pide fresh from the oven"
+                fill
+                className="object-cover"
+                sizes="(max-width: 1024px) 50vw, 25vw"
+              />
+            </div>
+            <div className="relative aspect-[4/5] overflow-hidden rounded-3xl border border-border-warm bg-char shadow-md mt-6">
+              <Image
+                src="/images/hsp-box.jpg"
+                alt="Loaded Halal Snack Pack with melted cheese and signature sauces"
+                fill
+                className="object-cover"
+                sizes="(max-width: 1024px) 50vw, 25vw"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* CATERING & GROUP BANQUETS HIGHLIGHT */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 pb-14">
+        <div className="rounded-3xl border border-border-warm bg-cream-deep p-6 sm:p-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="max-w-2xl space-y-2">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-ember">
+              <UtensilsCrossed className="h-3.5 w-3.5" /> Office Lunches, Family Feasts &amp; Events
+            </p>
+            <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-wide text-char">
+              Halal Catering &amp; Turkish Group Banquets
+            </h2>
+            <p className="text-sm text-smoke">
+              Feeding 6 to 250+ guests in Gungahlin or Canberra? Explore our transparent per-person
+              catering packages featuring warm Turkish bread, homemade dips, mixed grill platters,
+              and pistachio baklava.
+            </p>
+          </div>
+          <Link
+            href="/catering"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full bg-char px-6 py-3.5 font-display text-lg font-extrabold uppercase tracking-wide text-saffron hover:bg-ember hover:text-cream transition"
+          >
+            <Sparkles className="h-4 w-4" /> Explore Catering Packages <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </section>
+
+      {/* DYNAMIC APPROVED CUSTOMER REVIEWS CAROUSEL */}
+      <ReviewsCarousel reviews={approvedReviews} />
 
       {/* LOCATION & HOURS BLOCK */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 py-16">
@@ -585,24 +669,6 @@ export default async function HomePage() {
             </div>
           </div>
         </div>
-      </section>
-
-      {/* AI OVERVIEW & LOCAL SEO FAQ SECTION */}
-      <section className="mx-auto max-w-4xl px-4 sm:px-6 pb-16 sm:pb-20">
-        <RevealOnScroll>
-          <div className="text-center mb-8 space-y-2">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-ember">
-              Good To Know
-            </p>
-            <h2 className="font-display text-3xl sm:text-5xl font-extrabold uppercase tracking-wide text-char">
-              Frequently Asked Questions
-            </h2>
-            <p className="text-sm text-smoke max-w-xl mx-auto">
-              Halal certification, Gungahlin opening hours, Canberra delivery zones (2911–2914), and direct online pre-orders at Star Kebab House.
-            </p>
-          </div>
-          <FaqAccordion items={STAR_KEBAB_FAQS} />
-        </RevealOnScroll>
       </section>
     </div>
   );

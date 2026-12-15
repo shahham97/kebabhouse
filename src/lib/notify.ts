@@ -145,7 +145,7 @@ async function sendOrderEmails(
           await db.notificationLog
             .update({
               where: { id: logId },
-              data: { status: 'SKIPPED', detail: 'RESEND_API_KEY not configured' },
+              data: { status: 'SKIPPED', detail: 'Email delivery service unavailable' },
             })
             .catch(() => {});
         } else {
@@ -197,7 +197,7 @@ async function sendOrderEmails(
           await db.notificationLog
             .update({
               where: { id: adminLogId },
-              data: { status: 'SKIPPED', detail: 'RESEND_API_KEY not configured' },
+              data: { status: 'SKIPPED', detail: 'Email delivery service unavailable' },
             })
             .catch(() => {});
         } else {
@@ -306,7 +306,7 @@ export async function notifySecurityLockout(
     });
 
     if (!secrets.resendApiKey) {
-      const detail = `Alert prepared for ${adminEmail} (RESEND_API_KEY not configured in this environment)`;
+      const detail = `Alert queued for ${adminEmail} (email service unavailable)`;
       await db.authDeviceLockout
         .update({
           where: { id: input.lockoutId },

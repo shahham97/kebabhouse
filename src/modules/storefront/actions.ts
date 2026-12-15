@@ -450,54 +450,107 @@ export const customerLogoutAction = defineAction({
   },
 });
 
+const trackLookupSchema = z.object({
+  orderNumber: z.string().trim().max(40).optional().default(''),
+  email: z.string().trim().max(160).optional().default(''),
+});
+
 export const lookupOrderForTrackingAction = defineAction({
   name: 'storefront.track.lookup',
   permission: 'public',
   rateLimit: 'track',
   audit: false,
-  schema: z.object({
-    orderNumber: z.string().trim().min(3, 'Enter your order number (e.g. #SK-0001)'),
-    contact: z.string().trim().min(4, 'Enter the email or phone used on your order'),
-  }),
-  handler: async ({ orderNumber, contact }, { db }) => {
-    const normalizedNum = orderNumber.startsWith('#')
-      ? orderNumber.toUpperCase()
-      : `#${orderNumber.toUpperCase()}`;
+  schema: trackLookupSchema,
+  handler: async ({ orderNumber, email }, { db }) => {
+    const cleanNumber = orderNumber.trim();
+    const cleanEmail = email.trim().toLowerCase();
 
-    const order = await db.order.findFirst({
+    if (!cleanNumber && !cleanEmail) {
+      throw new ValidationError('Please enter either an order number or your email address.');
+    }
+
+    if (cleanNumber) {
+      const normalizedNum = cleanNumber.startsWith('#')
+        ? cleanNumber.toUpperCase()
+        : `#${cleanNumber.toUpperCase()}`;
+
+      const order = await db.order.findFirst({
+        where: {
+          OR: [{ number: normalizedNum }, { publicId: cleanNumber }],
+        },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          publicId: true,
+          number: true,
+          trackingToken: true,
+          status: true,
+          paymentStatus: true,
+          fulfilment: true,
+          totalCents: true,
+          createdAt: true,
+        },
+      });
+
+      if (!order) {
+        throw new ValidationError('No order found with that order number. Please double-check and try again.');
+      }
+
+      return {
+        mode: 'order_number' as const,
+        orders: [
+          {
+            publicId: order.publicId,
+            number: order.number,
+            trackingToken: order.trackingToken,
+            status: order.status,
+            paymentStatus: order.paymentStatus,
+            fulfilment: order.fulfilment,
+            totalCents: order.totalCents,
+            createdAt: order.createdAt.toISOString(),
+          },
+        ],
+      };
+    }
+
+    // Email-based lookup
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new ValidationError('Please enter a valid email address.');
+    }
+
+    const orders = await db.order.findMany({
       where: {
-        OR: [{ number: normalizedNum }, { publicId: orderNumber }],
+        customerEmail: cleanEmail,
       },
       orderBy: { createdAt: 'desc' },
+      take: 15,
       select: {
         publicId: true,
         number: true,
         trackingToken: true,
-        customerEmail: true,
-        customerPhone: true,
+        status: true,
+        paymentStatus: true,
+        fulfilment: true,
+        totalCents: true,
+        createdAt: true,
       },
     });
 
-    if (!order) {
-      throw new ValidationError('Order not found. Double-check your order number and contact.');
-    }
-
-    const emailMatch =
-      !!order.customerEmail &&
-      order.customerEmail.toLowerCase().trim() === contact.toLowerCase().trim();
-    const phoneDigits = contact.replace(/\D/g, '');
-    const orderPhoneDigits = order.customerPhone.replace(/\D/g, '');
-    const phoneMatch =
-      phoneDigits.length >= 6 && orderPhoneDigits.endsWith(phoneDigits.slice(-6));
-
-    if (!emailMatch && !phoneMatch) {
-      throw new ValidationError('Order not found. Double-check your order number and contact.');
+    if (orders.length === 0) {
+      throw new ValidationError('No orders found for that email address.');
     }
 
     return {
-      publicId: order.publicId,
-      number: order.number,
-      trackingToken: order.trackingToken,
+      mode: 'email' as const,
+      orders: orders.map((o) => ({
+        publicId: o.publicId,
+        number: o.number,
+        trackingToken: o.trackingToken,
+        status: o.status,
+        paymentStatus: o.paymentStatus,
+        fulfilment: o.fulfilment,
+        totalCents: o.totalCents,
+        createdAt: o.createdAt.toISOString(),
+      })),
     };
   },
 });
@@ -581,5 +634,94 @@ export const subscribeNewsletterAction = defineAction({
     });
 
     return { subscribed: true, email: input.email.toLowerCase() };
+  },
+});
+
+const starRewardsSubscribeSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address'),
+  name: z.string().trim().max(120).optional(),
+  phone: z.string().trim().max(30).optional(),
+});
+
+function computeRewardsTier(points: number): 'Bronze Star' | 'Silver Star' | 'Gold Star' {
+  if (points >= 500) return 'Gold Star';
+  if (points >= 200) return 'Silver Star';
+  return 'Bronze Star';
+}
+
+export const subscribeStarRewardsAction = defineAction({
+  name: 'storefront.subscribeStarRewards',
+  permission: 'public',
+  rateLimit: 'contact',
+  schema: starRewardsSubscribeSchema,
+  audit: false,
+  handler: async (input, { db }) => {
+    const store = await db.store.findUnique({
+      where: { slug: STORE_SLUG },
+      select: { id: true },
+    });
+    if (!store) throw new NotFoundError('Store not found');
+
+    const cleanEmail = input.email.trim().toLowerCase();
+    const existingSub = await db.emailSubscriber.findUnique({
+      where: { storeId_email: { storeId: store.id, email: cleanEmail } },
+      select: { id: true, status: true },
+    });
+    const alreadySubscribed = existingSub?.status === 'SUBSCRIBED';
+
+    await ensureSubscriber(store.id, {
+      email: cleanEmail,
+      name: input.name || '',
+      phone: input.phone || '',
+      source: 'CUSTOMER',
+      forceResubscribe: true,
+    });
+
+    // Upsert a single email-keyed profile + loyalty account (never duplicates)
+    const customer = await db.customer.upsert({
+      where: { email: cleanEmail },
+      update: {
+        ...(input.name ? { name: input.name } : {}),
+        ...(input.phone ? { phone: input.phone } : {}),
+      },
+      create: {
+        email: cleanEmail,
+        name: input.name || cleanEmail.split('@')[0] || 'Star Rewards Member',
+        phone: input.phone || '',
+        loyaltyAccount: { create: { balance: 0 } },
+      },
+      include: { loyaltyAccount: true },
+    });
+
+    let loyaltyAccount = customer.loyaltyAccount;
+    if (!loyaltyAccount) {
+      loyaltyAccount = await db.loyaltyAccount.create({
+        data: { customerId: customer.id, balance: 0 },
+      });
+    }
+
+    // Back-link any prior guest orders placed with this email to this customer record
+    await db.order.updateMany({
+      where: {
+        storeId: store.id,
+        customerEmail: cleanEmail,
+        customerId: null,
+      },
+      data: { customerId: customer.id },
+    });
+
+    const orderCount = await db.order.count({
+      where: { storeId: store.id, customerEmail: cleanEmail },
+    });
+
+    const pointsBalance = loyaltyAccount.balance;
+    return {
+      subscribed: true,
+      alreadySubscribed,
+      email: cleanEmail,
+      pointsBalance,
+      tier: computeRewardsTier(pointsBalance),
+      orderCount,
+    };
   },
 });

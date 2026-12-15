@@ -49,6 +49,15 @@ export interface AdminMailTemplateDto {
   updatedAt: string;
 }
 
+export interface SubscriberOrderSummaryDto {
+  id: string;
+  number: string;
+  status: string;
+  paymentStatus: string;
+  totalCents: number;
+  createdAt: string;
+}
+
 export interface AdminSubscriberDto {
   id: string;
   email: string;
@@ -58,6 +67,11 @@ export interface AdminSubscriberDto {
   status: string;
   subscribedAt: string;
   unsubscribedAt: string | null;
+  orderCount: number;
+  totalSpentCents: number;
+  loyaltyPoints: number;
+  rewardsTier: string;
+  recentOrders: SubscriberOrderSummaryDto[];
 }
 
 export interface AdminCampaignDto {
@@ -106,52 +120,114 @@ async function ensureDefaultTemplatesOnce(storeId: string): Promise<void> {
 export async function getAdminMailData(storeId: string): Promise<AdminMailData> {
   await ensureDefaultTemplatesOnce(storeId);
 
-  const [store, threads, templates, subscribers, campaigns, activeCoupons, mailSecretsMasked] =
-    await Promise.all([
-      db.store.findUniqueOrThrow({
-        where: { id: storeId },
-        select: {
-          id: true,
-          name: true,
-          phone: true,
-          email: true,
-          address: true,
-          abn: true,
-          timezone: true,
-          brandingJson: true,
+  const [
+    store,
+    threads,
+    templates,
+    subscribers,
+    campaigns,
+    activeCoupons,
+    mailSecretsMasked,
+    emailOrders,
+    loyaltyCustomers,
+  ] = await Promise.all([
+    db.store.findUniqueOrThrow({
+      where: { id: storeId },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        email: true,
+        address: true,
+        abn: true,
+        timezone: true,
+        brandingJson: true,
+      },
+    }),
+    db.mailThread.findMany({
+      where: { storeId },
+      orderBy: { lastMessageAt: 'desc' },
+      take: 100,
+      include: {
+        messages: {
+          orderBy: { createdAt: 'asc' },
+          take: 60,
         },
-      }),
-      db.mailThread.findMany({
-        where: { storeId },
-        orderBy: { lastMessageAt: 'desc' },
-        take: 100,
-        include: {
-          messages: {
-            orderBy: { createdAt: 'asc' },
-            take: 60,
-          },
-        },
-      }),
-      db.mailTemplate.findMany({
-        where: { storeId, active: true },
-        orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
-      }),
-      db.emailSubscriber.findMany({
-        where: { storeId },
-        orderBy: { createdAt: 'desc' },
-      }),
-      db.mailCampaign.findMany({
-        where: { storeId },
-        orderBy: { sentAt: 'desc' },
-        take: 20,
-      }),
-      db.coupon.findMany({
-        where: { storeId, active: true },
-        orderBy: { createdAt: 'desc' },
-        select: { id: true, code: true, kind: true, value: true, minSpendCents: true },
-      }),
-      getMaskedMailSettings(storeId),
-    ]);
+      },
+    }),
+    db.mailTemplate.findMany({
+      where: { storeId, active: true },
+      orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
+    }),
+    db.emailSubscriber.findMany({
+      where: { storeId },
+      orderBy: { createdAt: 'desc' },
+    }),
+    db.mailCampaign.findMany({
+      where: { storeId },
+      orderBy: { sentAt: 'desc' },
+      take: 20,
+    }),
+    db.coupon.findMany({
+      where: { storeId, active: true },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, code: true, kind: true, value: true, minSpendCents: true },
+    }),
+    getMaskedMailSettings(storeId),
+    db.order.findMany({
+      where: { storeId, customerEmail: { not: '' } },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        number: true,
+        customerEmail: true,
+        status: true,
+        paymentStatus: true,
+        totalCents: true,
+        createdAt: true,
+      },
+    }),
+    db.customer.findMany({
+      select: {
+        email: true,
+        loyaltyAccount: { select: { balance: true } },
+      },
+    }),
+  ]);
+
+  const ordersByEmail = new Map<
+    string,
+    { count: number; totalSpentCents: number; recent: SubscriberOrderSummaryDto[] }
+  >();
+  for (const o of emailOrders) {
+    const key = o.customerEmail.trim().toLowerCase();
+    if (!key) continue;
+    let agg = ordersByEmail.get(key);
+    if (!agg) {
+      agg = { count: 0, totalSpentCents: 0, recent: [] };
+      ordersByEmail.set(key, agg);
+    }
+    agg.count += 1;
+    if (o.paymentStatus === 'PAID' || o.status === 'COMPLETED') {
+      agg.totalSpentCents += o.totalCents;
+    }
+    if (agg.recent.length < 20) {
+      agg.recent.push({
+        id: o.id,
+        number: o.number,
+        status: o.status,
+        paymentStatus: o.paymentStatus,
+        totalCents: o.totalCents,
+        createdAt: o.createdAt.toISOString(),
+      });
+    }
+  }
+
+  const pointsByEmail = new Map<string, number>();
+  for (const c of loyaltyCustomers) {
+    const key = c.email.trim().toLowerCase();
+    if (key) pointsByEmail.set(key, c.loyaltyAccount?.balance ?? 0);
+  }
 
   const { mailConfig } = parseStoreFeatureConfig(store.brandingJson);
 
@@ -211,16 +287,27 @@ export async function getAdminMailData(storeId: string): Promise<AdminMailData> 
     })),
     offerTemplates: mappedTemplates.filter((t) => t.kind === 'OFFER'),
     replyTemplates: mappedTemplates.filter((t) => t.kind === 'INQUIRY_REPLY'),
-    subscribers: subscribers.map((s) => ({
-      id: s.id,
-      email: s.email,
-      name: s.name,
-      phone: s.phone,
-      source: s.source,
-      status: s.status,
-      subscribedAt: s.subscribedAt.toISOString(),
-      unsubscribedAt: s.unsubscribedAt?.toISOString() ?? null,
-    })),
+    subscribers: subscribers.map((s) => {
+      const key = s.email.trim().toLowerCase();
+      const orderStats = ordersByEmail.get(key);
+      const pts = pointsByEmail.get(key) ?? 0;
+      const tier = pts >= 500 ? 'Gold Star' : pts >= 200 ? 'Silver Star' : 'Bronze Star';
+      return {
+        id: s.id,
+        email: s.email,
+        name: s.name,
+        phone: s.phone,
+        source: s.source,
+        status: s.status,
+        subscribedAt: s.subscribedAt.toISOString(),
+        unsubscribedAt: s.unsubscribedAt?.toISOString() ?? null,
+        orderCount: orderStats?.count ?? 0,
+        totalSpentCents: orderStats?.totalSpentCents ?? 0,
+        loyaltyPoints: pts,
+        rewardsTier: tier,
+        recentOrders: orderStats?.recent ?? [],
+      };
+    }),
     campaigns: campaigns.map((c) => ({
       id: c.id,
       name: c.name,

@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { db } from '@/lib/db';
 import { signTrackingToken } from '@/lib/auth';
 import { getResolvedPaymentSecrets } from '@/lib/secrets';
+import { checkRateLimit } from '@/lib/ratelimit';
+import { constantTimeEqual } from '@/modules/orders/payment-security';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -14,12 +16,17 @@ const intentRequestSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const secrets = await getResolvedPaymentSecrets();
-  const stripeKey = secrets.stripeSecretKey;
-  if (!stripeKey) {
+  const ip =
+    req.headers.get('cf-connecting-ip') ||
+    req.headers.get('x-real-ip') ||
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown';
+  try {
+    await checkRateLimit('checkout', `stripe-intent:${ip}`);
+  } catch {
     return NextResponse.json(
-      { error: 'Stripe is not configured on this environment' },
-      { status: 503 }
+      { error: 'Too many payment initialization requests. Please wait a moment.' },
+      { status: 429 }
     );
   }
 
@@ -27,13 +34,16 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Unable to process your payment request. Please refresh and try again.' },
+      { status: 400 }
+    );
   }
 
   const parsed = intentRequestSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? 'Invalid request payload' },
+      { error: 'Unable to verify your order details. Please review and try again.' },
       { status: 400 }
     );
   }
@@ -43,6 +53,7 @@ export async function POST(req: NextRequest) {
     where: { publicId },
     select: {
       id: true,
+      storeId: true,
       publicId: true,
       number: true,
       status: true,
@@ -54,42 +65,58 @@ export async function POST(req: NextRequest) {
       deliveryAddress: true,
       deliverySuburb: true,
       deliveryPostcode: true,
+      store: { select: { currency: true } },
     },
   });
 
   if (!order) {
-    return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    return NextResponse.json({ error: 'We could not locate this order.' }, { status: 404 });
   }
 
   const expectedToken = signTrackingToken(order.publicId);
-  if (trackingToken !== expectedToken) {
-    return NextResponse.json({ error: 'Unauthorized order payment request' }, { status: 403 });
+  if (!constantTimeEqual(trackingToken, expectedToken)) {
+    return NextResponse.json(
+      { error: 'We could not authorise this payment request.' },
+      { status: 403 }
+    );
   }
 
   if (order.paymentStatus === 'PAID') {
-    return NextResponse.json({ error: 'Order is already paid' }, { status: 409 });
+    return NextResponse.json({ error: 'This order has already been paid.' }, { status: 409 });
   }
 
   if (order.status !== 'PENDING_PAYMENT') {
     return NextResponse.json(
-      { error: `Order cannot accept online payment in status ${order.status}` },
+      { error: 'This order is no longer eligible for online payment.' },
       { status: 409 }
     );
   }
 
   if (order.totalCents <= 0) {
-    return NextResponse.json({ error: 'Order total must be greater than $0.00' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Unable to process online payment for this order.' },
+      { status: 400 }
+    );
+  }
+
+  const secrets = await getResolvedPaymentSecrets(order.storeId);
+  const stripeKey = secrets.stripeSecretKey;
+  if (!stripeKey) {
+    return NextResponse.json(
+      { error: 'Online card payments are temporarily unavailable. Please choose another payment option.' },
+      { status: 503 }
+    );
   }
 
   const stripe = new Stripe(stripeKey);
+  const currency = (order.store.currency || 'AUD').toLowerCase();
 
   // Automatic payment methods in AUD enables Cards (Visa/Mastercard), Apple Pay,
-  // Google Pay, Link, and Afterpay natively as configured in Stripe Dashboard -> Payment Methods.
-  // Include shipping info (delivery address or store pickup address) so Afterpay is always eligible.
+  // and Google Pay natively through Stripe Payment Element.
   const intent = await stripe.paymentIntents.create(
     {
       amount: order.totalCents,
-      currency: 'aud',
+      currency,
       automatic_payment_methods: { enabled: true },
       receipt_email: order.customerEmail || undefined,
       description: `Star Kebab Order ${order.number}`,
@@ -108,10 +135,11 @@ export async function POST(req: NextRequest) {
         orderId: order.id,
         publicId: order.publicId,
         orderNumber: order.number,
+        storeId: order.storeId,
       },
     },
     {
-      idempotencyKey: `pi_${order.id}_${order.totalCents}`,
+      idempotencyKey: `pi_${order.id}_${order.totalCents}_${currency}`,
     }
   );
 
@@ -119,6 +147,6 @@ export async function POST(req: NextRequest) {
     clientSecret: intent.client_secret,
     paymentIntentId: intent.id,
     amountCents: order.totalCents,
-    currency: 'aud',
+    currency,
   });
 }

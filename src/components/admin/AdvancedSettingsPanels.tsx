@@ -283,16 +283,7 @@ export function AdvancedSettingsPanels({
                   : 'bg-saffron/25 text-char'
               }`}
             >
-              Stripe: {paymentSettings.hasLiveStripe ? 'LIVE' : 'TEST FALLBACK'}
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-bold ${
-                paymentSettings.hasLivePayPal
-                  ? 'bg-herb/15 text-herb'
-                  : 'bg-cream-deep text-smoke'
-              }`}
-            >
-              PayPal: {paymentSettings.hasLivePayPal ? paymentSettings.paypalEnv.toUpperCase() : 'NOT SET'}
+              Stripe: {paymentSettings.hasLiveStripe ? 'LIVE' : 'TEST MODE'}
             </span>
           </div>
         </div>
@@ -348,57 +339,15 @@ export function AdvancedSettingsPanels({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-smoke">PayPal Client ID</label>
+            <label className="block text-xs font-semibold text-smoke">Card Surcharge (bps)</label>
             <input
-              type="text"
-              value={paypalClientId}
-              onChange={(e) => setPaypalClientId(e.target.value)}
-              placeholder="PayPal REST App Client ID"
+              type="number"
+              min="0"
+              max="1000"
+              value={payCardSurchargeBps}
+              onChange={(e) => setPayCardSurchargeBps(e.target.value)}
               className="mt-1 w-full rounded-xl border border-border-warm bg-cream px-3 py-2 font-mono text-xs text-char"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-smoke">
-              PayPal Client Secret{' '}
-              {paymentSettings.paypalClientSecretMasked && (
-                <span className="font-mono text-herb">
-                  ({paymentSettings.paypalClientSecretMasked})
-                </span>
-              )}
-            </label>
-            <input
-              type="password"
-              value={paypalClientSecret}
-              onChange={(e) => setPaypalClientSecret(e.target.value)}
-              placeholder="Leave blank to keep existing secret"
-              className="mt-1 w-full rounded-xl border border-border-warm bg-cream px-3 py-2 font-mono text-xs text-char"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-smoke">PayPal Mode</label>
-              <select
-                value={paypalEnv}
-                onChange={(e) => setPaypalEnv(e.target.value as 'sandbox' | 'live')}
-                className="mt-1 w-full rounded-xl border border-border-warm bg-cream px-3 py-2 text-xs font-semibold text-char"
-              >
-                <option value="sandbox">Sandbox</option>
-                <option value="live">Live</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-smoke">Card Fee (bps)</label>
-              <input
-                type="number"
-                min="0"
-                max="1000"
-                value={payCardSurchargeBps}
-                onChange={(e) => setPayCardSurchargeBps(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border-warm bg-cream px-3 py-2 font-mono text-xs text-char"
-              />
-            </div>
           </div>
         </div>
 

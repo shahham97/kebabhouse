@@ -6,6 +6,7 @@ import { getOrderForTracking } from '@/modules/storefront/queries';
 import { getResolvedPaymentSecrets } from '@/lib/secrets';
 import { confirmWebOrderPayment } from '@/modules/orders/service';
 import { extractStripePaymentLabel } from '@/modules/orders/payment-helpers';
+import { verifyStripePaymentIntentForOrder } from '@/modules/orders/payment-security';
 import { LiveOrderTracker } from '@/components/storefront/LiveOrderTracker';
 
 export const dynamic = 'force-dynamic';
@@ -19,13 +20,22 @@ export default async function OrderTrackingPage({
   searchParams,
 }: {
   params: Promise<{ publicId: string }>;
-  searchParams: Promise<{ t?: string; payment_intent?: string; redirect_status?: string }>;
+  searchParams: Promise<{
+    t?: string;
+    token?: string;
+    placed?: string;
+    payment_intent?: string;
+    redirect_status?: string;
+  }>;
 }) {
-  const [{ publicId }, { t, payment_intent: paymentIntentId, redirect_status: redirectStatus }] =
-    await Promise.all([params, searchParams]);
-  let order = await getOrderForTracking(publicId, t);
+  const [
+    { publicId },
+    { t, token, placed, payment_intent: paymentIntentId, redirect_status: redirectStatus },
+  ] = await Promise.all([params, searchParams]);
+  const trackingToken = (t || token || '').trim() || undefined;
+  let order = await getOrderForTracking(publicId, trackingToken);
 
-  // Handle redirect-based Stripe payments (e.g. Afterpay, 3DS) idempotently on return
+  // Handle redirect-based Stripe payments (e.g. 3DS, Apple Pay/Google Pay return) idempotently
   if (
     order &&
     order.status === 'PENDING_PAYMENT' &&
@@ -39,7 +49,17 @@ export default async function OrderTrackingPage({
         const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
           expand: ['latest_charge'],
         });
-        if (pi.status === 'succeeded' && pi.metadata?.orderId === order.id) {
+        const verification = verifyStripePaymentIntentForOrder({
+          expectedOrderId: order.id,
+          expectedAmountCents: order.totalCents,
+          expectedCurrency: 'aud',
+          piStatus: pi.status,
+          piCurrency: pi.currency,
+          piAmountReceived: pi.amount_received,
+          piAmount: pi.amount,
+          piMetadataOrderId: pi.metadata?.orderId,
+        });
+        if (verification.ok) {
           const latestCharge =
             pi.latest_charge && typeof pi.latest_charge !== 'string' ? pi.latest_charge : null;
           const { brand, last4 } = extractStripePaymentLabel(
@@ -47,7 +67,7 @@ export default async function OrderTrackingPage({
           );
           await confirmWebOrderPayment({
             orderId: order.id,
-            amountCents: pi.amount_received || pi.amount || order.totalCents,
+            amountCents: verification.verifiedAmountCents,
             method: 'CARD_ONLINE',
             stripePiId: pi.id,
             cardBrand: brand,
@@ -55,7 +75,7 @@ export default async function OrderTrackingPage({
             actorName: 'Stripe Redirect Return',
             idempotencyKey: `stripe:${pi.id}`,
           });
-          order = await getOrderForTracking(publicId, t);
+          order = await getOrderForTracking(publicId, trackingToken);
         }
       }
     } catch {
@@ -88,6 +108,8 @@ export default async function OrderTrackingPage({
   return (
     <div className="mx-auto max-w-4xl px-4 sm:px-6 py-8 sm:py-12">
       <LiveOrderTracker
+        justPlaced={placed === '1' || redirectStatus === 'succeeded'}
+        trackingToken={trackingToken}
         order={{
           publicId: order.publicId,
           number: order.number,
