@@ -258,6 +258,18 @@ export function CheckoutForm({
     return subtotalCents < deliveryZone.minOrderCents;
   }, [fulfilment, deliveryZone, subtotalCents]);
 
+  // Filter admin-configured Make-a-Meal / upsell offers relevant to the customer's cart
+  // (Must be declared unconditionally before any early returns to satisfy React's Rules of Hooks)
+  const eligibleUpsells = useMemo(() => {
+    const cartProductIds = new Set(items.map((i) => i.productId));
+    const cartVariantIds = new Set(items.map((i) => i.variantId));
+    return upsellOffers.filter((u) => {
+      if (cartVariantIds.has(u.offerVariantId)) return false;
+      if (u.triggerProductId) return cartProductIds.has(u.triggerProductId);
+      return true;
+    });
+  }, [items, upsellOffers]);
+
   function validateCheckoutFields(): string | null {
     if (items.length === 0) return 'Your basket is empty.';
 
@@ -433,17 +445,6 @@ export function CheckoutForm({
       </div>
     );
   }
-
-  // Filter admin-configured Make-a-Meal / upsell offers relevant to the customer's cart
-  const eligibleUpsells = useMemo(() => {
-    const cartProductIds = new Set(items.map((i) => i.productId));
-    const cartVariantIds = new Set(items.map((i) => i.variantId));
-    return upsellOffers.filter((u) => {
-      if (cartVariantIds.has(u.offerVariantId)) return false;
-      if (u.triggerProductId) return cartProductIds.has(u.triggerProductId);
-      return true;
-    });
-  }, [items, upsellOffers]);
 
   const hasEligiblePromotions = Boolean(
     checkoutPromoPopup?.enabled || eligibleUpsells.length > 0

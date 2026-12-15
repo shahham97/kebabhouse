@@ -637,12 +637,14 @@ async function main() {
       data: [
         { storeId: store.id, location: 'HEADER', label: 'Menu', href: '/menu', sortOrder: 1 },
         { storeId: store.id, location: 'HEADER', label: 'Deals', href: '/deals', sortOrder: 2 },
-        { storeId: store.id, location: 'HEADER', label: 'About', href: '/about', sortOrder: 3 },
-        { storeId: store.id, location: 'HEADER', label: 'Contact & Hours', href: '/contact', sortOrder: 4 },
+        { storeId: store.id, location: 'HEADER', label: 'Catering', href: '/catering', sortOrder: 3 },
+        { storeId: store.id, location: 'HEADER', label: 'Reviews', href: '/reviews', sortOrder: 4 },
+        { storeId: store.id, location: 'HEADER', label: 'About', href: '/about', sortOrder: 5 },
         { storeId: store.id, location: 'FOOTER', label: 'Order Menu', href: '/menu', sortOrder: 1 },
         { storeId: store.id, location: 'FOOTER', label: 'Hot Deals', href: '/deals', sortOrder: 2 },
-        { storeId: store.id, location: 'FOOTER', label: 'Privacy Policy', href: '/legal/privacy', sortOrder: 3 },
-        { storeId: store.id, location: 'FOOTER', label: 'Terms & Refunds', href: '/legal/terms', sortOrder: 4 },
+        { storeId: store.id, location: 'FOOTER', label: 'Contact & Hours', href: '/contact', sortOrder: 3 },
+        { storeId: store.id, location: 'FOOTER', label: 'Privacy Policy', href: '/legal/privacy', sortOrder: 4 },
+        { storeId: store.id, location: 'FOOTER', label: 'Terms & Refunds', href: '/legal/terms', sortOrder: 5 },
       ],
     });
   }

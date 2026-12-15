@@ -50,6 +50,16 @@ const SECONDARY_NAV_ITEMS = [
   { label: 'Catering', href: '/catering', icon: UtensilsCrossed },
 ];
 
+function normalizeNavHref(href: string): string {
+  const trimmed = href.trim().toLowerCase();
+  if (trimmed === '/' || trimmed === '') return '/';
+  return trimmed.replace(/\/+$/, '');
+}
+
+function normalizeNavLabel(label: string): string {
+  return label.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 export function StoreHeader({
   storeName,
   announcements,
@@ -72,40 +82,62 @@ export function StoreHeader({
 
   const primaryAnnouncement = announcements[0] ?? null;
 
-  // Keep main navigation clean and exclude any separate dedicated "Promo Codes" page link
-  const baseNav: NavLinkItem[] =
+  // Keep main navigation clean: exclude Promo Codes and Contact & Hours (Contact & Hours lives in the footer),
+  // and deduplicate by both href and label so no item (e.g. Catering) can ever be duplicated.
+  const rawNav: NavLinkItem[] =
     navItems.length > 0
-      ? navItems.filter(
-          (item) =>
-            !item.href.toLowerCase().includes('promo-code') &&
-            !item.label.toLowerCase().includes('promo code')
-        )
+      ? navItems
       : [
           { id: 'menu', label: 'Menu', href: '/menu' },
-          { id: 'catering', label: 'Catering', href: '/catering' },
           { id: 'deals', label: 'Deals', href: '/deals' },
+          { id: 'catering', label: 'Catering', href: '/catering' },
           { id: 'reviews', label: 'Reviews', href: '/reviews' },
           { id: 'about', label: 'About', href: '/about' },
-          { id: 'contact', label: 'Contact', href: '/contact' },
         ];
 
+  const fallbackNav: NavLinkItem[] = [];
+  const seenHrefs = new Set<string>();
+  const seenLabels = new Set<string>();
+
+  for (const item of rawNav) {
+    const normHref = normalizeNavHref(item.href);
+    const normLabel = normalizeNavLabel(item.label);
+    if (
+      normHref.includes('promo-code') ||
+      normLabel.includes('promo code') ||
+      normHref === '/contact' ||
+      normLabel.includes('contact')
+    ) {
+      continue;
+    }
+    if (seenHrefs.has(normHref) || seenLabels.has(normLabel)) {
+      continue;
+    }
+    seenHrefs.add(normHref);
+    seenLabels.add(normLabel);
+    fallbackNav.push(item);
+  }
+
   // Ensure Catering & Reviews are reachable from primary nav if CMS hasn't added them yet
-  const fallbackNav = [...baseNav];
-  if (!fallbackNav.some((i) => i.href === '/catering')) {
-    const dealsIdx = fallbackNav.findIndex((i) => i.href === '/deals');
+  if (!seenHrefs.has('/catering') && !seenLabels.has('catering')) {
+    const dealsIdx = fallbackNav.findIndex((i) => normalizeNavHref(i.href) === '/deals');
     fallbackNav.splice(dealsIdx >= 0 ? dealsIdx + 1 : fallbackNav.length, 0, {
       id: 'catering',
       label: 'Catering',
       href: '/catering',
     });
+    seenHrefs.add('/catering');
+    seenLabels.add('catering');
   }
-  if (!fallbackNav.some((i) => i.href === '/reviews')) {
-    const aboutIdx = fallbackNav.findIndex((i) => i.href === '/about');
+  if (!seenHrefs.has('/reviews') && !seenLabels.has('reviews')) {
+    const aboutIdx = fallbackNav.findIndex((i) => normalizeNavHref(i.href) === '/about');
     fallbackNav.splice(aboutIdx >= 0 ? aboutIdx : fallbackNav.length, 0, {
       id: 'reviews',
       label: 'Reviews',
       href: '/reviews',
     });
+    seenHrefs.add('/reviews');
+    seenLabels.add('reviews');
   }
 
   const fulfilmentLabel =
@@ -167,7 +199,7 @@ export function StoreHeader({
 
       {/* Main Nav Bar */}
       <div className="border-b border-border-warm bg-cream/98 shadow-xs">
-        <div className="mx-auto flex h-16 sm:h-18 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 sm:h-18 max-w-7xl flex-nowrap items-center justify-between gap-2 xl:gap-3 px-4 sm:px-6">
           {/* Brand Logo */}
           <Link href="/" className="flex items-center group shrink-0" aria-label={storeName}>
             <Image
@@ -182,7 +214,7 @@ export function StoreHeader({
           </Link>
 
           {/* Desktop CMS Nav Links */}
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
+          <nav className="hidden lg:flex flex-nowrap items-center gap-0.5 xl:gap-1 shrink-0" aria-label="Primary">
             {fallbackNav.map((item) => {
               const active = pathname === item.href;
               return (
@@ -190,7 +222,7 @@ export function StoreHeader({
                   key={item.id}
                   href={item.href}
                   className={cn(
-                    'rounded-full px-3.5 py-1.5 text-sm font-semibold transition',
+                    'whitespace-nowrap shrink-0 rounded-full px-2.5 xl:px-3.5 py-1.5 text-sm font-semibold transition',
                     active
                       ? 'bg-char text-saffron'
                       : 'text-char hover:bg-cream-deep hover:text-ember'
@@ -203,54 +235,54 @@ export function StoreHeader({
           </nav>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex flex-nowrap items-center gap-1.5 xl:gap-2.5 shrink-0">
             {/* Interactive Fulfilment Chip */}
             <button
               type="button"
               onClick={openFulfilmentModal}
-              className="hidden md:flex items-center gap-1.5 rounded-full border border-border-warm bg-white px-3 py-1.5 text-xs font-semibold text-char shadow-xs hover:border-ember transition cursor-pointer"
+              className="hidden md:inline-flex flex-nowrap items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full border border-border-warm bg-white px-2.5 xl:px-3 py-1.5 text-xs font-semibold text-char shadow-xs hover:border-ember transition cursor-pointer"
             >
               {fulfilment === 'DELIVERY' ? (
-                <Truck className="h-3.5 w-3.5 text-ember" />
+                <Truck className="h-3.5 w-3.5 shrink-0 text-ember" />
               ) : (
-                <Store className="h-3.5 w-3.5 text-ember" />
+                <Store className="h-3.5 w-3.5 shrink-0 text-ember" />
               )}
-              <span>{fulfilmentLabel}</span>
-              <span className="text-smoke">· {timing === 'ASAP' ? 'ASAP' : 'Scheduled'}</span>
-              <span className="ml-1 text-ember font-bold">Change</span>
+              <span className="whitespace-nowrap">{fulfilmentLabel}</span>
+              <span className="whitespace-nowrap text-smoke">· {timing === 'ASAP' ? 'ASAP' : 'Scheduled'}</span>
+              <span className="ml-0.5 whitespace-nowrap text-ember font-bold">Change</span>
             </button>
 
             {/* Track Order Link */}
             <Link
               href="/track"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-border-warm bg-white px-3 py-1.5 text-xs font-semibold text-char hover:border-ember hover:text-ember transition"
+              className="hidden sm:inline-flex flex-nowrap items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full border border-border-warm bg-white px-2.5 xl:px-3 py-1.5 text-xs font-semibold text-char hover:border-ember hover:text-ember transition"
             >
-              <PackageSearch className="h-3.5 w-3.5 text-ember" />
-              <span>Track Order</span>
+              <PackageSearch className="h-3.5 w-3.5 shrink-0 text-ember" />
+              <span className="whitespace-nowrap">Track Order</span>
             </Link>
 
             {/* Star Rewards Subscription Link (no customer login/accounts) */}
             <Link
               href="/star-rewards"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-saffron/45 bg-saffron/15 px-3 py-1.5 text-xs font-semibold text-char hover:bg-saffron/30 transition"
+              className="hidden sm:inline-flex flex-nowrap items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full border border-saffron/45 bg-saffron/15 px-2.5 xl:px-3 py-1.5 text-xs font-semibold text-char hover:bg-saffron/30 transition"
             >
-              <Award className="h-3.5 w-3.5 text-ember" />
-              <span>Star Rewards</span>
+              <Award className="h-3.5 w-3.5 shrink-0 text-ember" />
+              <span className="whitespace-nowrap">Star Rewards</span>
             </Link>
 
             {/* Basket Button */}
             <button
               type="button"
               onClick={openDrawer}
-              className="relative flex items-center gap-2 rounded-full bg-ember px-3.5 py-2 text-xs sm:text-sm font-bold text-cream shadow-sm hover:bg-ember-dark transition cursor-pointer"
+              className="relative inline-flex flex-nowrap items-center gap-2 whitespace-nowrap shrink-0 rounded-full bg-ember px-3.5 py-2 text-xs sm:text-sm font-bold text-cream shadow-sm hover:bg-ember-dark transition cursor-pointer"
               aria-label="Open basket"
             >
-              <ShoppingBag className="h-4 w-4" />
-              <span className="font-mono tabular-nums">
+              <ShoppingBag className="h-4 w-4 shrink-0" />
+              <span className="whitespace-nowrap font-mono tabular-nums">
                 {hydrated && itemCount > 0 ? formatAUD(subtotalCents) : 'Order'}
               </span>
               {hydrated && itemCount > 0 && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-saffron px-1 font-mono text-[11px] font-extrabold text-char tabular-nums">
+                <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-saffron px-1 font-mono text-[11px] font-extrabold text-char tabular-nums">
                   {itemCount}
                 </span>
               )}

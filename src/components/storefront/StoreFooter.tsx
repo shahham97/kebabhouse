@@ -57,23 +57,35 @@ export function StoreFooter({ store, openingHours, footerNav, supportEmail }: St
           { id: 'f-deals', label: 'Deals', href: '/deals' },
           { id: 'f-reviews', label: 'Reviews', href: '/reviews' },
           { id: 'f-about', label: 'About', href: '/about' },
-          { id: 'f-contact', label: 'Contact', href: '/contact' },
+          { id: 'f-contact', label: 'Contact & Hours', href: '/contact' },
           { id: 'f-faq', label: 'FAQ', href: '/faq' },
         ];
 
-  // Ensure essential links are always present in footer navigation
-  const links = [...baseLinks];
-  const requiredLinks = [
+  // Ensure essential links (including Contact & Hours) are present and deduplicated in footer navigation
+  const links: FooterNavItem[] = [];
+  const seenHrefs = new Set<string>();
+  const seenLabels = new Set<string>();
+  const pushUnique = (item: FooterNavItem) => {
+    const normHref = item.href.trim().toLowerCase().replace(/\/+$/, '') || '/';
+    const normLabel = item.label.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (seenHrefs.has(normHref) || seenLabels.has(normLabel)) return;
+    seenHrefs.add(normHref);
+    seenLabels.add(normLabel);
+    links.push(item);
+  };
+
+  for (const item of baseLinks) {
+    pushUnique(item);
+  }
+  const requiredLinks: FooterNavItem[] = [
     { id: 'f-catering', label: 'Catering', href: '/catering' },
     { id: 'f-reviews', label: 'Reviews', href: '/reviews' },
     { id: 'f-about', label: 'About', href: '/about' },
-    { id: 'f-contact', label: 'Contact', href: '/contact' },
+    { id: 'f-contact', label: 'Contact & Hours', href: '/contact' },
     { id: 'f-faq', label: 'FAQ', href: '/faq' },
   ];
   for (const req of requiredLinks) {
-    if (!links.some((l) => l.href === req.href)) {
-      links.push(req);
-    }
+    pushUnique(req);
   }
 
   return (
