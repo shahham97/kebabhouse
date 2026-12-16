@@ -15,13 +15,24 @@ const INACTIVE_STATUSES = new Set([
   'REFUNDED',
 ]);
 
+function normalizeIp(raw: string): string {
+  const trimmed = raw.trim().replace(/^::ffff:/i, '');
+  if (trimmed === '::1') return '127.0.0.1';
+  return trimmed;
+}
+
 function extractClientIp(req: NextRequest): string {
-  return (
+  const fromHeaders =
     req.headers.get('cf-connecting-ip')?.trim() ||
     req.headers.get('x-real-ip')?.trim() ||
     req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown'
-  );
+    '';
+  if (fromHeaders) return normalizeIp(fromHeaders);
+  const host = (req.headers.get('host') || '').toLowerCase();
+  if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) {
+    return '127.0.0.1';
+  }
+  return 'unknown';
 }
 
 /**

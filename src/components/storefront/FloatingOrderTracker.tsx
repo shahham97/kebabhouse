@@ -278,68 +278,70 @@ export function FloatingOrderTracker() {
   )}`;
 
   return (
-    <aside
-      aria-label="Live active order status"
-      className={cn(
-        'fixed left-0 top-1/2 -translate-y-1/2 z-40 transition-all duration-500 ease-out order-rail-slide-in',
-        exiting ? '-translate-x-full opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
-      )}
-    >
-      <div className="flex flex-col w-[74px] sm:w-[82px] rounded-r-2xl border border-l-0 border-saffron/40 bg-char/95 p-1.5 shadow-2xl shadow-char/40 backdrop-blur-xs space-y-1.5">
-        {/* Compact Order Number Header */}
-        <Link
-          href={trackerHref}
-          className="flex flex-col items-center justify-center rounded-xl bg-char-soft/90 px-1 py-1.5 text-center border border-cream/10 hover:border-saffron/50 transition"
-          title={`View live status for ${live.number}`}
-        >
-          <span className="inline-flex items-center gap-1 text-[8px] font-extrabold uppercase tracking-widest text-saffron">
-            <span className="h-1.5 w-1.5 rounded-full bg-saffron animate-pulse" />
-            Live
-          </span>
-          <span className="font-mono text-[10px] font-extrabold text-cream leading-tight mt-0.5 truncate max-w-full">
-            {live.number}
-          </span>
-        </Link>
+    <div className="pointer-events-none fixed left-0 inset-y-0 z-40 flex items-center">
+      <aside
+        aria-label="Live active order status"
+        className={cn(
+          'pointer-events-auto transition-all duration-500 ease-out order-rail-slide-in',
+          exiting ? '-translate-x-full opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
+        )}
+      >
+        <div className="flex flex-col w-[74px] sm:w-[82px] rounded-r-2xl border border-l-0 border-saffron/40 bg-char/95 p-1.5 shadow-2xl shadow-char/40 backdrop-blur-xs space-y-1.5">
+          {/* Compact Order Number Header */}
+          <Link
+            href={trackerHref}
+            className="flex flex-col items-center justify-center rounded-xl bg-char-soft/90 px-1 py-1.5 text-center border border-cream/10 hover:border-saffron/50 transition"
+            title={`View live status for ${live.number}`}
+          >
+            <span className="inline-flex items-center gap-1 text-[8px] font-extrabold uppercase tracking-widest text-saffron">
+              <span className="h-1.5 w-1.5 rounded-full bg-saffron animate-pulse" />
+              Live
+            </span>
+            <span className="font-mono text-[10px] font-extrabold text-cream leading-tight mt-0.5 truncate max-w-full">
+              {live.number}
+            </span>
+          </Link>
 
-        {/* 4 Vertical Upside-Down Stage Blocks */}
-        <div className="flex flex-col gap-1.5">
-          {stagesUpsideDown.map((stage) => {
-            const Icon = stage.icon;
-            const isDone = stageIdx > stage.idx;
-            const isCurrent = stageIdx === stage.idx;
-            return (
-              <Link
-                key={stage.idx}
-                href={trackerHref}
-                className={cn(
-                  'flex flex-col items-center justify-center rounded-xl border px-1 py-2 text-center transition-all duration-300',
-                  isCurrent
-                    ? 'border-saffron bg-ember text-cream shadow-md shadow-ember/30 scale-[1.03]'
-                    : isDone
-                      ? 'border-herb/50 bg-herb text-cream'
-                      : 'border-cream/10 bg-char-soft/60 text-cream/45 hover:text-cream/75'
-                )}
-              >
-                <Icon className={cn('h-3.5 w-3.5 mb-1 shrink-0', isCurrent && 'animate-pulse')} />
-                <span className="text-[9px] font-extrabold uppercase tracking-tight leading-none">
-                  {stage.label}
-                </span>
-              </Link>
-            );
-          })}
+          {/* 4 Vertical Upside-Down Stage Blocks */}
+          <div className="flex flex-col gap-1.5">
+            {stagesUpsideDown.map((stage) => {
+              const Icon = stage.icon;
+              const isDone = stageIdx > stage.idx;
+              const isCurrent = stageIdx === stage.idx;
+              return (
+                <Link
+                  key={stage.idx}
+                  href={trackerHref}
+                  className={cn(
+                    'flex flex-col items-center justify-center rounded-xl border px-1 py-2 text-center transition-all duration-300',
+                    isCurrent
+                      ? 'border-saffron bg-ember text-cream shadow-md shadow-ember/30 scale-[1.03]'
+                      : isDone
+                        ? 'border-herb/50 bg-herb text-cream'
+                        : 'border-cream/10 bg-char-soft/60 text-cream/45 hover:text-cream/75'
+                  )}
+                >
+                  <Icon className={cn('h-3.5 w-3.5 mb-1 shrink-0', isCurrent && 'animate-pulse')} />
+                  <span className="text-[9px] font-extrabold uppercase tracking-tight leading-none">
+                    {stage.label}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+
+          {/* Small Close Button at the bottom of the last block (reappears on refresh until completed) */}
+          <button
+            type="button"
+            onClick={() => setDismissed(true)}
+            aria-label="Close live order status bar"
+            title="Hide for now (reappears on refresh until completed)"
+            className="mx-auto flex h-6 w-full items-center justify-center gap-1 rounded-lg bg-char-soft/80 text-[10px] font-bold text-cream/70 hover:bg-chilli hover:text-cream transition cursor-pointer"
+          >
+            <X className="h-3 w-3" />
+          </button>
         </div>
-
-        {/* Small Close Button at the bottom of the last block (reappears on refresh until completed) */}
-        <button
-          type="button"
-          onClick={() => setDismissed(true)}
-          aria-label="Close live order status bar"
-          title="Hide for now (reappears on refresh until completed)"
-          className="mx-auto flex h-6 w-full items-center justify-center gap-1 rounded-lg bg-char-soft/80 text-[10px] font-bold text-cream/70 hover:bg-chilli hover:text-cream transition cursor-pointer"
-        >
-          <X className="h-3 w-3" />
-        </button>
-      </div>
-    </aside>
+      </aside>
+    </div>
   );
 }

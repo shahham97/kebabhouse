@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * Refined Web Audio API sound engine for Star Kebab House.
- * Synthesizes subtle, studio-grade, low-pass-filtered acoustic UI tones:
- *  1. playAddToCartSound()          -> Subtle tactile soft glass tap (non-intrusive, pro UI)
- *  2. playOrderPlacedSound()        -> Clean two-note confirmation chime (Apple-Pay-like)
- *  3. playIncomingOrderAlertSound() -> Warm hospitality service-bell double chime (staff)
- *  4. playOrderReadyAlertSound()    -> Clear dual-tone kitchen pass chime (staff)
+ * Studio-grade minimalist Web Audio API sound engine for Star Kebab House.
+ * Uses percussive acoustic envelopes & filtered harmonics — zero arcade/game beeps:
+ *  1. playAddToCartSound()          -> Tactile muted wood/glass micro-tap (~35ms)
+ *  2. playOrderPlacedSound()        -> Warm minimalist POS confirmation chord (Apple-Pay style)
+ *  3. playIncomingOrderAlertSound() -> Authentic damped brass service bell (staff)
+ *  4. playOrderReadyAlertSound()    -> Crisp dual-chime kitchen pass bell (staff)
  */
 
 const STAFF_MUTE_STORAGE_KEY = 'sk_staff_alert_muted_v1';
@@ -57,15 +57,20 @@ export function primeAudioContext(): void {
   window.addEventListener('keydown', unlock, true);
 }
 
-function playSoftTone(
+/**
+ * Plays a softly filtered acoustic partial with natural exponential decay.
+ */
+function playAcousticNote(
   ctx: AudioContext,
   opts: {
     freq: number;
+    endFreq?: number;
     startTime: number;
     duration: number;
     gainPeak: number;
     attack?: number;
-    cutoffHz?: number;
+    cutoffStart?: number;
+    cutoffEnd?: number;
   }
 ): void {
   const osc = ctx.createOscillator();
@@ -74,12 +79,18 @@ function playSoftTone(
 
   osc.type = 'sine';
   osc.frequency.setValueAtTime(opts.freq, opts.startTime);
+  if (opts.endFreq) {
+    osc.frequency.exponentialRampToValueAtTime(opts.endFreq, opts.startTime + opts.duration);
+  }
 
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(opts.cutoffHz ?? 2200, opts.startTime);
-  filter.Q.setValueAtTime(0.7, opts.startTime);
+  filter.frequency.setValueAtTime(opts.cutoffStart ?? 1600, opts.startTime);
+  if (opts.cutoffEnd) {
+    filter.frequency.exponentialRampToValueAtTime(opts.cutoffEnd, opts.startTime + opts.duration);
+  }
+  filter.Q.setValueAtTime(0.6, opts.startTime);
 
-  const attack = opts.attack ?? 0.01;
+  const attack = opts.attack ?? 0.004;
   gain.gain.setValueAtTime(0.0001, opts.startTime);
   gain.gain.linearRampToValueAtTime(opts.gainPeak, opts.startTime + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, opts.startTime + opts.duration);
@@ -89,11 +100,12 @@ function playSoftTone(
   gain.connect(ctx.destination);
 
   osc.start(opts.startTime);
-  osc.stop(opts.startTime + opts.duration + 0.02);
+  osc.stop(opts.startTime + opts.duration + 0.015);
 }
 
 /**
- * Subtle, refined tactile UI tap when adding an item to the basket.
+ * Ultra-subtle, crisp tactile micro-tap when adding an item to the cart.
+ * Sounds like a refined modern iOS/POS physical tap — never a game sound.
  */
 export function playAddToCartSound(): boolean {
   const ctx = getOrCreateAudioContext();
@@ -101,21 +113,27 @@ export function playAddToCartSound(): boolean {
 
   try {
     const now = ctx.currentTime;
-    playSoftTone(ctx, {
-      freq: 528,
+    // Short percussive warm body drop (320Hz -> 145Hz in 38ms)
+    playAcousticNote(ctx, {
+      freq: 320,
+      endFreq: 145,
       startTime: now,
-      duration: 0.085,
-      gainPeak: 0.065,
-      attack: 0.006,
-      cutoffHz: 1600,
+      duration: 0.042,
+      gainPeak: 0.085,
+      attack: 0.002,
+      cutoffStart: 1200,
+      cutoffEnd: 400,
     });
-    playSoftTone(ctx, {
-      freq: 792,
-      startTime: now + 0.022,
-      duration: 0.095,
-      gainPeak: 0.032,
-      attack: 0.006,
-      cutoffHz: 1800,
+    // Tiny crisp glass harmonic transient (1180Hz -> 920Hz in 26ms)
+    playAcousticNote(ctx, {
+      freq: 1180,
+      endFreq: 920,
+      startTime: now,
+      duration: 0.028,
+      gainPeak: 0.025,
+      attack: 0.0015,
+      cutoffStart: 1800,
+      cutoffEnd: 700,
     });
     return true;
   } catch {
@@ -124,7 +142,7 @@ export function playAddToCartSound(): boolean {
 }
 
 /**
- * Clean, understated two-tone payment/order confirmation chime.
+ * Refined, understated POS/Apple-Pay-inspired confirmation chime on order placement.
  */
 export function playOrderPlacedSound(): boolean {
   const ctx = getOrCreateAudioContext();
@@ -132,22 +150,34 @@ export function playOrderPlacedSound(): boolean {
 
   try {
     const now = ctx.currentTime;
-    // Warm C5 -> E5 soft acoustic confirmation
-    playSoftTone(ctx, {
-      freq: 523.25,
+    // Soft warm G4 -> D5 fifth interval with gentle low-pass rolloff
+    playAcousticNote(ctx, {
+      freq: 392.0,
       startTime: now,
-      duration: 0.18,
-      gainPeak: 0.085,
-      attack: 0.01,
-      cutoffHz: 1800,
+      duration: 0.22,
+      gainPeak: 0.07,
+      attack: 0.008,
+      cutoffStart: 1500,
+      cutoffEnd: 650,
     });
-    playSoftTone(ctx, {
-      freq: 659.25,
-      startTime: now + 0.11,
-      duration: 0.28,
-      gainPeak: 0.09,
-      attack: 0.012,
-      cutoffHz: 2000,
+    playAcousticNote(ctx, {
+      freq: 587.33,
+      startTime: now + 0.095,
+      duration: 0.34,
+      gainPeak: 0.075,
+      attack: 0.008,
+      cutoffStart: 1800,
+      cutoffEnd: 700,
+    });
+    // Subtle warm harmonic bloom
+    playAcousticNote(ctx, {
+      freq: 880.0,
+      startTime: now + 0.1,
+      duration: 0.24,
+      gainPeak: 0.022,
+      attack: 0.01,
+      cutoffStart: 1600,
+      cutoffEnd: 600,
     });
     return true;
   } catch {
@@ -173,8 +203,39 @@ export function setStaffAlertMuted(muted: boolean): void {
   }
 }
 
+function playBellStrike(ctx: AudioContext, fundamental: number, startTime: number, gain: number): void {
+  // True metallic bell partials: fundamental + octave + 2.76x inharmonic bell overtone
+  playAcousticNote(ctx, {
+    freq: fundamental,
+    startTime,
+    duration: 0.42,
+    gainPeak: gain,
+    attack: 0.003,
+    cutoffStart: 2800,
+    cutoffEnd: 1000,
+  });
+  playAcousticNote(ctx, {
+    freq: fundamental * 2,
+    startTime,
+    duration: 0.22,
+    gainPeak: gain * 0.28,
+    attack: 0.002,
+    cutoffStart: 3200,
+    cutoffEnd: 1200,
+  });
+  playAcousticNote(ctx, {
+    freq: fundamental * 2.76,
+    startTime,
+    duration: 0.11,
+    gainPeak: gain * 0.12,
+    attack: 0.002,
+    cutoffStart: 3600,
+    cutoffEnd: 1400,
+  });
+}
+
 /**
- * Clean hospitality service-bell double chime when a new order arrives for staff.
+ * Authentic restaurant service-bell double strike for incoming staff orders.
  */
 export function playIncomingOrderAlertSound(force = false): boolean {
   if (!force && isStaffAlertMuted()) return false;
@@ -183,22 +244,8 @@ export function playIncomingOrderAlertSound(force = false): boolean {
 
   try {
     const now = ctx.currentTime;
-    playSoftTone(ctx, {
-      freq: 880,
-      startTime: now,
-      duration: 0.26,
-      gainPeak: 0.13,
-      attack: 0.006,
-      cutoffHz: 2400,
-    });
-    playSoftTone(ctx, {
-      freq: 1174.66,
-      startTime: now + 0.17,
-      duration: 0.36,
-      gainPeak: 0.14,
-      attack: 0.006,
-      cutoffHz: 2600,
-    });
+    playBellStrike(ctx, 880, now, 0.12);
+    playBellStrike(ctx, 1174.66, now + 0.18, 0.13);
     return true;
   } catch {
     return false;
@@ -206,7 +253,7 @@ export function playIncomingOrderAlertSound(force = false): boolean {
 }
 
 /**
- * Clear, professional dual-tone kitchen pass chime when an order is ready for handoff.
+ * Crisp kitchen pass bell for orders ready for handoff.
  */
 export function playOrderReadyAlertSound(force = false): boolean {
   if (!force && isStaffAlertMuted()) return false;
@@ -215,23 +262,9 @@ export function playOrderReadyAlertSound(force = false): boolean {
 
   try {
     const now = ctx.currentTime;
-    const notes = [
-      { freq: 783.99, offset: 0.0, dur: 0.18, gain: 0.13 },
-      { freq: 1046.5, offset: 0.14, dur: 0.24, gain: 0.14 },
-      { freq: 783.99, offset: 0.44, dur: 0.18, gain: 0.12 },
-      { freq: 1046.5, offset: 0.58, dur: 0.32, gain: 0.14 },
-    ];
-
-    for (const n of notes) {
-      playSoftTone(ctx, {
-        freq: n.freq,
-        startTime: now + n.offset,
-        duration: n.dur,
-        gainPeak: n.gain,
-        attack: 0.006,
-        cutoffHz: 2600,
-      });
-    }
+    playBellStrike(ctx, 783.99, now, 0.12);
+    playBellStrike(ctx, 1046.5, now + 0.16, 0.13);
+    playBellStrike(ctx, 1046.5, now + 0.44, 0.13);
     return true;
   } catch {
     return false;

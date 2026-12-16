@@ -225,14 +225,20 @@ export const placeWebOrderAction = defineAction({
       });
     }
 
-    // Record client IP for recent incomplete order recovery across browser tabs
+    // Record normalized client IP for recent incomplete order recovery across browser tabs/profiles
     try {
       const h = await headers();
-      const clientIp =
+      const rawIp =
         h.get('cf-connecting-ip')?.trim() ||
         h.get('x-real-ip')?.trim() ||
         h.get('x-forwarded-for')?.split(',')[0]?.trim() ||
         '';
+      const host = (h.get('host') || '').toLowerCase();
+      let clientIp = rawIp.replace(/^::ffff:/i, '');
+      if (clientIp === '::1') clientIp = '127.0.0.1';
+      if (!clientIp && (host.startsWith('localhost') || host.startsWith('127.0.0.1'))) {
+        clientIp = '127.0.0.1';
+      }
       if (clientIp && clientIp !== 'unknown') {
         await db.auditLog.create({
           data: {

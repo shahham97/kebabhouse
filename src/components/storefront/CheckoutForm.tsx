@@ -1797,17 +1797,17 @@ export function CheckoutForm({
                   type="button"
                   disabled={submitting}
                   onClick={() => handleConfirmNonStripeOrder('CASH_ON_DELIVERY')}
-                  className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-herb py-4 font-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-cream shadow-xl shadow-herb/25 transition hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-herb px-4 py-3.5 sm:py-4 text-center font-display text-base sm:text-xl font-extrabold uppercase tracking-wide text-cream leading-tight shadow-xl shadow-herb/25 transition hover:opacity-95 disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? (
                     <>
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                      Sending To Kitchen...
+                      <Loader2 className="h-5 w-5 shrink-0 animate-spin" />
+                      <span>Sending To Kitchen...</span>
                     </>
                   ) : (
                     <>
-                      <Banknote className="h-5 w-5" />
-                      Place Order · Pay {formatAUD(totalCents)} on Pickup
+                      <Banknote className="h-5 w-5 shrink-0" />
+                      <span>Place Order · Pay {formatAUD(totalCents)} on Pickup</span>
                     </>
                   )}
                 </button>
