@@ -24,7 +24,6 @@ import {
   Minus,
   Trash2,
   Award,
-  MapPin,
 } from 'lucide-react';
 import { applyBps, calcInclusiveGst, formatAUD } from '@/lib/money';
 import { playOrderPlacedSound, primeAudioContext } from '@/lib/sound-engine';
@@ -199,7 +198,6 @@ export function CheckoutForm({
   const [postcodeInput, setPostcodeInput] = useState(postcode);
   const [addressStatus, setAddressStatus] = useState<'idle' | 'checking' | 'verified' | 'unverified'>('idle');
   const [addressMessage, setAddressMessage] = useState<string | null>(null);
-  const [addressSuggestions, setAddressSuggestions] = useState<VerifiedAddressSuggestion[]>([]);
 
   // Runtime Star Rewards loyalty lookup & redemption state
   const [loyaltyChecking, setLoyaltyChecking] = useState(false);
@@ -272,7 +270,6 @@ export function CheckoutForm({
     if (fulfilment !== 'DELIVERY') {
       setAddressStatus('idle');
       setAddressMessage(null);
-      setAddressSuggestions([]);
       return;
     }
     const street = deliveryAddress.trim();
@@ -280,7 +277,7 @@ export function CheckoutForm({
     if (!pc || street.length < 4) {
       setAddressStatus('idle');
       setAddressMessage(null);
-      setAddressSuggestions([]);
+      setDeliverySuburb('');
       return;
     }
 
@@ -295,7 +292,6 @@ export function CheckoutForm({
           body: JSON.stringify({
             streetAddress: street,
             postcode: pc,
-            suburb: deliverySuburb.trim(),
           }),
           signal: controller.signal,
         });
@@ -305,12 +301,11 @@ export function CheckoutForm({
           message: string;
         };
         if (controller.signal.aborted) return;
-        setAddressSuggestions(data.suggestions ?? []);
         setAddressMessage(data.message || null);
         if (data.verified) {
           setAddressStatus('verified');
           const first = data.suggestions?.[0];
-          if (first?.suburb && !deliverySuburb.trim()) {
+          if (first?.suburb) {
             setDeliverySuburb(first.suburb);
           }
           setFieldErrors((prev) => {
@@ -321,6 +316,7 @@ export function CheckoutForm({
           });
         } else {
           setAddressStatus('unverified');
+          setDeliverySuburb('');
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -333,7 +329,7 @@ export function CheckoutForm({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [fulfilment, deliveryAddress, postcodeInput, deliverySuburb]);
+  }, [fulfilment, deliveryAddress, postcodeInput]);
 
   // Runtime Star Rewards subscriber & points lookup as soon as a valid email is entered
   useEffect(() => {
@@ -371,7 +367,7 @@ export function CheckoutForm({
     setPostcodeInput(nextPostcode);
     setAddressStatus('idle');
     setAddressMessage(null);
-    setAddressSuggestions([]);
+    setDeliverySuburb('');
     setFieldErrors((prev) => {
       const next = { ...prev };
       delete next.postcode;
@@ -912,47 +908,28 @@ export function CheckoutForm({
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Locked Country (Australia Only) + Allowed Postcodes Dropdown */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1.5">
-                        Country
-                      </label>
-                      <div className="relative">
-                        <input
-                          type="text"
-                          value="Australia"
-                          readOnly
-                          disabled
-                          aria-readonly="true"
-                          className="w-full rounded-xl border border-border-warm bg-cream-deep/70 px-3.5 py-2.5 pr-9 text-sm font-bold text-char cursor-not-allowed"
-                        />
-                        <Lock className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-smoke" />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="checkout-postcode-select"
-                        className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1.5"
-                      >
-                        Allowed Delivery Postcode *
-                      </label>
-                      <select
-                        id="checkout-postcode-select"
-                        value={postcodeInput}
-                        onChange={(e) => handleSelectPostcode(e.target.value)}
-                        aria-invalid={Boolean(fieldErrors.postcode)}
-                        className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm font-mono font-semibold text-char focus:border-ember focus:outline-none"
-                      >
-                        <option value="">Select postcode...</option>
-                        {allowedPostcodeOptions.map((opt) => (
-                          <option key={opt.postcode} value={opt.postcode}>
-                            {opt.postcode} — {opt.zone.name} ({formatAUD(opt.zone.feeCents)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  {/* Allowed Postcodes Dropdown (Australia-only is implicit) */}
+                  <div>
+                    <label
+                      htmlFor="checkout-postcode-select"
+                      className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1.5"
+                    >
+                      Allowed Delivery Postcode *
+                    </label>
+                    <select
+                      id="checkout-postcode-select"
+                      value={postcodeInput}
+                      onChange={(e) => handleSelectPostcode(e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.postcode)}
+                      className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm font-mono font-semibold text-char focus:border-ember focus:outline-none"
+                    >
+                      <option value="">Select postcode...</option>
+                      {allowedPostcodeOptions.map((opt) => (
+                        <option key={opt.postcode} value={opt.postcode}>
+                          {opt.postcode} — {opt.zone.name} ({formatAUD(opt.zone.feeCents)})
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {deliveryZone && (
@@ -1006,43 +983,27 @@ export function CheckoutForm({
                       <input
                         type="text"
                         value={deliverySuburb}
-                        onChange={(e) => setDeliverySuburb(e.target.value)}
+                        readOnly
+                        disabled
+                        aria-readonly="true"
                         placeholder="Auto-filled on verification"
-                        className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
+                        className="w-full rounded-xl border border-border-warm bg-cream-deep/60 px-3.5 py-2.5 text-sm font-medium text-char cursor-not-allowed placeholder:text-smoke/60"
                       />
                     </div>
                   </div>
 
-                  {/* Runtime Australian Address Verification Feedback & Auto-Fill Suggestions */}
+                  {/* Concise Runtime Address Verification Status */}
                   {addressStatus === 'checking' && (
                     <p className="flex items-center gap-1.5 text-xs font-semibold text-smoke">
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-ember shrink-0" />
-                      Verifying Australian address...
+                      Verifying address...
                     </p>
                   )}
-                  {addressStatus === 'verified' && addressSuggestions.length > 0 && (
-                    <div className="rounded-2xl border border-herb/35 bg-herb/5 p-3 space-y-2">
-                      <p className="flex items-center gap-1.5 text-xs font-bold text-herb">
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                        Address verified in Australia
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {addressSuggestions.slice(0, 3).map((sug) => (
-                          <button
-                            key={sug.displayAddress}
-                            type="button"
-                            onClick={() => {
-                              setDeliveryAddress(sug.streetAddress);
-                              if (sug.suburb) setDeliverySuburb(sug.suburb);
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-herb/30 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-char hover:border-ember hover:text-ember transition cursor-pointer text-left"
-                          >
-                            <MapPin className="h-3 w-3 text-herb shrink-0" />
-                            <span>{sug.displayAddress}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                  {addressStatus === 'verified' && (
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-herb">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      Address verified
+                    </p>
                   )}
                   {(addressStatus === 'unverified' || fieldErrors.deliveryAddress) && (
                     <p className="flex items-center gap-1.5 text-xs font-semibold text-chilli">
@@ -1538,14 +1499,9 @@ export function CheckoutForm({
 
           {/* Payment Card */}
           <section className="rounded-3xl border border-border-warm bg-white p-4 sm:p-6 space-y-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide text-char">
-                Secure Payment
-              </h2>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-herb/10 px-3 py-1 text-xs font-bold text-herb">
-                <Lock className="h-3.5 w-3.5" /> Encrypted Checkout
-              </span>
-            </div>
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide text-char">
+              Secure Payment
+            </h2>
 
             {/* Locked Method Banner — shown once a payment method is selected/engaged */}
             {methodLocked && (

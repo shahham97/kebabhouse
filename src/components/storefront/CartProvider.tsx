@@ -14,14 +14,11 @@ import {
   Clock,
   Store,
   Truck,
-  CheckCircle2,
-  AlertCircle,
   ArrowRight,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import { playAddToCartSound, primeAudioContext } from '@/lib/sound-engine';
 import { cn } from '@/lib/utils';
-import { checkDeliveryPostcodeAction } from '@/modules/storefront/actions';
 import { FloatingOrderTracker } from './FloatingOrderTracker';
 
 export interface CartModifier {
@@ -968,168 +965,92 @@ function BasketDrawer({
 function FulfilmentModal({ onClose }: { onClose: () => void }) {
   const {
     fulfilment,
-    postcode,
-    deliveryZone,
     timing,
     scheduledFor,
     setFulfilment,
-    setPostcode,
-    setDeliveryZone,
     setTiming,
     setScheduledFor,
   } = useCart();
 
   const [localMode, setLocalMode] = useState<FulfilmentMode>(fulfilment);
-  const [localPostcode, setLocalPostcode] = useState(postcode);
   const [localTiming, setLocalTiming] = useState<TimingMode>(timing);
   const [localScheduled, setLocalScheduled] = useState(scheduledFor);
-  const [checking, setChecking] = useState(false);
-  const [zoneStatus, setZoneStatus] = useState<{
-    ok: boolean;
-    message: string;
-    zone: VerifiedDeliveryZone | null;
-  } | null>(
-    deliveryZone
-      ? {
-          ok: true,
-          message: `We deliver to ${postcode} (${deliveryZone.name} · ${formatAUD(deliveryZone.feeCents)}, ~${deliveryZone.travelMinutes} min)`,
-          zone: deliveryZone,
-        }
-      : null
-  );
-
-  async function handleCheckPostcode() {
-    if (!localPostcode.trim()) return;
-    setChecking(true);
-    setZoneStatus(null);
-    const res = await checkDeliveryPostcodeAction({ postcode: localPostcode.trim() });
-    setChecking(false);
-    if (!res.ok) {
-      setZoneStatus({ ok: false, message: res.error.message, zone: null });
-      return;
-    }
-    if (res.data.deliverable) {
-      const z = res.data.zone;
-      setZoneStatus({
-        ok: true,
-        message: `We deliver to ${res.data.postcode}! ${z.name} · ${formatAUD(z.feeCents)} fee · ~${z.travelMinutes} mins`,
-        zone: z,
-      });
-    } else {
-      setZoneStatus({ ok: false, message: res.data.message, zone: null });
-    }
-  }
 
   function handleSave() {
     setFulfilment(localMode);
-    if (localMode === 'DELIVERY') {
-      setPostcode(localPostcode.trim());
-      setDeliveryZone(zoneStatus?.zone ?? null);
-    }
     setTiming(localTiming);
     setScheduledFor(localTiming === 'SCHEDULED' ? localScheduled : '');
     onClose();
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-char/70 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-char/70 p-3 sm:p-4">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-border-warm bg-cream shadow-2xl">
-        <div className="flex items-center justify-between bg-char px-6 py-4 text-cream">
-          <h2 className="font-display text-2xl font-bold uppercase tracking-wide">
+      <div className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl border border-border-warm bg-cream shadow-2xl">
+        <div className="flex items-center justify-between gap-2 bg-char px-4 sm:px-6 py-4 text-cream">
+          <h2 className="font-display text-xl sm:text-2xl font-bold uppercase tracking-wide leading-tight">
             How Would You Like Your Order?
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full p-1 text-cream/70 hover:bg-char-soft hover:text-cream cursor-pointer"
+            aria-label="Close fulfilment options"
+            className="shrink-0 rounded-full p-1.5 text-cream/70 hover:bg-char-soft hover:text-cream cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-4 sm:p-6 space-y-5">
           {/* Pickup / Delivery Toggle */}
           <div className="grid grid-cols-2 gap-2 rounded-2xl bg-cream-deep p-1.5">
             <button
               type="button"
               onClick={() => setLocalMode('PICKUP')}
               className={cn(
-                'flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition cursor-pointer',
+                'flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer',
                 localMode === 'PICKUP'
                   ? 'bg-char text-cream shadow-sm'
                   : 'text-smoke hover:text-char'
               )}
             >
-              <Store className="h-4 w-4 text-saffron" />
-              Pickup
+              <Store className="h-4 w-4 shrink-0 text-saffron" />
+              <span className="whitespace-nowrap">Pickup</span>
             </button>
             <button
               type="button"
               onClick={() => setLocalMode('DELIVERY')}
               className={cn(
-                'flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition cursor-pointer',
+                'flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer',
                 localMode === 'DELIVERY'
                   ? 'bg-char text-cream shadow-sm'
                   : 'text-smoke hover:text-char'
               )}
             >
-              <Truck className="h-4 w-4 text-saffron" />
-              Delivery
+              <Truck className="h-4 w-4 shrink-0 text-saffron" />
+              <span className="whitespace-nowrap">Delivery</span>
             </button>
           </div>
 
           {localMode === 'PICKUP' ? (
-            <div className="rounded-2xl border border-border-warm bg-white/80 p-4 text-sm">
-              <p className="font-semibold text-char flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-ember" />
-                Star Kebab House — Shop 9, 33 Hibberson Street, Gungahlin ACT 2912
+            <div className="rounded-2xl border border-border-warm bg-white/80 p-3.5 sm:p-4 text-sm">
+              <p className="font-semibold text-char flex items-start gap-2">
+                <MapPin className="h-4 w-4 shrink-0 text-ember mt-0.5" />
+                <span>Star Kebab House — Shop 9, 33 Hibberson Street, Gungahlin ACT 2912</span>
               </p>
-              <p className="mt-1 text-xs text-smoke">
+              <p className="mt-1.5 text-xs text-smoke">
                 Ready in ~15–20 mins for ASAP pickup. No delivery fee.
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              <label className="block text-xs font-bold uppercase tracking-wider text-smoke">
-                Check Your Canberra / Gungahlin Postcode
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={localPostcode}
-                  onChange={(e) => setLocalPostcode(e.target.value)}
-                  placeholder="e.g. 2912, 2913, 2914"
-                  className="flex-1 rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm font-mono text-char focus:border-ember focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={handleCheckPostcode}
-                  disabled={checking || !localPostcode.trim()}
-                  className="rounded-xl bg-char px-4 py-2.5 text-sm font-semibold text-cream hover:bg-char-soft disabled:opacity-50 transition cursor-pointer"
-                >
-                  {checking ? 'Checking...' : 'Check'}
-                </button>
-              </div>
-              {zoneStatus && (
-                <div
-                  className={cn(
-                    'flex items-start gap-2 rounded-xl p-3 text-xs font-medium',
-                    zoneStatus.ok
-                      ? 'bg-herb/10 text-herb border border-herb/25'
-                      : 'bg-chilli/10 text-chilli border border-chilli/25'
-                  )}
-                >
-                  {zoneStatus.ok ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                  )}
-                  <span>{zoneStatus.message}</span>
-                </div>
-              )}
+            <div className="rounded-2xl border border-border-warm bg-white/80 p-3.5 sm:p-4 text-sm">
+              <p className="font-semibold text-char flex items-start gap-2">
+                <Truck className="h-4 w-4 shrink-0 text-ember mt-0.5" />
+                <span>Local Delivery — Gungahlin &amp; North Canberra</span>
+              </p>
+              <p className="mt-1.5 text-xs text-smoke">
+                Choose your allowed delivery postcode and street address at checkout.
+              </p>
             </div>
           )}
 
@@ -1181,7 +1102,7 @@ function FulfilmentModal({ onClose }: { onClose: () => void }) {
             onClick={handleSave}
             className="w-full rounded-xl bg-ember py-3.5 font-display text-lg font-bold uppercase tracking-wide text-cream shadow-md transition hover:bg-ember-dark cursor-pointer"
           >
-            Save & Continue
+            Save &amp; Continue
           </button>
         </div>
       </div>

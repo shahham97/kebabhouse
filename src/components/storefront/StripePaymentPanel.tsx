@@ -86,7 +86,14 @@ function ExpressWalletInner({
 
   return (
     <div className={disabled ? 'pointer-events-none opacity-45' : ''}>
-      <div className={!ready || !hasWallets ? 'hidden' : ''}>
+      {/* Always mount ExpressCheckoutElement visibly (never display:none) so Stripe fires onReady */}
+      <div
+        className={
+          ready && hasWallets
+            ? 'block'
+            : 'h-0 overflow-hidden opacity-0 pointer-events-none'
+        }
+      >
         <ExpressCheckoutElement
           options={{
             buttonType: {
@@ -179,19 +186,19 @@ function ExpressWalletInner({
         />
       </div>
 
-      {/* Always show crisp Google Pay & Apple Pay buttons while checking or when native device wallet isn't active */}
-      {(!ready || !hasWallets) && (
+      {/* Responsive, clickable Google Pay & Apple Pay buttons when native device wallet isn't active */}
+      {!(ready && hasWallets) && (
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={disabled || !ready}
+              disabled={disabled}
               onClick={() =>
                 setWalletHint(
-                  'Google Pay requires Chrome or Android with a saved Google Wallet card on https://starkebabhouse.com.au. You can pay immediately with Card or Afterpay below.'
+                  'Google Pay is not active in this browser session. To use one-tap Google Pay, open https://starkebabhouse.com.au in Chrome with a saved Google Wallet card — or pay instantly with Card or Afterpay below.'
                 )
               }
-              className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#000000] px-3 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#1f1f1f] disabled:opacity-70 cursor-pointer"
+              className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#000000] px-3 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#1f1f1f] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
             >
               <svg viewBox="0 0 64 20" className="h-4 w-auto" aria-hidden="true">
                 <g transform="translate(1, 2) scale(0.68)">
@@ -226,13 +233,13 @@ function ExpressWalletInner({
             </button>
             <button
               type="button"
-              disabled={disabled || !ready}
+              disabled={disabled}
               onClick={() =>
                 setWalletHint(
-                  'Apple Pay requires Safari on an Apple device with Apple Wallet configured on https://starkebabhouse.com.au. You can pay immediately with Card or Afterpay below.'
+                  'Apple Pay is only supported in Safari on an Apple device with Apple Wallet configured on https://starkebabhouse.com.au — or pay instantly with Card or Afterpay below.'
                 )
               }
-              className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#000000] px-3 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#1f1f1f] disabled:opacity-70 cursor-pointer"
+              className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#000000] px-3 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#1f1f1f] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
             >
               <svg viewBox="0 0 58 18" className="h-4 w-auto" aria-hidden="true">
                 <path
@@ -254,7 +261,10 @@ function ExpressWalletInner({
             </button>
           </div>
           {walletHint && (
-            <p className="rounded-xl border border-border-warm bg-cream/70 px-3 py-2 text-[11px] font-medium text-smoke">
+            <p
+              role="status"
+              className="rounded-xl border border-ember/30 bg-ember/5 px-3.5 py-2.5 text-xs font-medium text-char"
+            >
               {walletHint}
             </p>
           )}
