@@ -15,7 +15,8 @@ const nextConfig: NextConfig = {
     unoptimized: false,
     // WebP only: AVIF encoding is very CPU-heavy on a small VPS and slows first image loads
     formats: ['image/webp'],
-    minimumCacheTTL: 86400,
+    qualities: [75, 85],
+    minimumCacheTTL: 2592000,
     deviceSizes: [640, 750, 828, 1080, 1200, 1600],
     imageSizes: [32, 64, 96, 128, 256, 384],
   },

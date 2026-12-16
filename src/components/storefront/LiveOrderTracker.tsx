@@ -20,6 +20,7 @@ import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime, formatStoreTime } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { clearActiveSessionOrder, setActiveSessionOrder } from './FloatingOrderTracker';
+import { useCart } from './CartProvider';
 
 interface TrackedOrder {
   publicId: string;
@@ -99,7 +100,15 @@ export function LiveOrderTracker({
   trackingToken?: string;
 }) {
   const router = useRouter();
+  const { items, clearCart } = useCart();
   const [refreshing, setRefreshing] = useState(false);
+
+  // Clear cart after redirect-based payments (e.g. Afterpay, 3DS) confirm
+  useEffect(() => {
+    if (justPlaced && order.paymentStatus === 'PAID' && items.length > 0) {
+      clearCart();
+    }
+  }, [justPlaced, order.paymentStatus, items.length, clearCart]);
 
   const isTerminal = ['COMPLETED', 'COLLECTED', 'SERVED', 'CANCELLED', 'REFUNDED'].includes(
     order.status

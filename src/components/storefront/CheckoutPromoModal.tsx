@@ -3,36 +3,24 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Sparkles, Tag, X, CheckCircle2, ArrowRight, Plus, Check } from 'lucide-react';
+import { Sparkles, X, CheckCircle2, ArrowRight, Plus, Check } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import type { CheckoutPromoPopupConfig } from '@/lib/store-config';
 import type { CheckoutUpsellOfferDto } from '@/modules/storefront/queries';
 
-interface ActiveCouponOption {
-  id: string;
-  code: string;
-  kind: 'PERCENT' | 'FIXED';
-  value: number;
-  minSpendCents: number;
-}
-
 interface CheckoutPromoModalProps {
   config?: CheckoutPromoPopupConfig;
   upsellOffers?: CheckoutUpsellOfferDto[];
-  activeCoupons?: ActiveCouponOption[];
   subtotalCents: number;
   onClose: () => void;
-  onApplyCouponCode?: (code: string) => void;
   onAddUpsellOffer?: (offer: CheckoutUpsellOfferDto) => void;
 }
 
 export function CheckoutPromoModal({
   config,
   upsellOffers = [],
-  activeCoupons = [],
   subtotalCents,
   onClose,
-  onApplyCouponCode,
   onAddUpsellOffer,
 }: CheckoutPromoModalProps) {
   const [addedIds, setAddedIds] = useState<Set<string>>(new Set());
@@ -50,19 +38,10 @@ export function CheckoutPromoModal({
         ? `${formatAUD(config.discountValue)} OFF`
         : '';
 
-  const eligibleCoupons = activeCoupons.slice(0, 2);
-
   function handleAddOffer(offer: CheckoutUpsellOfferDto) {
     if (!onAddUpsellOffer) return;
     onAddUpsellOffer(offer);
     setAddedIds((prev) => new Set(prev).add(offer.id));
-  }
-
-  function handlePrimaryAction() {
-    if (config?.couponCode && onApplyCouponCode) {
-      onApplyCouponCode(config.couponCode);
-    }
-    onClose();
   }
 
   return (
@@ -74,7 +53,7 @@ export function CheckoutPromoModal({
     >
       <div className="relative w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden rounded-3xl border border-saffron/40 bg-cream shadow-2xl">
         {/* Top Charcoal Header */}
-        <div className="relative bg-char px-6 pt-6 pb-5 text-cream shrink-0">
+        <div className="relative bg-char px-5 sm:px-6 pt-6 pb-5 text-cream shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -86,12 +65,12 @@ export function CheckoutPromoModal({
 
           <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-saffron">
             <Sparkles className="h-3.5 w-3.5" />
-            {showConfigBanner && config?.badgeText ? config.badgeText : 'MAKE IT A MEAL & SAVE'}
+            {showConfigBanner && config?.badgeText ? config.badgeText : 'MAKE IT A MEAL'}
           </span>
 
           <h2
             id="checkout-promo-title"
-            className="mt-3 font-display text-3xl font-extrabold uppercase tracking-wide leading-tight text-cream"
+            className="mt-3 pr-6 font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide leading-tight text-cream"
           >
             {showConfigBanner && config?.title ? config.title : 'Complete Your Order'}
           </h2>
@@ -99,13 +78,13 @@ export function CheckoutPromoModal({
             <p className="mt-1.5 text-sm text-cream/80 leading-relaxed">{config.subtitle}</p>
           ) : (
             <p className="mt-1.5 text-sm text-cream/80 leading-relaxed">
-              Add a Make-a-Meal upgrade or apply an active house promotion before checking out.
+              Add a Make-a-Meal upgrade or side before completing your order.
             </p>
           )}
         </div>
 
-        {/* Scrollable Body */}
-        <div className="p-6 space-y-4 overflow-y-auto">
+        {/* Scrollable Body — Only Admin-Configured Content & Upsell Offers (No Promo Codes) */}
+        <div className="p-5 sm:p-6 space-y-4 overflow-y-auto">
           {hasAutoDiscount && config && (
             <div
               className={`rounded-2xl border p-4 text-sm ${
@@ -224,70 +203,9 @@ export function CheckoutPromoModal({
             </div>
           )}
 
-          {/* Active Admin Promo Codes */}
-          {(config?.couponCode || eligibleCoupons.length > 0) && (
-            <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-smoke">
-                Active Promo Codes
-              </p>
-              {config?.couponCode && (
-                <div className="flex items-center justify-between rounded-xl border border-dashed border-ember/50 bg-white px-4 py-2.5 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-smoke">
-                    <Tag className="h-3.5 w-3.5 text-ember" /> Featured Code:{' '}
-                    <strong className="font-mono text-char">{config.couponCode}</strong>
-                  </span>
-                  {onApplyCouponCode && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onApplyCouponCode(config.couponCode);
-                        onClose();
-                      }}
-                      className="rounded-lg bg-ember px-3 py-1 text-xs font-bold text-cream hover:bg-ember-dark cursor-pointer"
-                    >
-                      Apply
-                    </button>
-                  )}
-                </div>
-              )}
-              {eligibleCoupons
-                .filter((c) => c.code !== config?.couponCode)
-                .map((c) => (
-                  <div
-                    key={c.id}
-                    className="flex items-center justify-between rounded-xl border border-dashed border-ember/40 bg-white px-4 py-2.5 text-xs"
-                  >
-                    <div>
-                      <span className="font-mono font-extrabold text-char">{c.code}</span>
-                      <span className="ml-2 font-semibold text-ember">
-                        {c.kind === 'PERCENT' ? `${c.value}% OFF` : `${formatAUD(c.value)} OFF`}
-                      </span>
-                      {c.minSpendCents > 0 && (
-                        <span className="ml-1.5 text-smoke">
-                          (min. {formatAUD(c.minSpendCents)})
-                        </span>
-                      )}
-                    </div>
-                    {onApplyCouponCode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onApplyCouponCode(c.code);
-                          onClose();
-                        }}
-                        className="rounded-lg bg-char px-3 py-1 text-xs font-bold text-saffron hover:bg-ember hover:text-cream transition cursor-pointer"
-                      >
-                        Apply
-                      </button>
-                    )}
-                  </div>
-                ))}
-            </div>
-          )}
-
           <button
             type="button"
-            onClick={handlePrimaryAction}
+            onClick={onClose}
             className="w-full rounded-2xl bg-ember py-3.5 font-display text-lg font-extrabold uppercase tracking-wide text-cream shadow-lg shadow-ember/20 hover:bg-ember-dark transition cursor-pointer"
           >
             {showConfigBanner && config?.ctaLabel

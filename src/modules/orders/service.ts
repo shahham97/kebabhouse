@@ -271,6 +271,16 @@ export async function createOrder(input: CreateOrderInput) {
     throw new ValidationError('Table number is required for dine-in orders');
   }
 
+  if (
+    input.channel === 'WEB' &&
+    input.paymentMode === 'CASH_ON_DELIVERY' &&
+    input.fulfilment !== 'PICKUP'
+  ) {
+    throw new ValidationError(
+      'Pay on Pickup is only available for pickup orders. Please pay online for delivery.'
+    );
+  }
+
   const created = await db.$transaction(async (tx) => {
     const store = await tx.store.findUniqueOrThrow({ where: { id: input.storeId } });
 

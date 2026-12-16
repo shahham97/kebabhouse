@@ -1,6 +1,6 @@
 import React from 'react';
 import { getStaffActor } from '@/lib/auth';
-import { getActiveCoupons, getStorefrontContext } from '@/modules/storefront/queries';
+import { getStorefrontContext } from '@/modules/storefront/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
@@ -9,10 +9,9 @@ import { StaffOrderNotifier } from '@/components/staff/StaffOrderNotifier';
 export const dynamic = 'force-dynamic';
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const [ctx, staff, activeCoupons] = await Promise.all([
+  const [ctx, staff] = await Promise.all([
     getStorefrontContext(),
     getStaffActor(),
-    getActiveCoupons(),
   ]);
 
   const staffOrdersHref =
@@ -21,15 +20,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       : '/station/all';
 
   return (
-    <CartProvider
-      activeCoupons={activeCoupons.map((c) => ({
-        id: c.id,
-        code: c.code,
-        kind: c.kind as 'PERCENT' | 'FIXED',
-        value: c.value,
-        minSpendCents: c.minSpendCents,
-      }))}
-    >
+    <CartProvider>
       {staff && (
         <StaffOrderNotifier
           storeId={staff.storeId}

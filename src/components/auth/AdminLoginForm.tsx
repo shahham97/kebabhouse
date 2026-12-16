@@ -146,14 +146,14 @@ export function AdminLoginForm({
             setTab('email');
             setError(null);
           }}
-          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             tab === 'email'
               ? 'bg-char text-cream shadow-sm'
               : 'text-smoke hover:text-char'
           }`}
         >
-          <Mail className="h-4 w-4" />
-          Email &amp; Password
+          <Mail className="h-4 w-4 shrink-0" />
+          <span className="whitespace-nowrap">Email &amp; Password</span>
         </button>
         <button
           type="button"
@@ -161,14 +161,14 @@ export function AdminLoginForm({
             setTab('pin');
             setError(null);
           }}
-          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             tab === 'pin'
               ? 'bg-char text-cream shadow-sm'
               : 'text-smoke hover:text-char'
           }`}
         >
-          <KeyRound className="h-4 w-4" />
-          Admin PIN Pad
+          <KeyRound className="h-4 w-4 shrink-0" />
+          <span className="whitespace-nowrap">Admin PIN Pad</span>
         </button>
       </div>
 
@@ -316,39 +316,7 @@ export function AdminLoginForm({
           </div>
         )}
 
-        {/* Demo Admin Quick-Fill */}
-        <div className="pt-3 border-t border-border-warm space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-smoke">
-            Demo Admin Account (Quick Fill)
-          </p>
-          <button
-            type="button"
-            disabled={isPending || isLocked}
-            onClick={() => {
-              setError(null);
-              setFieldErrors({});
-              if (tab === 'email') {
-                setEmail('admin@starkebab.com.au');
-                setPassword('StarAdmin123!');
-              } else {
-                setPin('1111');
-              }
-            }}
-            className="w-full flex items-center justify-between rounded-xl border border-border-warm bg-white hover:bg-cream-deep px-3.5 py-2.5 text-left transition cursor-pointer disabled:opacity-50"
-          >
-            <div>
-              <p className="text-sm font-bold text-char">Usama (Owner · Super Admin)</p>
-              <p className="text-xs font-mono text-smoke">
-                {tab === 'email' ? 'admin@starkebab.com.au' : 'PIN 1111'}
-              </p>
-            </div>
-            <span className="rounded-full bg-saffron/25 px-2.5 py-0.5 text-[11px] font-bold text-char">
-              Fill
-            </span>
-          </button>
-        </div>
-
-        <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-smoke">
+        <div className="pt-2 border-t border-border-warm flex flex-wrap items-center justify-between gap-2 text-xs text-smoke">
           <span className="text-[11px] text-smoke/80">
             Protected by 3-strike device lockout
           </span>

@@ -1,9 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Flame, Tag, Ticket, ArrowRight } from 'lucide-react';
+import { AlertTriangle, Flame, Tag, ArrowRight } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import {
-  getActiveCoupons,
   getActiveDeals,
   getPublicMenu,
   getStorefrontContext,
@@ -31,12 +30,11 @@ export default async function MenuPage({
 }: {
   searchParams: Promise<{ category?: string; q?: string }>;
 }) {
-  const [params, ctx, categories, deals, coupons] = await Promise.all([
+  const [params, ctx, categories, deals] = await Promise.all([
     searchParams,
     getStorefrontContext(),
     getPublicMenu(),
     getActiveDeals(),
-    getActiveCoupons(),
   ]);
 
   const menuJsonLd = buildMenuJsonLd(categories);
@@ -70,8 +68,8 @@ export default async function MenuPage({
         </p>
       </div>
 
-      {/* Menu Top Promo Bar (Announcements, Active Deals & Coupons) */}
-      {(ctx.announcements.length > 0 || deals.length > 0 || coupons.length > 0) && (
+      {/* Menu Top Deals Bar (Announcements & Active Deals — no site-wide promo code ads) */}
+      {(ctx.announcements.length > 0 || deals.length > 0) && (
         <div className="mb-6 rounded-2xl border border-saffron/40 bg-char px-4 py-3.5 text-cream shadow-sm space-y-2.5">
           {ctx.announcements[0] && (
             <div className="flex items-center justify-between gap-3 text-xs sm:text-sm">
@@ -88,36 +86,21 @@ export default async function MenuPage({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {deals.slice(0, 3).map((deal) => (
-              <Link
-                key={deal.id}
-                href="/deals"
-                className="inline-flex items-center gap-1.5 rounded-full bg-cream/10 border border-cream/15 px-3 py-1 text-xs font-bold text-cream hover:border-saffron hover:text-saffron transition"
-              >
-                <Tag className="h-3 w-3 text-saffron" />
-                <span>{deal.name}</span>
-                <span className="font-mono text-saffron">{formatAUD(deal.priceCents)}</span>
-              </Link>
-            ))}
-
-            {coupons.slice(0, 3).map((coupon) => (
-              <Link
-                key={coupon.id}
-                href={`/checkout?coupon=${encodeURIComponent(coupon.code)}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-saffron/60 bg-saffron/15 px-3 py-1 text-xs font-bold text-saffron hover:bg-saffron hover:text-char transition"
-              >
-                <Ticket className="h-3 w-3" />
-                <span className="font-mono">{coupon.code}</span>
-                <span>
-                  ·{' '}
-                  {coupon.kind === 'PERCENT'
-                    ? `${coupon.value}% off`
-                    : `${formatAUD(coupon.value)} off`}
-                </span>
-              </Link>
-            ))}
-          </div>
+          {deals.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {deals.slice(0, 3).map((deal) => (
+                <Link
+                  key={deal.id}
+                  href="/deals"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-cream/10 border border-cream/15 px-3 py-1 text-xs font-bold text-cream hover:border-saffron hover:text-saffron transition"
+                >
+                  <Tag className="h-3 w-3 text-saffron" />
+                  <span>{deal.name}</span>
+                  <span className="font-mono text-saffron">{formatAUD(deal.priceCents)}</span>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

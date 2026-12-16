@@ -13,6 +13,7 @@ export const runtime = 'nodejs';
 const intentRequestSchema = z.object({
   publicId: z.string().trim().min(4).max(80),
   trackingToken: z.string().trim().min(8).max(200),
+  preferredMethod: z.enum(['CARD', 'AFTERPAY', 'WALLET', 'AUTO']).optional().default('AUTO'),
 });
 
 export async function POST(req: NextRequest) {
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { publicId, trackingToken } = parsed.data;
+  const { publicId, trackingToken, preferredMethod } = parsed.data;
   const order = await db.order.findUnique({
     where: { publicId },
     select: {
@@ -111,14 +112,24 @@ export async function POST(req: NextRequest) {
   const stripe = new Stripe(stripeKey);
   const currency = (order.store.currency || 'AUD').toLowerCase();
 
-  // Automatic payment methods in AUD enables Cards (Visa/Mastercard), Apple Pay,
-  // Google Pay, Afterpay, and Link natively through Stripe Payment Element.
+  // Strictly scope PaymentIntent payment_method_types when a specific method is locked
+  // so Card and Afterpay flows cannot override or conflict with each other.
+  const methodConfig: Pick<
+    Stripe.PaymentIntentCreateParams,
+    'payment_method_types' | 'automatic_payment_methods'
+  > =
+    preferredMethod === 'CARD'
+      ? { payment_method_types: ['card'] }
+      : preferredMethod === 'AFTERPAY'
+        ? { payment_method_types: ['afterpay_clearpay'] }
+        : { automatic_payment_methods: { enabled: true } };
+
   try {
     const intent = await stripe.paymentIntents.create(
       {
         amount: order.totalCents,
         currency,
-        automatic_payment_methods: { enabled: true },
+        ...methodConfig,
         receipt_email: order.customerEmail || undefined,
         description: `Star Kebab Order ${order.number}`,
         shipping: {
@@ -137,10 +148,11 @@ export async function POST(req: NextRequest) {
           publicId: order.publicId,
           orderNumber: order.number,
           storeId: order.storeId,
+          preferredMethod,
         },
       },
       {
-        idempotencyKey: `pi_${order.id}_${order.totalCents}_${currency}`,
+        idempotencyKey: `pi_${order.id}_${order.totalCents}_${currency}_${preferredMethod}`,
       }
     );
 

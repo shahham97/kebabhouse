@@ -17,7 +17,6 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowRight,
-  Tag,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import { playAddToCartSound, primeAudioContext } from '@/lib/sound-engine';
@@ -154,12 +153,29 @@ interface CartContextValue {
   closeFulfilmentModal: () => void;
 }
 
+interface CartActionsValue {
+  addItem: (item: Omit<CartItem, 'key'>, options?: AddItemOptions) => void;
+  openDrawer: () => void;
+  closeDrawer: () => void;
+  openFulfilmentModal: () => void;
+  closeFulfilmentModal: () => void;
+}
+
 const CartContext = createContext<CartContextValue | null>(null);
+const CartActionsContext = createContext<CartActionsValue | null>(null);
 
 export function useCart(): CartContextValue {
   const ctx = useContext(CartContext);
   if (!ctx) {
     throw new Error('useCart must be used within a CartProvider');
+  }
+  return ctx;
+}
+
+export function useCartActions(): CartActionsValue {
+  const ctx = useContext(CartActionsContext);
+  if (!ctx) {
+    throw new Error('useCartActions must be used within a CartProvider');
   }
   return ctx;
 }
@@ -181,10 +197,8 @@ interface FlightLaunchPayload {
 
 export function CartProvider({
   children,
-  activeCoupons = [],
 }: {
   children: React.ReactNode;
-  activeCoupons?: CartCouponPromo[];
 }) {
   const pathname = usePathname();
   const [state, setState] = useState<PersistedCart>(DEFAULT_CART);
@@ -398,6 +412,30 @@ export function CartProvider({
     [state.items]
   );
 
+  const openDrawer = useCallback(() => {
+    clearPendingDrawerTimer();
+    setDrawerOpen(true);
+  }, [clearPendingDrawerTimer]);
+
+  const closeDrawer = useCallback(() => {
+    clearPendingDrawerTimer();
+    setDrawerOpen(false);
+  }, [clearPendingDrawerTimer]);
+
+  const openFulfilmentModal = useCallback(() => setFulfilmentModalOpen(true), []);
+  const closeFulfilmentModal = useCallback(() => setFulfilmentModalOpen(false), []);
+
+  const actionsValue = useMemo<CartActionsValue>(
+    () => ({
+      addItem,
+      openDrawer,
+      closeDrawer,
+      openFulfilmentModal,
+      closeFulfilmentModal,
+    }),
+    [addItem, openDrawer, closeDrawer, openFulfilmentModal, closeFulfilmentModal]
+  );
+
   const value = useMemo<CartContextValue>(
     () => ({
       items: state.items,
@@ -424,16 +462,10 @@ export function CartProvider({
       setTiming,
       setScheduledFor,
       setAppliedPromo,
-      openDrawer: () => {
-        clearPendingDrawerTimer();
-        setDrawerOpen(true);
-      },
-      closeDrawer: () => {
-        clearPendingDrawerTimer();
-        setDrawerOpen(false);
-      },
-      openFulfilmentModal: () => setFulfilmentModalOpen(true),
-      closeFulfilmentModal: () => setFulfilmentModalOpen(false),
+      openDrawer,
+      closeDrawer,
+      openFulfilmentModal,
+      closeFulfilmentModal,
     }),
     [
       state,
@@ -455,12 +487,16 @@ export function CartProvider({
       setScheduledFor,
       appliedPromo,
       setAppliedPromo,
-      clearPendingDrawerTimer,
+      openDrawer,
+      closeDrawer,
+      openFulfilmentModal,
+      closeFulfilmentModal,
     ]
   );
 
   return (
-    <CartContext.Provider value={value}>
+    <CartActionsContext.Provider value={actionsValue}>
+      <CartContext.Provider value={value}>
       {children}
 
       {/* Isolated Fly-to-Cart & Bottom-Right Star Kebab Cart Button (zero parent re-renders) */}
@@ -479,7 +515,6 @@ export function CartProvider({
       {/* Slide-over Basket Drawer */}
       {drawerOpen && (
         <BasketDrawer
-          activeCoupons={activeCoupons}
           onClose={() => setDrawerOpen(false)}
           onOpenFulfilment={() => {
             setDrawerOpen(false);
@@ -494,6 +529,7 @@ export function CartProvider({
       {/* Fulfilment Modal */}
       {fulfilmentModalOpen && <FulfilmentModal onClose={() => setFulfilmentModalOpen(false)} />}
     </CartContext.Provider>
+    </CartActionsContext.Provider>
   );
 }
 
@@ -621,7 +657,7 @@ function FloatingCartOverlay({
           type="button"
           onClick={onOpenDrawer}
           className={cn(
-            'fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-full bg-ember pl-3 pr-5 py-2.5 text-cream shadow-2xl shadow-char/35 ring-2 ring-saffron/50 transition hover:bg-ember-dark active:scale-95 cursor-pointer',
+            'fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex items-center gap-2 sm:gap-3 rounded-full bg-ember pl-2.5 pr-4 py-2 sm:pl-3 sm:pr-5 sm:py-2.5 text-cream shadow-2xl shadow-char/35 ring-2 ring-saffron/50 transition hover:bg-ember-dark active:scale-95 cursor-pointer',
             catchEffect && 'cart-catch-pop'
           )}
           aria-label={`Open basket with ${itemCount} items`}
@@ -646,19 +682,21 @@ function FloatingCartOverlay({
 
           <span
             ref={cartIconAnchorRef}
-            className="relative flex h-10 w-10 items-center justify-center rounded-full bg-char text-cream ring-1 ring-saffron/40 shadow-inner"
+            className="relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full bg-char text-cream ring-1 ring-saffron/40 shadow-inner"
           >
             <ShoppingBag
               key={catchEffect ? `icon-${catchEffect.id}` : 'icon-idle'}
-              className={cn('h-5 w-5 text-cream', catchEffect && 'kebab-icon-jiggle')}
+              className={cn('h-4 w-4 sm:h-5 sm:w-5 text-cream', catchEffect && 'kebab-icon-jiggle')}
             />
             <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-saffron px-1 font-mono text-[11px] font-extrabold text-char shadow tabular-nums">
               {itemCount}
             </span>
           </span>
 
-          <span className="font-display text-lg font-bold tracking-wide uppercase">View Order</span>
-          <span className="border-l border-cream/30 pl-3 font-mono text-sm font-bold tabular-nums">
+          <span className="font-display text-base sm:text-lg font-bold tracking-wide uppercase whitespace-nowrap">
+            View Order
+          </span>
+          <span className="border-l border-cream/30 pl-2 sm:pl-3 font-mono text-xs sm:text-sm font-bold tabular-nums whitespace-nowrap">
             {formatAUD(subtotalCents)}
           </span>
         </button>
@@ -668,11 +706,9 @@ function FloatingCartOverlay({
 }
 
 function BasketDrawer({
-  activeCoupons,
   onClose,
   onOpenFulfilment,
 }: {
-  activeCoupons: CartCouponPromo[];
   onClose: () => void;
   onOpenFulfilment: () => void;
 }) {
@@ -889,31 +925,9 @@ function BasketDrawer({
           )}
         </div>
 
-        {/* Footer Totals + Quick-Apply Coupons + Checkout CTA */}
+        {/* Footer Totals + Checkout CTA */}
         {items.length > 0 && (
           <div className="border-t border-border-warm bg-white px-5 py-4 space-y-3">
-            {activeCoupons.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-smoke">
-                  <Tag className="h-3 w-3 text-ember" /> Tap a promo code for checkout
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {activeCoupons.slice(0, 3).map((c) => (
-                    <Link
-                      key={c.id}
-                      href={`/checkout?coupon=${encodeURIComponent(c.code)}`}
-                      onClick={onClose}
-                      className="inline-flex items-center gap-1 rounded-full border border-dashed border-ember/50 bg-ember/5 px-2.5 py-1 text-[11px] font-bold text-char hover:bg-ember hover:text-cream transition"
-                    >
-                      <span className="font-mono">{c.code}</span>
-                      <span className="opacity-75">
-                        · {c.kind === 'PERCENT' ? `${c.value}% off` : `${formatAUD(c.value)} off`}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
             <div className="space-y-1.5 text-sm">
               <div className="flex justify-between text-smoke">
                 <span>Subtotal (incl. GST)</span>
@@ -1129,27 +1143,27 @@ function FulfilmentModal({ onClose }: { onClose: () => void }) {
                 type="button"
                 onClick={() => setLocalTiming('ASAP')}
                 className={cn(
-                  'flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-semibold transition cursor-pointer',
+                  'flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl border px-2.5 py-2.5 text-xs sm:text-sm font-semibold transition cursor-pointer',
                   localTiming === 'ASAP'
                     ? 'border-ember bg-ember/10 text-ember'
                     : 'border-border-warm bg-white text-smoke hover:text-char'
                 )}
               >
-                <Clock className="h-4 w-4" />
-                ASAP
+                <Clock className="h-4 w-4 shrink-0" />
+                <span className="whitespace-nowrap">ASAP</span>
               </button>
               <button
                 type="button"
                 onClick={() => setLocalTiming('SCHEDULED')}
                 className={cn(
-                  'flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-semibold transition cursor-pointer',
+                  'flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl border px-2.5 py-2.5 text-xs sm:text-sm font-semibold transition cursor-pointer',
                   localTiming === 'SCHEDULED'
                     ? 'border-ember bg-ember/10 text-ember'
                     : 'border-border-warm bg-white text-smoke hover:text-char'
                 )}
               >
-                <Clock className="h-4 w-4" />
-                Schedule Later
+                <Clock className="h-4 w-4 shrink-0" />
+                <span className="whitespace-nowrap">Schedule Later</span>
               </button>
             </div>
             {localTiming === 'SCHEDULED' && (

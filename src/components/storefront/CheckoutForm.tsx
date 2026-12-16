@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -17,6 +17,12 @@ import {
   Lock,
   Loader2,
   X,
+  ArrowLeft,
+  ArrowRight,
+  ShieldCheck,
+  Plus,
+  Minus,
+  Trash2,
 } from 'lucide-react';
 import { applyBps, calcInclusiveGst, formatAUD } from '@/lib/money';
 import { playOrderPlacedSound, primeAudioContext } from '@/lib/sound-engine';
@@ -34,9 +40,15 @@ import {
   type CheckoutPromoPopupConfig,
 } from '@/lib/store-config';
 import type { CheckoutUpsellOfferDto } from '@/modules/storefront/queries';
+import type { InitializedStripePayment } from './StripePaymentPanel';
 
-const StripePaymentPanel = dynamic(
-  () => import('./StripePaymentPanel').then((m) => m.StripePaymentPanel),
+const StripeExpressWalletBar = dynamic(
+  () => import('./StripePaymentPanel').then((m) => m.StripeExpressWalletBar),
+  { ssr: false }
+);
+
+const StripeMethodPaymentPanel = dynamic(
+  () => import('./StripePaymentPanel').then((m) => m.StripeMethodPaymentPanel),
   { ssr: false }
 );
 
@@ -45,15 +57,8 @@ const CheckoutPromoModal = dynamic(
   { ssr: false }
 );
 
-type PaymentTab = 'CARD' | 'CASH_ON_DELIVERY';
-
-interface ActiveCouponChip {
-  id: string;
-  code: string;
-  kind: 'PERCENT' | 'FIXED';
-  value: number;
-  minSpendCents: number;
-}
+type CheckoutStep = 'DETAILS' | 'PAYMENT';
+type PaymentMethodChoice = 'CARD' | 'AFTERPAY' | 'WALLET' | 'PAY_ON_PICKUP';
 
 interface CheckoutFormProps {
   store: {
@@ -68,18 +73,23 @@ interface CheckoutFormProps {
   initialCouponCode?: string;
   hasLiveStripe: boolean;
   stripePublishableKey?: string;
-  activeCoupons?: ActiveCouponChip[];
   checkoutPromoPopup?: CheckoutPromoPopupConfig;
   upsellOffers?: CheckoutUpsellOfferDto[];
   showGstNote?: boolean;
 }
+
+const PAYMENT_METHOD_LABELS: Record<PaymentMethodChoice, string> = {
+  CARD: 'Credit / Debit Card',
+  AFTERPAY: 'Afterpay',
+  WALLET: 'Google Pay / Apple Pay',
+  PAY_ON_PICKUP: 'Pay on Pickup',
+};
 
 export function CheckoutForm({
   store,
   initialCouponCode = '',
   hasLiveStripe,
   stripePublishableKey = '',
-  activeCoupons = [],
   checkoutPromoPopup,
   upsellOffers = [],
   showGstNote = true,
@@ -95,6 +105,8 @@ export function CheckoutForm({
     scheduledFor,
     hydrated,
     addItem,
+    updateQuantity,
+    removeItem,
     setFulfilment,
     setPostcode,
     setDeliveryZone,
@@ -104,6 +116,10 @@ export function CheckoutForm({
     switchItemVariant,
     clearCart,
   } = useCart();
+
+  // Modular step state: Module 1 (Details + Order Review) -> Module 2 (Secure Payment)
+  const [checkoutStep, setCheckoutStep] = useState<CheckoutStep>('DETAILS');
+  const checkoutTopRef = useRef<HTMLDivElement | null>(null);
 
   // Contact & delivery fields
   const [customerName, setCustomerName] = useState('');
@@ -128,18 +144,15 @@ export function CheckoutForm({
   const [couponError, setCouponError] = useState<string | null>(null);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
 
-  // Payment selection & provider state
-  const [paymentTab, setPaymentTab] = useState<PaymentTab>('CARD');
-  const [stripeSession, setStripeSession] = useState<{
-    clientSecret: string;
-    publicId: string;
-    number: string;
-    trackingToken: string;
-  } | null>(null);
+  // Payment method state (default: CARD; once a method is locked, other methods are inaccessible until changed)
+  const [selectedMethod, setSelectedMethod] = useState<PaymentMethodChoice>('CARD');
+  const [methodLocked, setMethodLocked] = useState(false);
 
-  // Submission state
+  // Submission & error state
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [promoModalDismissed, setPromoModalDismissed] = useState(false);
 
   function generateIdempotencyKey() {
@@ -148,7 +161,7 @@ export function CheckoutForm({
       : `sk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   }
 
-  // Stable idempotency key per checkout attempt
+  // Stable idempotency key per checkout attempt; rotated whenever details or payment method change
   const idempotencyKeyRef = useRef<string>('');
   useEffect(() => {
     primeAudioContext();
@@ -157,14 +170,13 @@ export function CheckoutForm({
     }
   }, []);
 
-  function handleSelectPaymentTab(tab: PaymentTab) {
-    setPaymentTab(tab);
-    setSubmitError(null);
-    if (tab !== 'CARD' && stripeSession) {
-      setStripeSession(null);
-      idempotencyKeyRef.current = generateIdempotencyKey();
+  // Enforce Pay on Pickup is ONLY valid for PICKUP (never DELIVERY)
+  useEffect(() => {
+    if (fulfilment === 'DELIVERY' && selectedMethod === 'PAY_ON_PICKUP') {
+      setSelectedMethod('CARD');
+      setMethodLocked(false);
     }
-  }
+  }, [fulfilment, selectedMethod]);
 
   // Sync postcode input once hydrated
   useEffect(() => {
@@ -249,7 +261,7 @@ export function CheckoutForm({
   const discountCents = Math.min(subtotalCents, couponDiscountCents + autoPromoDiscountCents);
   const preSurcharge = Math.max(0, subtotalCents - discountCents + deliveryFeeCents);
   const surchargeCents =
-    paymentTab === 'CASH_ON_DELIVERY' ? 0 : applyBps(preSurcharge, store.cardSurchargeBps);
+    selectedMethod === 'PAY_ON_PICKUP' ? 0 : applyBps(preSurcharge, store.cardSurchargeBps);
   const totalCents = preSurcharge + surchargeCents;
   const gstCents = store.gstRegistered ? calcInclusiveGst(totalCents, store.gstRatePct) : 0;
 
@@ -258,8 +270,6 @@ export function CheckoutForm({
     return subtotalCents < deliveryZone.minOrderCents;
   }, [fulfilment, deliveryZone, subtotalCents]);
 
-  // Filter admin-configured Make-a-Meal / upsell offers relevant to the customer's cart
-  // (Must be declared unconditionally before any early returns to satisfy React's Rules of Hooks)
   const eligibleUpsells = useMemo(() => {
     const cartProductIds = new Set(items.map((i) => i.productId));
     const cartVariantIds = new Set(items.map((i) => i.variantId));
@@ -269,6 +279,29 @@ export function CheckoutForm({
       return true;
     });
   }, [items, upsellOffers]);
+
+  const billingDetails = useMemo(
+    () => ({
+      name: customerName.trim(),
+      email: customerEmail.trim(),
+      phone: customerPhone.trim(),
+      address: {
+        line1:
+          fulfilment === 'DELIVERY' && deliveryAddress.trim()
+            ? deliveryAddress.trim()
+            : 'Shop 9, 33 Hibberson St',
+        city:
+          fulfilment === 'DELIVERY' && deliverySuburb.trim()
+            ? deliverySuburb.trim()
+            : 'Gungahlin',
+        state: 'ACT',
+        postal_code:
+          fulfilment === 'DELIVERY' && postcodeInput.trim() ? postcodeInput.trim() : '2912',
+        country: 'AU',
+      },
+    }),
+    [customerName, customerEmail, customerPhone, fulfilment, deliveryAddress, deliverySuburb, postcodeInput]
+  );
 
   function validateCheckoutFields(): string | null {
     if (items.length === 0) return 'Your basket is empty.';
@@ -305,33 +338,81 @@ export function CheckoutForm({
     return null;
   }
 
-  function finishAndNavigateToTracker(order: {
-    publicId: string;
-    number: string;
-    trackingToken: string;
-  }) {
-    setActiveSessionOrder({
-      publicId: order.publicId,
-      number: order.number,
-      trackingToken: order.trackingToken,
-    });
-    clearCart();
-    router.push(`/order/${order.publicId}?t=${encodeURIComponent(order.trackingToken)}&placed=1`);
-  }
-
-  async function createWebOrder(
-    mode: 'CASH_ON_DELIVERY' | 'STRIPE' | 'TEST_CARD'
-  ) {
+  function handleProceedToPayment() {
+    setDetailsError(null);
+    setPaymentError(null);
     const err = validateCheckoutFields();
     if (err) {
-      setSubmitError(err);
+      setDetailsError(err);
+      return;
+    }
+
+    // Rotate idempotency key for a fresh payment session; default to Card
+    idempotencyKeyRef.current = generateIdempotencyKey();
+    setSelectedMethod('CARD');
+    setMethodLocked(false);
+    setCheckoutStep('PAYMENT');
+    checkoutTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function handleBackToDetails() {
+    if (submitting || submittingRef.current) return;
+    setPaymentError(null);
+    setMethodLocked(false);
+    setSelectedMethod('CARD');
+    idempotencyKeyRef.current = generateIdempotencyKey();
+    setCheckoutStep('DETAILS');
+    checkoutTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function handleSelectMethod(next: PaymentMethodChoice, lockImmediately: boolean) {
+    if (submitting || submittingRef.current) return;
+    if (next === 'PAY_ON_PICKUP' && fulfilment !== 'PICKUP') {
+      setPaymentError('Pay on Pickup is only available for pickup orders.');
+      return;
+    }
+    setPaymentError(null);
+    if (next !== selectedMethod) {
+      idempotencyKeyRef.current = generateIdempotencyKey();
+    }
+    setSelectedMethod(next);
+    setMethodLocked(lockImmediately);
+  }
+
+  function handleChangePaymentMethod() {
+    if (submitting || submittingRef.current) return;
+    setPaymentError(null);
+    setMethodLocked(false);
+    idempotencyKeyRef.current = generateIdempotencyKey();
+  }
+
+  const finishAndNavigateToTracker = useCallback(
+    (order: { publicId: string; number: string; trackingToken: string }) => {
+      playOrderPlacedSound();
+      setActiveSessionOrder({
+        publicId: order.publicId,
+        number: order.number,
+        trackingToken: order.trackingToken,
+      });
+      clearCart();
+      router.push(
+        `/order/${order.publicId}?t=${encodeURIComponent(order.trackingToken)}&placed=1`
+      );
+    },
+    [clearCart, router]
+  );
+
+  async function createWebOrder(mode: 'CASH_ON_DELIVERY' | 'STRIPE' | 'TEST_CARD') {
+    const err = validateCheckoutFields();
+    if (err) {
+      setPaymentError(err);
+      return null;
+    }
+    if (mode === 'CASH_ON_DELIVERY' && fulfilment !== 'PICKUP') {
+      setPaymentError('Pay on Pickup is only available for pickup orders.');
       return null;
     }
 
-    // Play warm celebratory order chime immediately on customer order attempt
-    playOrderPlacedSound();
-
-    setSubmitting(true);
     const res = await placeWebOrderAction({
       fulfilment,
       timing,
@@ -353,44 +434,34 @@ export function CheckoutForm({
         notes: i.notes,
       })),
     });
-    setSubmitting(false);
 
     if (!res.ok) {
-      setSubmitError(res.error.message);
+      setPaymentError(res.error.message);
       return null;
     }
 
     return res.data;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSubmitError(null);
-
-    if (paymentTab === 'CASH_ON_DELIVERY') {
-      const order = await createWebOrder('CASH_ON_DELIVERY');
-      if (order) finishAndNavigateToTracker(order);
-      return;
-    }
-
-    // CARD tab: live Stripe PaymentElement OR dev fallback TEST_CARD
-    if (!hasLiveStripe) {
-      const order = await createWebOrder('TEST_CARD');
-      if (order) finishAndNavigateToTracker(order);
-      return;
-    }
-
-    const order = await createWebOrder('STRIPE');
-    if (!order) return;
-
+  async function initializeStripeIntent(
+    preferredMethod: 'CARD' | 'AFTERPAY' | 'WALLET'
+  ): Promise<InitializedStripePayment | null> {
+    if (submittingRef.current) return null;
+    submittingRef.current = true;
     setSubmitting(true);
+    setPaymentError(null);
+
     try {
+      const order = await createWebOrder('STRIPE');
+      if (!order) return null;
+
       const intentRes = await fetch('/api/payments/stripe/intent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           publicId: order.publicId,
           trackingToken: order.trackingToken,
+          preferredMethod,
         }),
       });
       const intentData = (await intentRes.json()) as {
@@ -398,27 +469,79 @@ export function CheckoutForm({
         error?: string;
       };
       if (!intentRes.ok || !intentData.clientSecret) {
-        setSubmitError(intentData.error || 'Could not initialize Stripe payment. Please try again.');
-        setSubmitting(false);
-        return;
+        setPaymentError(
+          intentData.error || 'Could not initialize secure payment. Please try again.'
+        );
+        return null;
       }
 
-      setStripeSession({
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      return {
         clientSecret: intentData.clientSecret,
         publicId: order.publicId,
         number: order.number,
         trackingToken: order.trackingToken,
-      });
+        returnUrl: `${origin}/order/${order.publicId}?t=${encodeURIComponent(
+          order.trackingToken
+        )}&placed=1`,
+      };
     } catch {
-      setSubmitError('Network error initializing Stripe payment. Please try again.');
+      setPaymentError('Network error initializing payment. Please check your connection and try again.');
+      return null;
     } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  async function handleStripePaymentConfirmed(
+    order: Pick<InitializedStripePayment, 'publicId' | 'number' | 'trackingToken'>,
+    paymentIntentId: string
+  ) {
+    try {
+      const verifyRes = await fetch('/api/payments/stripe/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          publicId: order.publicId,
+          trackingToken: order.trackingToken,
+          paymentIntentId,
+        }),
+      });
+      if (!verifyRes.ok) {
+        const errJson = (await verifyRes.json().catch(() => ({}))) as { error?: string };
+        setPaymentError(
+          errJson.error || 'Payment verification pending. Please check your order status.'
+        );
+        return;
+      }
+      finishAndNavigateToTracker(order);
+    } catch {
+      finishAndNavigateToTracker(order);
+    }
+  }
+
+  async function handleConfirmNonStripeOrder(mode: 'CASH_ON_DELIVERY' | 'TEST_CARD') {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setPaymentError(null);
+    setMethodLocked(true);
+
+    try {
+      const order = await createWebOrder(mode);
+      if (order) {
+        finishAndNavigateToTracker(order);
+      }
+    } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
   if (!hydrated) {
     return (
-      <div className="rounded-3xl border border-border-warm bg-white p-12 text-center text-smoke">
+      <div className="rounded-3xl border border-border-warm bg-white p-10 text-center text-smoke">
         Loading your basket...
       </div>
     );
@@ -426,7 +549,7 @@ export function CheckoutForm({
 
   if (items.length === 0) {
     return (
-      <div className="rounded-3xl border border-border-warm bg-white p-12 text-center space-y-4">
+      <div className="rounded-3xl border border-border-warm bg-white p-10 sm:p-12 text-center space-y-4">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-cream-deep text-smoke">
           <ShoppingBag className="h-8 w-8" />
         </div>
@@ -454,18 +577,16 @@ export function CheckoutForm({
     hydrated && items.length > 0 && hasEligiblePromotions && !promoModalDismissed
   );
 
+  const totalItemCount = items.reduce((sum, i) => sum + i.quantity, 0);
+
   return (
-    <>
+    <div ref={checkoutTopRef} className="space-y-6">
       {showPromoModal && (
         <CheckoutPromoModal
           config={checkoutPromoPopup}
           upsellOffers={eligibleUpsells}
-          activeCoupons={activeCoupons}
           subtotalCents={subtotalCents}
           onClose={() => setPromoModalDismissed(true)}
-          onApplyCouponCode={(code) => {
-            void handleApplyCoupon(code);
-          }}
           onAddUpsellOffer={(offer) => {
             addItem({
               variantId: offer.offerVariantId,
@@ -481,601 +602,900 @@ export function CheckoutForm({
           }}
         />
       )}
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
-      {/* Left Column: Progressive Form */}
-      <div className="lg:col-span-7 space-y-6">
-        {/* Step 1: Fulfilment */}
-        <section className="rounded-3xl border border-border-warm bg-white p-6 space-y-5 shadow-xs">
-          <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide text-char">
-            1. Fulfilment &amp; Timing
-          </h2>
 
-          <div className="grid grid-cols-2 gap-3 rounded-2xl bg-cream-deep p-1.5">
+      {/* Checkout Module Stepper */}
+      <nav aria-label="Checkout steps" className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <div
+          className={cn(
+            'flex items-center gap-2.5 rounded-2xl border px-3.5 py-3 transition',
+            checkoutStep === 'DETAILS'
+              ? 'border-ember bg-ember/10 text-char shadow-xs'
+              : 'border-herb/40 bg-herb/10 text-char'
+          )}
+        >
+          <span
+            className={cn(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold',
+              checkoutStep === 'DETAILS' ? 'bg-ember text-cream' : 'bg-herb text-cream'
+            )}
+          >
+            {checkoutStep === 'PAYMENT' ? <CheckCircle2 className="h-4 w-4" /> : '1'}
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-smoke leading-none">
+              Module 1
+            </p>
+            <p className="text-xs sm:text-sm font-extrabold truncate mt-0.5">
+              Details &amp; Order
+            </p>
+          </div>
+        </div>
+
+        <div
+          className={cn(
+            'flex items-center gap-2.5 rounded-2xl border px-3.5 py-3 transition',
+            checkoutStep === 'PAYMENT'
+              ? 'border-ember bg-ember/10 text-char shadow-xs'
+              : 'border-border-warm bg-white text-smoke'
+          )}
+        >
+          <span
+            className={cn(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold',
+              checkoutStep === 'PAYMENT'
+                ? 'bg-ember text-cream'
+                : 'bg-cream-deep text-smoke'
+            )}
+          >
+            2
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider opacity-75 leading-none">
+              Module 2
+            </p>
+            <p className="text-xs sm:text-sm font-extrabold truncate mt-0.5">
+              Secure Payment
+            </p>
+          </div>
+        </div>
+      </nav>
+
+      {/* ================================================================== */}
+      {/* MODULE 1: CUSTOMER DETAILS + EDITABLE ORDER SUMMARY + PROCEED CTA  */}
+      {/* ================================================================== */}
+      {checkoutStep === 'DETAILS' && (
+        <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-12 items-start">
+          {/* Customer Details Column */}
+          <div className="lg:col-span-7 space-y-6">
+            {/* Fulfilment & Timing */}
+            <section className="rounded-3xl border border-border-warm bg-white p-4 sm:p-6 space-y-5 shadow-xs">
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-char">
+                1. Fulfilment &amp; Timing
+              </h2>
+
+              <div className="grid grid-cols-2 gap-2 sm:gap-3 rounded-2xl bg-cream-deep p-1.5">
+                <button
+                  type="button"
+                  onClick={() => setFulfilment('PICKUP')}
+                  className={cn(
+                    'flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer',
+                    fulfilment === 'PICKUP'
+                      ? 'bg-char text-saffron shadow-sm'
+                      : 'text-smoke hover:text-char'
+                  )}
+                >
+                  <Store className="h-4 w-4 shrink-0" />
+                  <span className="whitespace-nowrap">Pickup (Free)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFulfilment('DELIVERY')}
+                  className={cn(
+                    'flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer',
+                    fulfilment === 'DELIVERY'
+                      ? 'bg-char text-saffron shadow-sm'
+                      : 'text-smoke hover:text-char'
+                  )}
+                >
+                  <Truck className="h-4 w-4 shrink-0" />
+                  <span className="whitespace-nowrap">Delivery</span>
+                </button>
+              </div>
+
+              {fulfilment === 'PICKUP' ? (
+                <div className="rounded-2xl border border-border-warm bg-cream/60 p-4 text-sm">
+                  <p className="font-bold text-char">Pickup at {store.name}</p>
+                  <p className="text-xs text-smoke mt-0.5">{store.address}</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1.5">
+                      Delivery Postcode
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={postcodeInput}
+                        onChange={(e) => {
+                          setPostcodeInput(e.target.value);
+                          setPostcodeError(null);
+                        }}
+                        placeholder="e.g. 2912, 2913, 2914"
+                        className="min-w-0 flex-1 rounded-xl border border-border-warm bg-cream/40 px-3.5 py-2.5 text-sm font-mono text-char focus:border-ember focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleVerifyPostcode}
+                        disabled={checkingPostcode || !postcodeInput.trim()}
+                        className="shrink-0 rounded-xl bg-char px-4 py-2.5 text-sm font-bold text-cream hover:bg-char-soft disabled:opacity-50 cursor-pointer"
+                      >
+                        {checkingPostcode ? 'Checking...' : 'Check Zone'}
+                      </button>
+                    </div>
+
+                    {deliveryZone && !postcodeError && (
+                      <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-herb">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        {deliveryZone.name} · {formatAUD(deliveryZone.feeCents)} delivery fee · ~
+                        {deliveryZone.travelMinutes} mins
+                      </p>
+                    )}
+                    {postcodeError && (
+                      <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-chilli">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        {postcodeError}
+                      </p>
+                    )}
+                    {minDeliveryNotMet && deliveryZone && (
+                      <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-chilli">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        Add {formatAUD(deliveryZone.minOrderCents - subtotalCents)} more to meet the{' '}
+                        {formatAUD(deliveryZone.minOrderCents)} delivery minimum.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
+                        Street Address *
+                      </label>
+                      <input
+                        type="text"
+                        required={fulfilment === 'DELIVERY'}
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="Unit / Street number & name"
+                        className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
+                        Suburb
+                      </label>
+                      <input
+                        type="text"
+                        value={deliverySuburb}
+                        onChange={(e) => setDeliverySuburb(e.target.value)}
+                        placeholder="e.g. Gungahlin"
+                        className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Timing — Responsive on mobile so text never wraps awkwardly or crushes the icon */}
+              <div className="space-y-2.5 pt-2 border-t border-border-warm">
+                <label className="block text-xs font-bold uppercase tracking-wider text-smoke">
+                  Timing
+                </label>
+                {store.onlinePaused && (
+                  <p className="rounded-xl bg-saffron/20 px-3 py-2 text-xs font-semibold text-char">
+                    {store.pauseMessage ||
+                      'ASAP orders are temporarily paused — please schedule a time slot below.'}
+                  </p>
+                )}
+                <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                  <button
+                    type="button"
+                    disabled={store.onlinePaused}
+                    onClick={() => setTiming('ASAP')}
+                    className={cn(
+                      'flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
+                      timing === 'ASAP'
+                        ? 'border-ember bg-ember/10 text-ember'
+                        : 'border-border-warm bg-white text-smoke hover:text-char'
+                    )}
+                  >
+                    <Clock className="h-4 w-4 shrink-0" />
+                    <span className="whitespace-nowrap">ASAP (~20 mins)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTiming('SCHEDULED')}
+                    className={cn(
+                      'flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer',
+                      timing === 'SCHEDULED'
+                        ? 'border-ember bg-ember/10 text-ember'
+                        : 'border-border-warm bg-white text-smoke hover:text-char'
+                    )}
+                  >
+                    <Clock className="h-4 w-4 shrink-0" />
+                    <span className="whitespace-nowrap">Schedule Pre-Order</span>
+                  </button>
+                </div>
+                {timing === 'SCHEDULED' && (
+                  <input
+                    type="datetime-local"
+                    required
+                    value={scheduledFor}
+                    onChange={(e) => setScheduledFor(e.target.value)}
+                    className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
+                  />
+                )}
+              </div>
+            </section>
+
+            {/* Contact Details */}
+            <section className="rounded-3xl border border-border-warm bg-white p-4 sm:p-6 space-y-4 shadow-xs">
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-char">
+                2. Your Details
+              </h2>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Your full name"
+                    className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
+                    Mobile Phone *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    placeholder="0412 345 678"
+                    className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
+                  Email (for tax invoice &amp; live tracker link) *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  placeholder="you@example.com.au"
+                  className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
+                  Order / Delivery Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={orderNotes}
+                  onChange={(e) => setOrderNotes(e.target.value)}
+                  placeholder="Gate code, extra napkins, cutlery request..."
+                  className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
+                />
+              </div>
+            </section>
+          </div>
+
+          {/* Order Summary (Editable) + Proceed to Payment CTA */}
+          <aside className="lg:col-span-5 lg:sticky lg:top-6 space-y-5">
+            <div className="rounded-3xl border border-border-warm bg-white p-4 sm:p-6 shadow-xs space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-char">
+                  Order Summary
+                </h2>
+                <span className="rounded-full bg-cream-deep px-2.5 py-1 text-xs font-bold text-smoke">
+                  {totalItemCount} {totalItemCount === 1 ? 'item' : 'items'}
+                </span>
+              </div>
+
+              <ul className="divide-y divide-border-warm/70 max-h-80 overflow-y-auto pr-1">
+                {items.map((item) => {
+                  const lineTotal = calcCartItemUnitCents(item) * item.quantity;
+                  return (
+                    <li key={item.key} className="py-3 first:pt-0 last:pb-0 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-char">
+                            {item.quantity}× {item.productName}
+                          </p>
+                          {item.availableVariants && item.availableVariants.length > 1 ? (
+                            <select
+                              aria-label={`Change variant for ${item.productName}`}
+                              value={item.variantId}
+                              onChange={(e) => switchItemVariant(item.key, e.target.value)}
+                              className="mt-1 max-w-full rounded-lg border border-border-warm bg-cream/60 px-2 py-1 text-xs font-semibold text-char focus:border-ember focus:outline-none"
+                            >
+                              {item.availableVariants.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {v.name} ({formatAUD(v.priceCents)})
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <p className="text-xs text-smoke">{item.variantName}</p>
+                          )}
+                          {item.modifiers.length > 0 && (
+                            <p className="mt-0.5 text-xs text-smoke">
+                              {item.modifiers.map((m) => m.optionName).join(', ')}
+                            </p>
+                          )}
+                          {item.notes && (
+                            <p className="mt-0.5 text-xs italic text-ember">
+                              &ldquo;{item.notes}&rdquo;
+                            </p>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-mono text-sm font-bold text-char tabular-nums">
+                          {formatAUD(lineTotal)}
+                        </span>
+                      </div>
+
+                      {/* Quick Edit Controls (Qty / Remove) */}
+                      <div className="flex items-center justify-between pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => removeItem(item.key)}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-smoke hover:text-chilli transition cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" /> Remove
+                        </button>
+                        <div className="inline-flex items-center gap-1.5 rounded-full border border-border-warm bg-cream px-1 py-0.5">
+                          <button
+                            type="button"
+                            onClick={() => updateQuantity(item.key, item.quantity - 1)}
+                            aria-label={`Decrease quantity for ${item.productName}`}
+                            className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-char hover:bg-cream-deep cursor-pointer"
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                          <span className="w-5 text-center font-mono text-xs font-bold tabular-nums">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateQuantity(item.key, item.quantity + 1)}
+                            aria-label={`Increase quantity for ${item.productName}`}
+                            className="flex h-6 w-6 items-center justify-center rounded-full bg-ember text-cream hover:bg-ember-dark cursor-pointer"
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* Promo Code Input Only (No Advertised Codes, Neutral Placeholder) */}
+              <div className="border-t border-border-warm pt-4 space-y-2">
+                <label
+                  htmlFor="checkout-promo-input"
+                  className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-smoke"
+                >
+                  <Tag className="h-3.5 w-3.5 text-ember" /> Promo Code
+                </label>
+                {appliedCoupon ? (
+                  <div className="flex items-center justify-between rounded-xl border border-herb/30 bg-herb/10 px-3.5 py-2.5 text-sm">
+                    <span className="font-bold text-herb truncate">
+                      {appliedCoupon.code} ({appliedCoupon.label})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setAppliedPromo(null);
+                        setCouponInput('');
+                      }}
+                      className="shrink-0 text-xs font-semibold text-smoke hover:text-chilli inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" /> Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      id="checkout-promo-input"
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value.toUpperCase());
+                        setCouponError(null);
+                      }}
+                      placeholder="Enter promo code"
+                      className="min-w-0 flex-1 rounded-xl border border-border-warm bg-cream/40 px-3 py-2 text-sm font-mono uppercase text-char placeholder:normal-case placeholder:font-sans placeholder:text-smoke/60 focus:border-ember focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleApplyCoupon()}
+                      disabled={applyingCoupon || !couponInput.trim()}
+                      className="shrink-0 rounded-xl bg-char px-4 py-2 text-xs font-bold uppercase tracking-wider text-saffron hover:bg-char-soft disabled:opacity-50 cursor-pointer"
+                    >
+                      {applyingCoupon ? '...' : 'Apply'}
+                    </button>
+                  </div>
+                )}
+                {couponError && <p className="text-xs font-medium text-chilli">{couponError}</p>}
+              </div>
+
+              {/* Totals Breakdown */}
+              <div className="border-t border-border-warm pt-4 space-y-2 text-sm">
+                <div className="flex justify-between text-smoke">
+                  <span>Subtotal</span>
+                  <span className="font-mono font-semibold text-char tabular-nums">
+                    {formatAUD(subtotalCents)}
+                  </span>
+                </div>
+                {couponDiscountCents > 0 && (
+                  <div className="flex justify-between text-herb font-semibold">
+                    <span>Promo ({appliedCoupon?.code})</span>
+                    <span className="font-mono tabular-nums">-{formatAUD(couponDiscountCents)}</span>
+                  </div>
+                )}
+                {autoPromoDiscountCents > 0 && runtimeAutoPromo && (
+                  <div className="flex justify-between text-herb font-semibold">
+                    <span>Auto Promo ({runtimeAutoPromo.label})</span>
+                    <span className="font-mono tabular-nums">
+                      -{formatAUD(autoPromoDiscountCents)}
+                    </span>
+                  </div>
+                )}
+                {fulfilment === 'DELIVERY' && (
+                  <div className="flex justify-between text-smoke">
+                    <span>Delivery Fee</span>
+                    <span className="font-mono font-semibold text-char tabular-nums">
+                      {deliveryZone ? formatAUD(deliveryFeeCents) : 'Check postcode'}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-border-warm pt-3 text-base font-extrabold text-char">
+                  <span>Total (AUD)</span>
+                  <span className="font-mono text-xl tabular-nums">{formatAUD(preSurcharge)}</span>
+                </div>
+                {store.gstRegistered && showGstNote && (
+                  <p className="text-right text-xs text-smoke font-mono tabular-nums">
+                    Includes GST of {formatAUD(calcInclusiveGst(preSurcharge, store.gstRatePct))}
+                  </p>
+                )}
+              </div>
+
+              {detailsError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-chilli/30 bg-chilli/10 p-3.5 text-sm font-medium text-chilli"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{detailsError}</span>
+                </div>
+              )}
+
+              {/* Proceed to Payment CTA (below Order Summary) */}
+              <button
+                type="button"
+                disabled={minDeliveryNotMet}
+                onClick={handleProceedToPayment}
+                className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-ember py-4 font-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-cream shadow-xl shadow-ember/25 transition hover:bg-ember-dark disabled:opacity-50 cursor-pointer"
+              >
+                <span>Proceed to Payment</span>
+                <ArrowRight className="h-5 w-5" />
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* ================================================================== */}
+      {/* MODULE 2: SECURE PAYMENT MODULE                                    */}
+      {/* ================================================================== */}
+      {checkoutStep === 'PAYMENT' && (
+        <div className="mx-auto max-w-3xl space-y-5">
+          {/* Compact Order Snapshot & Edit Link */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-warm bg-white px-4 sm:px-5 py-3.5 shadow-xs">
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-smoke">
+                {fulfilment === 'DELIVERY'
+                  ? `Delivery · ${deliverySuburb || postcodeInput}`
+                  : `Pickup · ${store.name}`}{' '}
+                · {timing === 'ASAP' ? 'ASAP' : 'Scheduled'}
+              </p>
+              <p className="text-sm font-bold text-char truncate mt-0.5">
+                {customerName} · {totalItemCount} {totalItemCount === 1 ? 'item' : 'items'} ·{' '}
+                <span className="font-mono text-ember">{formatAUD(totalCents)}</span>
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => setFulfilment('PICKUP')}
-              className={cn(
-                'flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition cursor-pointer',
-                fulfilment === 'PICKUP'
-                  ? 'bg-char text-saffron shadow-sm'
-                  : 'text-smoke hover:text-char'
-              )}
+              disabled={submitting}
+              onClick={handleBackToDetails}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-cream px-3 py-2 text-xs font-bold text-char hover:border-ember hover:text-ember transition disabled:opacity-50 cursor-pointer"
             >
-              <Store className="h-4 w-4" />
-              Pickup (Free)
-            </button>
-            <button
-              type="button"
-              onClick={() => setFulfilment('DELIVERY')}
-              className={cn(
-                'flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition cursor-pointer',
-                fulfilment === 'DELIVERY'
-                  ? 'bg-char text-saffron shadow-sm'
-                  : 'text-smoke hover:text-char'
-              )}
-            >
-              <Truck className="h-4 w-4" />
-              Delivery
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Edit Details &amp; Order
             </button>
           </div>
 
-          {fulfilment === 'PICKUP' ? (
-            <div className="rounded-2xl border border-border-warm bg-cream/60 p-4 text-sm">
-              <p className="font-bold text-char">Pickup at {store.name}</p>
-              <p className="text-xs text-smoke mt-0.5">{store.address}</p>
+          {/* Payment Card */}
+          <section className="rounded-3xl border border-border-warm bg-white p-4 sm:p-6 space-y-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide text-char">
+                Secure Payment
+              </h2>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-herb/10 px-3 py-1 text-xs font-bold text-herb">
+                <Lock className="h-3.5 w-3.5" /> Encrypted Checkout
+              </span>
             </div>
-          ) : (
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1.5">
-                  Delivery Postcode
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={postcodeInput}
-                    onChange={(e) => {
-                      setPostcodeInput(e.target.value);
-                      setPostcodeError(null);
+
+            {/* Locked Method Banner — shown once a payment method is selected/engaged */}
+            {methodLocked && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ember/30 bg-ember/5 px-4 py-3">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-char">
+                  <ShieldCheck className="h-4 w-4 text-ember shrink-0" />
+                  <span>
+                    Selected Method:{' '}
+                    <span className="text-ember">{PAYMENT_METHOD_LABELS[selectedMethod]}</span>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleChangePaymentMethod}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-char px-3 py-1.5 text-xs font-bold text-saffron hover:bg-char-soft disabled:opacity-50 transition cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Change Payment Method
+                </button>
+              </div>
+            )}
+
+            {/* 1. TOP: Google Pay & Apple Pay (hidden/inaccessible when another method is locked) */}
+            {(!methodLocked || selectedMethod === 'WALLET') && (
+              <div className="space-y-2.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-smoke">
+                  Express Checkout — Google Pay &amp; Apple Pay
+                </p>
+                {hasLiveStripe ? (
+                  <StripeExpressWalletBar
+                    publishableKey={stripePublishableKey}
+                    totalCents={totalCents}
+                    disabled={submitting}
+                    onLockWallet={() => handleSelectMethod('WALLET', true)}
+                    onUnlockWallet={() => {
+                      if (!submittingRef.current) {
+                        setMethodLocked(false);
+                        setSelectedMethod('CARD');
+                      }
                     }}
-                    placeholder="e.g. 2912, 2913, 2914"
-                    className="flex-1 rounded-xl border border-border-warm bg-cream/40 px-3.5 py-2.5 text-sm font-mono text-char focus:border-ember focus:outline-none"
+                    onInitializeIntent={() => initializeStripeIntent('WALLET')}
+                    onConfirmed={handleStripePaymentConfirmed}
+                    onError={(msg) => setPaymentError(msg || null)}
                   />
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleConfirmNonStripeOrder('TEST_CARD')}
+                      className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-char px-3 py-2.5 text-xs sm:text-sm font-bold text-cream hover:bg-char-soft transition cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[11px] font-black text-[#4285F4]">
+                        G
+                      </span>
+                      <span>Google Pay</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleConfirmNonStripeOrder('TEST_CARD')}
+                      className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-char px-3 py-2.5 text-xs sm:text-sm font-bold text-cream hover:bg-char-soft transition cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="text-base leading-none"></span>
+                      <span>Apple Pay</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Divider when choosing between Express Wallets and Card/Afterpay */}
+            {!methodLocked && (
+              <div className="relative flex items-center py-1">
+                <div className="flex-1 border-t border-border-warm" />
+                <span className="px-3 text-[11px] font-bold uppercase tracking-widest text-smoke">
+                  Or pay with Card, Afterpay{fulfilment === 'PICKUP' ? ' or Pickup Cash' : ''}
+                </span>
+                <div className="flex-1 border-t border-border-warm" />
+              </div>
+            )}
+
+            {/* 2. MIDDLE: Card Payment & Afterpay Side-by-Side (hidden when locked to another method) */}
+            {!methodLocked && (
+              <div className="space-y-3">
+                <div
+                  role="radiogroup"
+                  aria-label="Choose Card or Afterpay"
+                  className="grid grid-cols-2 gap-2.5 sm:gap-3"
+                >
+                  {/* Card Payment (Default) */}
                   <button
                     type="button"
-                    onClick={handleVerifyPostcode}
-                    disabled={checkingPostcode || !postcodeInput.trim()}
-                    className="rounded-xl bg-char px-4 py-2.5 text-sm font-bold text-cream hover:bg-char-soft disabled:opacity-50 cursor-pointer"
+                    role="radio"
+                    aria-checked={selectedMethod === 'CARD'}
+                    onClick={() => handleSelectMethod('CARD', false)}
+                    className={cn(
+                      'flex flex-col items-start gap-1 rounded-2xl border-2 p-3 sm:p-4 text-left transition cursor-pointer',
+                      selectedMethod === 'CARD'
+                        ? 'border-ember bg-ember/5 shadow-xs'
+                        : 'border-border-warm bg-white hover:border-char/30'
+                    )}
                   >
-                    {checkingPostcode ? 'Checking...' : 'Check Zone'}
+                    <span className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold uppercase tracking-wide text-char">
+                      <CreditCard className="h-4 w-4 text-ember shrink-0" />
+                      <span>Card</span>
+                    </span>
+                    <span className="text-[11px] leading-snug text-smoke">
+                      Visa, Mastercard &amp; Debit
+                    </span>
+                  </button>
+
+                  {/* Afterpay right beside Card */}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedMethod === 'AFTERPAY'}
+                    onClick={() => handleSelectMethod('AFTERPAY', true)}
+                    className={cn(
+                      'flex flex-col items-start gap-1 rounded-2xl border-2 p-3 sm:p-4 text-left transition cursor-pointer',
+                      selectedMethod === 'AFTERPAY'
+                        ? 'border-[#000000] bg-[#B2FCE4]/30 shadow-xs'
+                        : 'border-border-warm bg-white hover:border-char/30'
+                    )}
+                  >
+                    <span className="inline-flex items-center rounded-md bg-[#B2FCE4] px-2 py-0.5 text-xs font-extrabold tracking-tight text-char">
+                      afterpay
+                    </span>
+                    <span className="text-[11px] leading-snug text-smoke">
+                      4 interest-free payments of {formatAUD(Math.round(totalCents / 4))}
+                    </span>
                   </button>
                 </div>
 
-                {deliveryZone && !postcodeError && (
-                  <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-herb">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    {deliveryZone.name} · {formatAUD(deliveryZone.feeCents)} delivery fee · ~
-                    {deliveryZone.travelMinutes} mins
-                  </p>
-                )}
-                {postcodeError && (
-                  <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-chilli">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    {postcodeError}
-                  </p>
-                )}
-                {minDeliveryNotMet && deliveryZone && (
-                  <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-chilli">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    Add {formatAUD(deliveryZone.minOrderCents - subtotalCents)} more to meet the{' '}
-                    {formatAUD(deliveryZone.minOrderCents)} delivery minimum.
+                {/* Pay on Pickup — STRICTLY Pickup Only */}
+                {fulfilment === 'PICKUP' ? (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedMethod === 'PAY_ON_PICKUP'}
+                    onClick={() => handleSelectMethod('PAY_ON_PICKUP', true)}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-3 rounded-2xl border-2 p-3.5 text-left transition cursor-pointer',
+                      selectedMethod === 'PAY_ON_PICKUP'
+                        ? 'border-herb bg-herb/5 shadow-xs'
+                        : 'border-border-warm bg-white hover:border-char/30'
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Banknote className="h-5 w-5 text-herb shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-char">
+                          Pay on Pickup
+                        </p>
+                        <p className="text-[11px] text-smoke">
+                          Pay at the counter when collecting your order
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-herb/15 px-2.5 py-0.5 text-[10px] font-extrabold text-herb">
+                      $0 Surcharge
+                    </span>
+                  </button>
+                ) : (
+                  <p className="rounded-xl border border-border-warm bg-cream/60 px-3.5 py-2 text-[11px] font-medium text-smoke">
+                    Pay on Pickup is only available for Pickup orders. Online payment is required for Delivery.
                   </p>
                 )}
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
-                    Street Address *
-                  </label>
-                  <input
-                    type="text"
-                    required={fulfilment === 'DELIVERY'}
-                    value={deliveryAddress}
-                    onChange={(e) => setDeliveryAddress(e.target.value)}
-                    placeholder="Unit / Street number & name"
-                    className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
-                    Suburb
-                  </label>
-                  <input
-                    type="text"
-                    value={deliverySuburb}
-                    onChange={(e) => setDeliverySuburb(e.target.value)}
-                    placeholder="e.g. Gungahlin"
-                    className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Timing */}
-          <div className="space-y-2.5 pt-2 border-t border-border-warm">
-            <label className="block text-xs font-bold uppercase tracking-wider text-smoke">
-              Timing
-            </label>
-            {store.onlinePaused && (
-              <p className="rounded-xl bg-saffron/20 px-3 py-2 text-xs font-semibold text-char">
-                {store.pauseMessage ||
-                  'ASAP orders are temporarily paused — please schedule a time slot below.'}
-              </p>
             )}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                disabled={store.onlinePaused}
-                onClick={() => setTiming('ASAP')}
-                className={cn(
-                  'flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
-                  timing === 'ASAP'
-                    ? 'border-ember bg-ember/10 text-ember'
-                    : 'border-border-warm bg-white text-smoke hover:text-char'
+
+            {/* 3. ACTIVE ISOLATED PAYMENT PANEL */}
+            {/* Card Panel — completely unmounts when Afterpay / Pay on Pickup / Wallet is selected */}
+            {selectedMethod === 'CARD' && (
+              <div className="space-y-4">
+                {hasLiveStripe ? (
+                  <StripeMethodPaymentPanel
+                    publishableKey={stripePublishableKey}
+                    method="CARD"
+                    totalCents={totalCents}
+                    billingDetails={billingDetails}
+                    onEngageMethod={() => setMethodLocked(true)}
+                    onInitializeIntent={() => initializeStripeIntent('CARD')}
+                    onConfirmed={handleStripePaymentConfirmed}
+                    onError={(msg) => setPaymentError(msg || null)}
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    <div className="rounded-2xl border border-ember/30 bg-cream/60 p-4 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 font-bold text-char text-sm">
+                          <CreditCard className="h-4 w-4 text-ember" />
+                          Instant Demo Card (Visa •••• 4242)
+                        </span>
+                        <span className="rounded-full bg-saffron/30 px-2.5 py-0.5 text-[11px] font-bold text-char">
+                          Test Mode
+                        </span>
+                      </div>
+                      <p className="text-xs text-smoke">
+                        Confirm payment below to place your order immediately and open your live order tracker.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleConfirmNonStripeOrder('TEST_CARD')}
+                      className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-ember py-4 font-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-cream shadow-xl shadow-ember/25 transition hover:bg-ember-dark disabled:opacity-50 cursor-pointer"
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                          Placing Order...
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-5 w-5" />
+                          Pay {formatAUD(totalCents)} &amp; Place Order
+                        </>
+                      )}
+                    </button>
+                  </div>
                 )}
-              >
-                <Clock className="h-4 w-4" />
-                ASAP (~20 mins)
-              </button>
-              <button
-                type="button"
-                onClick={() => setTiming('SCHEDULED')}
-                className={cn(
-                  'flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold transition cursor-pointer',
-                  timing === 'SCHEDULED'
-                    ? 'border-ember bg-ember/10 text-ember'
-                    : 'border-border-warm bg-white text-smoke hover:text-char'
-                )}
-              >
-                <Clock className="h-4 w-4" />
-                Schedule Pre-Order
-              </button>
-            </div>
-            {timing === 'SCHEDULED' && (
-              <input
-                type="datetime-local"
-                required
-                value={scheduledFor}
-                onChange={(e) => setScheduledFor(e.target.value)}
-                className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
-              />
-            )}
-          </div>
-        </section>
-
-        {/* Step 2: Contact Details */}
-        <section className="rounded-3xl border border-border-warm bg-white p-6 space-y-4 shadow-xs">
-          <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide text-char">
-            2. Your Details
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
-                Full Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Charlotte Taylor"
-                className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
-                Mobile Phone *
-              </label>
-              <input
-                type="tel"
-                required
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="0412 345 678"
-                className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
-              Email (for tax invoice &amp; live tracker link) *
-            </label>
-            <input
-              type="email"
-              required
-              value={customerEmail}
-              onChange={(e) => setCustomerEmail(e.target.value)}
-              placeholder="charlotte.taylor@example.com.au"
-              className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
-              Order / Delivery Notes
-            </label>
-            <textarea
-              rows={2}
-              value={orderNotes}
-              onChange={(e) => setOrderNotes(e.target.value)}
-              placeholder="Gate code, extra napkins, cutlery request..."
-              className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
-            />
-          </div>
-        </section>
-
-        {/* Step 3: Payment */}
-        <section className="rounded-3xl border border-border-warm bg-white p-6 space-y-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide text-char">
-              3. Payment
-            </h2>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-herb">
-              <Lock className="h-3.5 w-3.5" /> Encrypted
-            </span>
-          </div>
-
-          {/* 2-Tab Payment Method Selector (Stripe Card/Apple Pay/Google Pay + Pay on Pickup) */}
-          <div
-            role="radiogroup"
-            aria-label="Payment method"
-            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={paymentTab === 'CARD'}
-              onClick={() => handleSelectPaymentTab('CARD')}
-              className={cn(
-                'flex flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition cursor-pointer',
-                paymentTab === 'CARD'
-                  ? 'border-ember bg-ember/5 shadow-xs'
-                  : 'border-border-warm bg-white hover:border-char/30'
-              )}
-            >
-              <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-char">
-                <CreditCard className="h-4 w-4 text-ember" />
-                Card / Apple Pay / Google Pay
-              </span>
-              <span className="text-[11px] leading-snug text-smoke">
-                Visa, Mastercard, Apple Pay &amp; Google Pay via Stripe
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="radio"
-              aria-checked={paymentTab === 'CASH_ON_DELIVERY'}
-              onClick={() => handleSelectPaymentTab('CASH_ON_DELIVERY')}
-              className={cn(
-                'flex flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition cursor-pointer',
-                paymentTab === 'CASH_ON_DELIVERY'
-                  ? 'border-herb bg-herb/5 shadow-xs'
-                  : 'border-border-warm bg-white hover:border-char/30'
-              )}
-            >
-              <div className="flex w-full items-center justify-between gap-1">
-                <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-char">
-                  <Banknote className="h-4 w-4 text-herb" />
-                  {fulfilment === 'DELIVERY' ? 'Cash on Delivery' : 'Pay on Pickup'}
-                </span>
               </div>
-              <span className="inline-flex items-center rounded-full bg-herb/15 px-2 py-0.5 text-[10px] font-extrabold text-herb">
-                $0 Card Surcharge
-              </span>
-            </button>
-          </div>
+            )}
 
-          {/* Active Payment Method Panel */}
-          {paymentTab === 'CARD' && (
-            <div className="space-y-4">
-              {hasLiveStripe && stripeSession ? (
-                <StripePaymentPanel
-                  publishableKey={stripePublishableKey}
-                  clientSecret={stripeSession.clientSecret}
-                  returnUrl={`${
-                    typeof window !== 'undefined' ? window.location.origin : ''
-                  }/order/${stripeSession.publicId}?t=${encodeURIComponent(
-                    stripeSession.trackingToken
-                  )}&placed=1`}
-                  totalCents={totalCents}
-                  onConfirmed={async (paymentIntentId) => {
-                    try {
-                      const verifyRes = await fetch('/api/payments/stripe/verify', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          publicId: stripeSession.publicId,
-                          trackingToken: stripeSession.trackingToken,
-                          paymentIntentId,
-                        }),
-                      });
-                      if (!verifyRes.ok) {
-                        const errJson = (await verifyRes.json().catch(() => ({}))) as {
-                          error?: string;
-                        };
-                        setSubmitError(
-                          errJson.error ||
-                            'Payment verification pending. Please check your order status.'
-                        );
-                        return;
-                      }
-                      finishAndNavigateToTracker(stripeSession);
-                    } catch {
-                      finishAndNavigateToTracker(stripeSession);
-                    }
-                  }}
-                  onError={(msg) => setSubmitError(msg || null)}
-                />
-              ) : (
-                <div className="rounded-2xl border border-ember/30 bg-cream/60 p-4 space-y-1.5">
+            {/* Afterpay Panel — completely isolated; Card fields are unmounted */}
+            {selectedMethod === 'AFTERPAY' && (
+              <div className="space-y-4">
+                {hasLiveStripe ? (
+                  <StripeMethodPaymentPanel
+                    publishableKey={stripePublishableKey}
+                    method="AFTERPAY"
+                    totalCents={totalCents}
+                    billingDetails={billingDetails}
+                    onEngageMethod={() => setMethodLocked(true)}
+                    onInitializeIntent={() => initializeStripeIntent('AFTERPAY')}
+                    onConfirmed={handleStripePaymentConfirmed}
+                    onError={(msg) => setPaymentError(msg || null)}
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    <div className="rounded-2xl border border-[#8CE8CB] bg-[#B2FCE4]/25 p-4 text-sm text-char space-y-1">
+                      <p className="font-bold">Afterpay (Test Mode)</p>
+                      <p className="text-xs text-smoke">
+                        4 interest-free instalments of {formatAUD(Math.round(totalCents / 4))}.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleConfirmNonStripeOrder('TEST_CARD')}
+                      className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-char py-4 font-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-[#B2FCE4] shadow-xl transition hover:bg-char-soft disabled:opacity-50 cursor-pointer"
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                          Confirming Afterpay...
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-5 w-5" />
+                          Continue with Afterpay · {formatAUD(totalCents)}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Pay on Pickup Panel — Strictly Pickup Only */}
+            {selectedMethod === 'PAY_ON_PICKUP' && fulfilment === 'PICKUP' && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border-2 border-herb/35 bg-herb/5 p-4 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 font-bold text-char text-sm">
-                      <CreditCard className="h-4 w-4 text-ember" />
-                      {hasLiveStripe
-                        ? 'Stripe Secure Checkout (Card, Apple Pay, Google Pay)'
-                        : 'Instant Demo Card (Visa •••• 4242)'}
+                      <Banknote className="h-4 w-4 text-herb shrink-0" />
+                      Pay on Pickup at the Counter
                     </span>
-                    <span className="rounded-full bg-saffron/30 px-2.5 py-0.5 text-[11px] font-bold text-char">
-                      {hasLiveStripe ? 'AUD · Live' : 'Test Mode Ready'}
+                    <span className="rounded-full bg-herb/15 px-2.5 py-0.5 text-[11px] font-extrabold text-herb">
+                      $0 Surcharge
                     </span>
                   </div>
                   <p className="text-xs text-smoke">
-                    {hasLiveStripe
-                      ? 'Click below to load the encrypted Stripe Payment Element for Cards, Apple Pay, or Google Pay.'
-                      : 'Clicking Pay confirms your order immediately, reserves kitchen stock, fires station tickets, and opens your live order tracker.'}
+                    No card surcharge applies. Your order goes straight to the kitchen and you pay{' '}
+                    <span className="font-mono font-bold text-char">{formatAUD(totalCents)}</span>{' '}
+                    when you pick up at {store.name}.
                   </p>
                 </div>
-              )}
-            </div>
-          )}
 
-          {paymentTab === 'CASH_ON_DELIVERY' && (
-            <div className="rounded-2xl border-2 border-herb/35 bg-herb/5 p-4 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 font-bold text-char text-sm">
-                  <Banknote className="h-4 w-4 text-herb" />
-                  {fulfilment === 'DELIVERY'
-                    ? 'Cash on Delivery — Pay Driver on Handover'
-                    : 'Pay Cash on Pickup at the Counter'}
-                </span>
-                <span className="rounded-full bg-herb/15 px-2.5 py-0.5 text-[11px] font-extrabold text-herb">
-                  $0 Surcharge
-                </span>
-              </div>
-              <p className="text-xs text-smoke">
-                No card surcharge applies. Your order goes straight to the kitchen and you pay{' '}
-                <span className="font-mono font-bold text-char">{formatAUD(totalCents)}</span> in
-                cash on handover.
-              </p>
-            </div>
-          )}
-
-          {submitError && (
-            <div className="flex items-start gap-2 rounded-xl border border-chilli/30 bg-chilli/10 p-3.5 text-sm font-medium text-chilli">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{submitError}</span>
-            </div>
-          )}
-
-          {!(paymentTab === 'CARD' && hasLiveStripe && stripeSession) && (
-            <button
-              type="submit"
-              disabled={submitting || minDeliveryNotMet}
-              className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-ember py-4 font-display text-2xl font-extrabold uppercase tracking-wide text-cream shadow-xl shadow-ember/25 transition hover:bg-ember-dark disabled:opacity-50 cursor-pointer"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  Sending To Kitchen...
-                </>
-              ) : paymentTab === 'CASH_ON_DELIVERY' ? (
-                <>
-                  <Banknote className="h-5 w-5" />
-                  Place Order · Pay {formatAUD(totalCents)} Cash
-                </>
-              ) : hasLiveStripe ? (
-                <>
-                  <Lock className="h-5 w-5" />
-                  Continue to Pay {formatAUD(totalCents)}
-                </>
-              ) : (
-                <>
-                  <Lock className="h-5 w-5" />
-                  Pay {formatAUD(totalCents)} &amp; Place Order
-                </>
-              )}
-            </button>
-          )}
-        </section>
-      </div>
-
-      {/* Right Column: Order Summary & Coupon */}
-      <aside className="lg:col-span-5 lg:sticky lg:top-6 space-y-5">
-        <div className="rounded-3xl border border-border-warm bg-white p-6 shadow-xs space-y-5">
-          <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide text-char">
-            Order Summary
-          </h2>
-
-          <ul className="divide-y divide-border-warm/70 max-h-80 overflow-y-auto pr-1">
-            {items.map((item) => {
-              const lineTotal = calcCartItemUnitCents(item) * item.quantity;
-              return (
-                <li key={item.key} className="py-3 first:pt-0 last:pb-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-char">
-                        {item.quantity}× {item.productName}
-                      </p>
-                      {item.availableVariants && item.availableVariants.length > 1 ? (
-                        <select
-                          aria-label={`Change variant for ${item.productName}`}
-                          value={item.variantId}
-                          onChange={(e) => switchItemVariant(item.key, e.target.value)}
-                          className="mt-1 rounded-lg border border-border-warm bg-cream/60 px-2 py-1 text-xs font-semibold text-char focus:border-ember focus:outline-none"
-                        >
-                          {item.availableVariants.map((v) => (
-                            <option key={v.id} value={v.id}>
-                              {v.name} ({formatAUD(v.priceCents)})
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <p className="text-xs text-smoke">{item.variantName}</p>
-                      )}
-                      {item.modifiers.length > 0 && (
-                        <p className="mt-0.5 text-xs text-smoke">
-                          {item.modifiers.map((m) => m.optionName).join(', ')}
-                        </p>
-                      )}
-                      {item.notes && (
-                        <p className="mt-0.5 text-xs italic text-ember">&ldquo;{item.notes}&rdquo;</p>
-                      )}
-                    </div>
-                    <span className="shrink-0 font-mono text-sm font-bold text-char tabular-nums">
-                      {formatAUD(lineTotal)}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-
-          {/* Coupon Input */}
-          <div className="border-t border-border-warm pt-4 space-y-2">
-            <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-smoke">
-              <Tag className="h-3.5 w-3.5 text-ember" /> Promo / Coupon Code
-            </label>
-            {appliedCoupon ? (
-              <div className="flex items-center justify-between rounded-xl border border-herb/30 bg-herb/10 px-3.5 py-2.5 text-sm">
-                <span className="font-bold text-herb">
-                  {appliedCoupon.code} ({appliedCoupon.label})
-                </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAppliedCoupon(null);
-                    setAppliedPromo(null);
-                    setCouponInput('');
-                  }}
-                  className="text-xs font-semibold text-smoke hover:text-chilli inline-flex items-center gap-1 cursor-pointer"
+                  disabled={submitting}
+                  onClick={() => handleConfirmNonStripeOrder('CASH_ON_DELIVERY')}
+                  className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-herb py-4 font-display text-xl sm:text-2xl font-extrabold uppercase tracking-wide text-cream shadow-xl shadow-herb/25 transition hover:opacity-95 disabled:opacity-50 cursor-pointer"
                 >
-                  <X className="h-3.5 w-3.5" /> Remove
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={couponInput}
-                  onChange={(e) => {
-                    setCouponInput(e.target.value.toUpperCase());
-                    setCouponError(null);
-                  }}
-                  placeholder="Try STAR15 or WELCOME5"
-                  className="flex-1 rounded-xl border border-border-warm bg-cream/40 px-3 py-2 text-sm font-mono uppercase text-char focus:border-ember focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleApplyCoupon()}
-                  disabled={applyingCoupon || !couponInput.trim()}
-                  className="rounded-xl bg-char px-4 py-2 text-xs font-bold uppercase tracking-wider text-saffron hover:bg-char-soft disabled:opacity-50 cursor-pointer"
-                >
-                  {applyingCoupon ? '...' : 'Apply'}
+                  {submitting ? (
+                    <>
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      Sending To Kitchen...
+                    </>
+                  ) : (
+                    <>
+                      <Banknote className="h-5 w-5" />
+                      Place Order · Pay {formatAUD(totalCents)} on Pickup
+                    </>
+                  )}
                 </button>
               </div>
             )}
-            {!appliedCoupon && activeCoupons.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {activeCoupons.slice(0, 4).map((c) => {
-                  const badge =
-                    c.kind === 'PERCENT' ? `${c.value}% off` : `${formatAUD(c.value)} off`;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      disabled={applyingCoupon}
-                      onClick={() => handleApplyCoupon(c.code)}
-                      className="inline-flex items-center gap-1 rounded-full border border-dashed border-ember/50 bg-ember/5 px-2.5 py-1 text-[11px] font-bold text-char hover:bg-ember hover:text-cream transition cursor-pointer"
-                    >
-                      <Tag className="h-3 w-3 text-ember" />
-                      <span className="font-mono">{c.code}</span>
-                      <span className="opacity-75">· {badge}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {couponError && <p className="text-xs font-medium text-chilli">{couponError}</p>}
-          </div>
 
-          {/* Totals Breakdown */}
-          <div className="border-t border-border-warm pt-4 space-y-2 text-sm">
-            <div className="flex justify-between text-smoke">
-              <span>Subtotal</span>
-              <span className="font-mono font-semibold text-char tabular-nums">
-                {formatAUD(subtotalCents)}
-              </span>
+            {paymentError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-chilli/30 bg-chilli/10 p-3.5 text-sm font-medium text-chilli"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{paymentError}</span>
+              </div>
+            )}
+
+            {/* Payment Totals Summary Footer */}
+            <div className="border-t border-border-warm pt-4 space-y-1.5 text-xs sm:text-sm">
+              {surchargeCents > 0 && (
+                <div className="flex justify-between text-smoke">
+                  <span>Card Surcharge</span>
+                  <span className="font-mono font-semibold text-char tabular-nums">
+                    {formatAUD(surchargeCents)}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between font-extrabold text-char text-base">
+                <span>Amount Due (AUD)</span>
+                <span className="font-mono text-xl tabular-nums">{formatAUD(totalCents)}</span>
+              </div>
+              {store.gstRegistered && showGstNote && (
+                <p className="text-right text-xs text-smoke font-mono tabular-nums">
+                  Includes GST of {formatAUD(gstCents)}
+                </p>
+              )}
             </div>
-            {couponDiscountCents > 0 && (
-              <div className="flex justify-between text-herb font-semibold">
-                <span>Coupon ({appliedCoupon?.code})</span>
-                <span className="font-mono tabular-nums">-{formatAUD(couponDiscountCents)}</span>
-              </div>
-            )}
-            {autoPromoDiscountCents > 0 && runtimeAutoPromo && (
-              <div className="flex justify-between text-herb font-semibold">
-                <span>Auto Promo ({runtimeAutoPromo.label})</span>
-                <span className="font-mono tabular-nums">
-                  -{formatAUD(autoPromoDiscountCents)}
-                </span>
-              </div>
-            )}
-            {fulfilment === 'DELIVERY' && (
-              <div className="flex justify-between text-smoke">
-                <span>Delivery Fee</span>
-                <span className="font-mono font-semibold text-char tabular-nums">
-                  {deliveryZone ? formatAUD(deliveryFeeCents) : 'Check postcode'}
-                </span>
-              </div>
-            )}
-            {surchargeCents > 0 && (
-              <div className="flex justify-between text-smoke">
-                <span>Card Surcharge</span>
-                <span className="font-mono font-semibold text-char tabular-nums">
-                  {formatAUD(surchargeCents)}
-                </span>
-              </div>
-            )}
-            <div className="flex justify-between border-t border-border-warm pt-3 text-base font-extrabold text-char">
-              <span>Total (AUD)</span>
-              <span className="font-mono text-xl tabular-nums">{formatAUD(totalCents)}</span>
-            </div>
-            {store.gstRegistered && showGstNote && (
-              <p className="text-right text-xs text-smoke font-mono tabular-nums">
-                Includes GST of {formatAUD(gstCents)}
-              </p>
-            )}
-          </div>
+          </section>
         </div>
-      </aside>
-    </form>
-    </>
+      )}
+    </div>
   );
 }

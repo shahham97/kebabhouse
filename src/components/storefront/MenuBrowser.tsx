@@ -7,7 +7,7 @@ import { Search, Flame, Leaf, ShieldCheck, Star, Plus, SlidersHorizontal } from 
 import { formatAUD } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import type { PublicMenuCategory, PublicProduct } from '@/modules/storefront/queries';
-import { useCart, type CartModifier } from './CartProvider';
+import { useCartActions, type CartModifier } from './CartProvider';
 
 const ProductCustomizerModal = dynamic(
   () => import('./ProductCustomizerModal').then((m) => m.ProductCustomizerModal),
@@ -64,7 +64,7 @@ export function MenuBrowser({ categories, initialCategorySlug, initialQuery }: M
   return (
     <div className="space-y-8">
       {/* Sticky Category Tabs + Search + Filter Chips */}
-      <div className="sticky top-16 sm:top-18 z-30 -mx-4 sm:-mx-6 bg-cream/98 px-4 sm:px-6 py-4 border-b border-border-warm shadow-xs space-y-3">
+      <div className="sticky top-[100px] sm:top-[108px] z-30 -mx-4 sm:-mx-6 bg-cream/98 px-4 sm:px-6 py-3 sm:py-4 border-b border-border-warm shadow-xs space-y-2.5 sm:space-y-3">
         {/* Category Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           <button
@@ -109,7 +109,7 @@ export function MenuBrowser({ categories, initialCategorySlug, initialQuery }: M
             />
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             <SlidersHorizontal className="h-4 w-4 shrink-0 text-smoke mr-1 hidden sm:block" />
             {filterChips.map((chip) => (
               <button
@@ -215,7 +215,7 @@ const ProductCard = React.memo(function ProductCard({
   product: PublicProduct;
   onSelect: (product: PublicProduct) => void;
 }) {
-  const { addItem } = useCart();
+  const { addItem } = useCartActions();
   const orderableVariants = product.variants.filter((v) => v.isOrderable);
   const basicVariant = product.variants[0];
   const basicIsOrderable = !!basicVariant && basicVariant.isOrderable && !product.soldOut;
@@ -318,6 +318,8 @@ const ProductCard = React.memo(function ProductCard({
           src={product.imageUrl || '/images/kebab-wrap.jpg'}
           alt={product.name}
           fill
+          loading="lazy"
+          quality={75}
           className="object-cover transition duration-500 group-hover:scale-105"
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
         />

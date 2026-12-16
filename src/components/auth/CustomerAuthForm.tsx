@@ -305,33 +305,7 @@ export function CustomerAuthForm() {
           <ArrowRight className="h-4 w-4" />
         </button>
 
-        {mode === 'login' && (
-          <div className="pt-3 border-t border-border-warm space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-smoke">
-              Demo Customer Account
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('oliver@starkebab.com.au');
-                setPassword('Customer123!');
-                setError(null);
-                setFieldErrors({});
-              }}
-              className="w-full flex items-center justify-between rounded-xl border border-border-warm bg-cream/50 hover:bg-cream-deep px-3.5 py-2.5 text-left transition cursor-pointer"
-            >
-              <div>
-                <p className="text-sm font-bold text-char">Oliver Smith (250 Star Points)</p>
-                <p className="text-xs font-mono text-smoke">oliver@starkebab.com.au</p>
-              </div>
-              <span className="rounded-full bg-saffron/30 px-2.5 py-0.5 text-[11px] font-bold text-char">
-                Fill
-              </span>
-            </button>
-          </div>
-        )}
-
-        <div className="pt-2 flex items-center justify-between text-xs text-smoke">
+        <div className="pt-2 border-t border-border-warm flex items-center justify-between text-xs text-smoke">
           <Link href="/menu" className="font-semibold text-ember hover:underline">
             ← Continue as Guest
           </Link>

@@ -1,7 +1,6 @@
 import React from 'react';
 import { getResolvedPaymentSecrets } from '@/lib/secrets';
 import {
-  getActiveCoupons,
   getCheckoutUpsellOffers,
   getStorefrontContext,
 } from '@/modules/storefront/queries';
@@ -18,22 +17,21 @@ export default async function CheckoutPage({
 }: {
   searchParams: Promise<{ coupon?: string }>;
 }) {
-  const [params, ctx, activeCoupons, upsellOffers] = await Promise.all([
+  const [params, ctx, upsellOffers] = await Promise.all([
     searchParams,
     getStorefrontContext(),
-    getActiveCoupons(),
     getCheckoutUpsellOffers(),
   ]);
 
   const paymentSecrets = await getResolvedPaymentSecrets(ctx.store.id);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-12">
-      <div className="mb-8">
+    <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 sm:py-10">
+      <div className="mb-6 sm:mb-8">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-ember">
           Star Kebab House Gungahlin
         </p>
-        <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-wide text-char">
+        <h1 className="font-display text-3xl sm:text-5xl font-extrabold uppercase tracking-wide text-char">
           Checkout
         </h1>
       </div>
@@ -56,13 +54,6 @@ export default async function CheckoutPage({
         checkoutPromoPopup={ctx.featureConfig.checkoutPromoPopup}
         upsellOffers={upsellOffers}
         showGstNote={ctx.featureConfig.siteFormat.showGstNote}
-        activeCoupons={activeCoupons.map((c) => ({
-          id: c.id,
-          code: c.code,
-          kind: c.kind as 'PERCENT' | 'FIXED',
-          value: c.value,
-          minSpendCents: c.minSpendCents,
-        }))}
       />
     </div>
   );

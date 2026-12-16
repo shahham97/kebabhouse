@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Delete, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Delete, KeyRound, Lock, Mail } from 'lucide-react';
 import { staffLoginAction, staffPinLoginAction } from '@/modules/till/actions';
 import { staffLoginSchema } from '@/modules/auth/schemas';
 import {
@@ -30,23 +30,6 @@ function extractLockoutState(
     message,
   };
 }
-
-const DEMO_ACCOUNTS = [
-  {
-    label: "Liam O'Connor (Counter Staff)",
-    email: 'staff@starkebab.com.au',
-    password: 'StarStaff123!',
-    pin: '2222',
-    badge: 'Till POS',
-  },
-  {
-    label: 'Jack Thompson (Grill Chef)',
-    email: 'chef@starkebab.com.au',
-    password: 'StarStaff123!',
-    pin: '3333',
-    badge: 'KDS Only',
-  },
-] as const;
 
 export function StaffLoginForm({
   initialLockout,
@@ -135,14 +118,14 @@ export function StaffLoginForm({
             setTab('email');
             setError(null);
           }}
-          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             tab === 'email'
               ? 'bg-char text-cream shadow-sm'
               : 'text-smoke hover:text-char'
           }`}
         >
-          <Mail className="h-4 w-4" />
-          Email &amp; Password
+          <Mail className="h-4 w-4 shrink-0" />
+          <span className="whitespace-nowrap">Email &amp; Password</span>
         </button>
         <button
           type="button"
@@ -150,14 +133,14 @@ export function StaffLoginForm({
             setTab('pin');
             setError(null);
           }}
-          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             tab === 'pin'
               ? 'bg-char text-cream shadow-sm'
               : 'text-smoke hover:text-char'
           }`}
         >
-          <KeyRound className="h-4 w-4" />
-          Staff PIN Pad
+          <KeyRound className="h-4 w-4 shrink-0" />
+          <span className="whitespace-nowrap">Staff PIN Pad</span>
         </button>
       </div>
 
@@ -303,50 +286,13 @@ export function StaffLoginForm({
           </div>
         )}
 
-        {/* Seed demo accounts */}
-        <div className="mt-6 pt-5 border-t border-border-warm">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-smoke mb-2.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-saffron" />
-            Seed Demo Accounts (Quick Fill)
-          </div>
-          <div className="space-y-2">
-            {DEMO_ACCOUNTS.map((acct) => (
-              <button
-                key={acct.email}
-                type="button"
-                disabled={isPending || isLocked}
-                onClick={() => {
-                  setError(null);
-                  if (tab === 'email') {
-                    setEmail(acct.email);
-                    setPassword(acct.password);
-                  } else {
-                    setPin(acct.pin);
-                    submitPin(acct.pin);
-                  }
-                }}
-                className="w-full flex items-center justify-between gap-2 rounded-xl border border-border-warm bg-white hover:bg-cream-deep px-3 py-2 text-left transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <div>
-                  <p className="text-xs font-bold text-char">{acct.label}</p>
-                  <p className="text-[11px] text-smoke font-mono">
-                    {tab === 'email' ? acct.email : `PIN ${acct.pin}`}
-                  </p>
-                </div>
-                <span className="rounded-md bg-saffron/20 text-char px-2 py-0.5 text-[11px] font-bold">
-                  {acct.badge}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="pt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-smoke border-t border-border-warm mt-3">
-            <span className="text-[11px] text-smoke/80">
-              Protected by 3-strike device lockout
-            </span>
-            <Link href="/account/login" className="hover:text-char transition">
-              Customer Account
-            </Link>
-          </div>
+        <div className="mt-5 pt-4 border-t border-border-warm flex flex-wrap items-center justify-between gap-2 text-xs text-smoke">
+          <span className="text-[11px] text-smoke/80">
+            Protected by 3-strike device lockout
+          </span>
+          <Link href="/account/login" className="hover:text-char transition">
+            Customer Account
+          </Link>
         </div>
       </div>
     </div>

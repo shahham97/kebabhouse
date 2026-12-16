@@ -755,33 +755,10 @@ export async function getFeaturedCategories(): Promise<PublicFeaturedCategory[]>
   }));
 }
 
-async function fetchHeroFeaturedSpotlight(): Promise<HeroFeaturedSpotlight | null> {
-  const storeId = await getStoreId();
-  if (!storeId) return null;
+export async function getHeroFeaturedSpotlight(): Promise<HeroFeaturedSpotlight | null> {
+  const [deals, menu] = await Promise.all([getActiveDeals(), getPublicMenu()]);
 
-  const now = new Date();
-  const featuredDeal = await db.deal.findFirst({
-    where: {
-      storeId,
-      active: true,
-      isFeatured: true,
-      channels: { in: ['WEB', 'BOTH'] },
-      AND: [
-        { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-        { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
-      ],
-    },
-    orderBy: { updatedAt: 'desc' },
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      badgeText: true,
-      priceCents: true,
-      imageUrl: true,
-    },
-  });
-
+  const featuredDeal = deals.find((d) => d.isFeatured);
   if (featuredDeal) {
     return {
       kind: 'DEAL',
@@ -795,63 +772,26 @@ async function fetchHeroFeaturedSpotlight(): Promise<HeroFeaturedSpotlight | nul
     };
   }
 
-  const featuredProduct = await db.product.findFirst({
-    where: {
-      storeId,
-      active: true,
-      soldOut: false,
-      isFeaturedHero: true,
-      visibility: { in: ['WEB', 'BOTH'] },
-    },
-    orderBy: { updatedAt: 'desc' },
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      description: true,
-      imageUrl: true,
-      category: { select: { slug: true, name: true } },
-      variants: {
-        where: { active: true, soldOut: false },
-        orderBy: { priceCents: 'asc' },
-        take: 1,
-        select: { priceCents: true },
-      },
-    },
-  });
-
-  if (featuredProduct) {
-    return {
-      kind: 'PRODUCT',
-      id: featuredProduct.id,
-      badgeText: "TODAY'S FEATURED",
-      title: featuredProduct.name,
-      subtitle: featuredProduct.description || featuredProduct.category.name,
-      priceCents: featuredProduct.variants[0]?.priceCents ?? null,
-      imageUrl: featuredProduct.imageUrl || '/images/hero-grill.jpg',
-      href: `/menu/${featuredProduct.slug}`,
-    };
+  for (const cat of menu) {
+    const featuredProduct = cat.products.find((p) => p.isFeaturedHero && !p.soldOut);
+    if (featuredProduct) {
+      const orderable = featuredProduct.variants.filter((v) => v.isOrderable);
+      const minPrice =
+        orderable.length > 0 ? Math.min(...orderable.map((v) => v.priceCents)) : null;
+      return {
+        kind: 'PRODUCT',
+        id: featuredProduct.id,
+        badgeText: "TODAY'S FEATURED",
+        title: featuredProduct.name,
+        subtitle: featuredProduct.description || cat.name,
+        priceCents: minPrice,
+        imageUrl: featuredProduct.imageUrl || '/images/hero-grill.jpg',
+        href: `/menu/${featuredProduct.slug}`,
+      };
+    }
   }
 
   return null;
-}
-
-const getHeroFeaturedSpotlightL2 = unstable_cache(
-  fetchHeroFeaturedSpotlight,
-  ['storefront-hero-featured'],
-  { revalidate: 120, tags: [CACHE_TAGS.deals, CACHE_TAGS.menu, CACHE_TAGS.cms] }
-);
-
-export function getHeroFeaturedSpotlight(): Promise<HeroFeaturedSpotlight | null> {
-  return withMemoryCache(
-    'storefront-hero-featured',
-    {
-      ttlMs: 120_000,
-      staleMs: 300_000,
-      tags: [CACHE_TAGS.deals, CACHE_TAGS.menu, CACHE_TAGS.cms],
-    },
-    getHeroFeaturedSpotlightL2
-  );
 }
 
 async function fetchActiveDeals() {

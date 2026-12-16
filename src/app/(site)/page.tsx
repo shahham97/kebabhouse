@@ -106,6 +106,7 @@ export default async function HomePage() {
           alt={heroSpotlight ? heroSpotlight.title : 'Star Kebab signature grill spread'}
           fill
           priority={isPriority}
+          quality={75}
           unoptimized={heroCardImage.startsWith('/api/uploads/')}
           className="object-cover object-center transition duration-500 group-hover:scale-105"
           sizes="(max-width: 1024px) 92vw, 42vw"
@@ -160,6 +161,7 @@ export default async function HomePage() {
             alt="Star Kebab grilled kebab skewers and seared steak"
             fill
             priority
+            quality={75}
             className="object-cover object-center scale-[1.03] opacity-55"
             sizes="100vw"
           />
