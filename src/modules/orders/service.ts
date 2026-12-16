@@ -49,6 +49,7 @@ export interface CreateOrderInput {
   deliveryPostcode?: string | null;
   notes?: string;
   couponCode?: string | null;
+  redeemLoyaltyPoints?: number;
   manualDiscountPct?: number;
   discountReason?: string | null;
   idempotencyKey: string;
@@ -340,6 +341,56 @@ export async function createOrder(input: CreateOrderInput) {
       }
     }
 
+    // Subscribed customer loyalty point redemption (server-verified & atomically deducted below)
+    const requestedLoyaltyPoints = Math.max(0, Math.floor(input.redeemLoyaltyPoints ?? 0));
+    let validatedLoyaltyPoints = 0;
+    let loyaltyRedeemCents = 0;
+    let loyaltyAccountToDebitId: string | null = null;
+
+    if (requestedLoyaltyPoints > 0) {
+      const cleanEmail = (input.customerEmail || '').trim().toLowerCase();
+      if (!cleanEmail) {
+        throw new ValidationError('Email is required to redeem Star Rewards points');
+      }
+      const rule = await tx.loyaltyRule.findFirst({
+        where: { storeId: store.id, active: true },
+      });
+      if (!rule || rule.redeemPointsBlock <= 0 || rule.redeemValueCents <= 0) {
+        throw new ValidationError('Loyalty point redemption is currently unavailable');
+      }
+      if (requestedLoyaltyPoints % rule.redeemPointsBlock !== 0) {
+        throw new ValidationError(
+          `Points must be redeemed in blocks of ${rule.redeemPointsBlock} points`
+        );
+      }
+
+      const [subscriber, customerRecord] = await Promise.all([
+        tx.emailSubscriber.findUnique({
+          where: { storeId_email: { storeId: store.id, email: cleanEmail } },
+          select: { status: true },
+        }),
+        tx.customer.findUnique({
+          where: { email: cleanEmail },
+          include: { loyaltyAccount: true },
+        }),
+      ]);
+
+      const isSubscribed = subscriber?.status === 'SUBSCRIBED' || Boolean(customerRecord?.loyaltyAccount);
+      if (!isSubscribed || !customerRecord?.loyaltyAccount) {
+        throw new ValidationError('Only subscribed Star Rewards members can redeem points');
+      }
+      if (customerRecord.loyaltyAccount.balance < requestedLoyaltyPoints) {
+        throw new ValidationError(
+          `Insufficient Star Rewards points (available: ${customerRecord.loyaltyAccount.balance})`
+        );
+      }
+
+      validatedLoyaltyPoints = requestedLoyaltyPoints;
+      loyaltyRedeemCents =
+        (requestedLoyaltyPoints / rule.redeemPointsBlock) * rule.redeemValueCents;
+      loyaltyAccountToDebitId = customerRecord.loyaltyAccount.id;
+    }
+
     const isCashOnDelivery = input.paymentMode === 'CASH_ON_DELIVERY';
 
     const pricing = calculateOrderPricing(pricedInputs, {
@@ -353,6 +404,7 @@ export async function createOrder(input: CreateOrderInput) {
         : null,
       autoPromo: runtimeAutoPromo,
       manualDiscountPct: input.manualDiscountPct,
+      loyaltyRedeemCents,
       cardSurchargeBps: input.channel === 'WEB' && !isCashOnDelivery ? store.cardSurchargeBps : 0,
       paymentMode: input.paymentMode,
       gstRatePct: store.gstRatePct,
@@ -491,6 +543,28 @@ export async function createOrder(input: CreateOrderInput) {
       },
       include: { items: true, tickets: true },
     });
+
+    if (validatedLoyaltyPoints > 0 && loyaltyAccountToDebitId) {
+      const updated = await tx.loyaltyAccount.updateMany({
+        where: {
+          id: loyaltyAccountToDebitId,
+          balance: { gte: validatedLoyaltyPoints },
+        },
+        data: { balance: { decrement: validatedLoyaltyPoints } },
+      });
+      if (updated.count === 0) {
+        throw new ConflictError('Insufficient Star Rewards points balance.');
+      }
+      await tx.loyaltyTransaction.create({
+        data: {
+          loyaltyAccountId: loyaltyAccountToDebitId,
+          orderId: order.id,
+          kind: 'REDEEM',
+          points: -validatedLoyaltyPoints,
+          note: `Redeemed ${validatedLoyaltyPoints} pts (-$${(loyaltyRedeemCents / 100).toFixed(2)}) on ${order.number}`,
+        },
+      });
+    }
 
     if (isCashOnDelivery) {
       await tx.payment.create({

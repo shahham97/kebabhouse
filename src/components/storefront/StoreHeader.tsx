@@ -15,7 +15,7 @@ import {
   Store,
   PackageSearch,
   Tag,
-  Sparkles,
+  BadgePercent,
   Star,
   Gift,
   UtensilsCrossed,
@@ -44,7 +44,7 @@ interface StoreHeaderProps {
 
 const SECONDARY_NAV_ITEMS = [
   { label: 'Deals', href: '/deals', icon: Tag },
-  { label: 'Promotions', href: '/deals#promotions', icon: Sparkles },
+  { label: 'Promotions', href: '/deals#promotions', icon: BadgePercent },
   { label: 'Welcome Offers', href: '/deals#welcome-offers', icon: Gift },
   { label: 'Star of the Week', href: '/deals#star-of-the-week', icon: Star },
   { label: 'Catering', href: '/catering', icon: UtensilsCrossed },
@@ -158,7 +158,7 @@ export function StoreHeader({
         >
           <div className="flex items-center py-1.5 pr-9">
             <div className="promo-ticker-ltr items-center gap-3 text-xs font-bold tracking-wide">
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-saffron" />
+              <Tag className="h-3.5 w-3.5 shrink-0 text-saffron" />
               <span>
                 Promo code <strong className="font-mono text-saffron">{appliedPromo.code}</strong>{' '}
                 applied — <strong>{appliedPromo.label}</strong> is now active on your order!

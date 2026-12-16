@@ -11,7 +11,6 @@ import {
   ArrowRight,
   Flame,
   CalendarCheck,
-  Sparkles,
 } from 'lucide-react';
 import { getPublicMenu, getStorefrontContext } from '@/modules/storefront/queries';
 import { formatAUD } from '@/lib/money';
@@ -311,7 +310,7 @@ export default async function CateringPage() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-ember">
-                <Sparkles className="h-3.5 w-3.5" /> Order Online Immediately
+                <Flame className="h-3.5 w-3.5" /> Order Online Immediately
               </p>
               <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-wide text-char">
                 Ready-To-Order Group Banquets

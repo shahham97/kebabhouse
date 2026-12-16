@@ -6,21 +6,105 @@ import { constantTimeEqual } from '@/modules/orders/payment-security';
 
 export const dynamic = 'force-dynamic';
 
+const INACTIVE_STATUSES = new Set([
+  'PENDING_PAYMENT',
+  'COMPLETED',
+  'COLLECTED',
+  'SERVED',
+  'CANCELLED',
+  'REFUNDED',
+]);
+
+function extractClientIp(req: NextRequest): string {
+  return (
+    req.headers.get('cf-connecting-ip')?.trim() ||
+    req.headers.get('x-real-ip')?.trim() ||
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown'
+  );
+}
+
 /**
- * Lightweight, privacy-safe active order status endpoint for the floating order indicator.
- * Requires valid signed tracking token (constant-time verified) so customers can ONLY view
- * their own verified active order.
+ * Lightweight, privacy-safe active order status endpoint for the left-edge order indicator.
+ * Supports:
+ * 1) Verified tracking token lookup (?publicId=...&t=...)
+ * 2) Device IP recovery (?byIp=1) ONLY for the most recent incomplete order placed from
+ *    this IP within the last 6 hours (returns zero customer PII).
  */
 export async function GET(req: NextRequest) {
-  const ip =
-    req.headers.get('cf-connecting-ip') ||
-    req.headers.get('x-real-ip') ||
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown';
+  const ip = extractClientIp(req);
   try {
     await checkRateLimit('track', `active-status:${ip}`);
   } catch {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+  }
+
+  const byIp = req.nextUrl.searchParams.get('byIp') === '1';
+
+  if (byIp) {
+    if (!ip || ip === 'unknown') {
+      return NextResponse.json(
+        { active: false },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
+    const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000);
+    const recentLogs = await db.auditLog.findMany({
+      where: {
+        action: 'WEB_ORDER_IP',
+        ip,
+        createdAt: { gte: sixHoursAgo },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: { entityId: true },
+    });
+
+    if (recentLogs.length === 0) {
+      return NextResponse.json(
+        { active: false },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
+    const publicIds = [...new Set(recentLogs.map((l) => l.entityId).filter(Boolean))];
+    const orders = await db.order.findMany({
+      where: { publicId: { in: publicIds } },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        publicId: true,
+        number: true,
+        status: true,
+        paymentStatus: true,
+        fulfilment: true,
+        promisedAt: true,
+        updatedAt: true,
+      },
+    });
+
+    const latestOrder = orders[0];
+    if (!latestOrder || INACTIVE_STATUSES.has(latestOrder.status)) {
+      return NextResponse.json(
+        { active: false },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        active: true,
+        publicId: latestOrder.publicId,
+        number: latestOrder.number,
+        trackingToken: signTrackingToken(latestOrder.publicId),
+        status: latestOrder.status,
+        paymentStatus: latestOrder.paymentStatus,
+        fulfilment: latestOrder.fulfilment,
+        promisedAt: latestOrder.promisedAt.toISOString(),
+        updatedAt: latestOrder.updatedAt.toISOString(),
+      },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
   }
 
   const publicId = (req.nextUrl.searchParams.get('publicId') || '').trim();

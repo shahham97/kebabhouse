@@ -12,7 +12,7 @@ import {
   Plus,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
+  Tag,
   Users,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
@@ -518,7 +518,7 @@ export function ProductDetailClient({
             {product.upsellRules.length > 0 && (
               <div className="space-y-2.5 border-t border-border-warm/60 pt-5">
                 <div className="flex items-center gap-1.5 font-display text-lg font-bold uppercase tracking-wide text-char">
-                  <Sparkles className="h-4 w-4 text-ember" /> Pair &amp; Save
+                  <Tag className="h-4 w-4 text-ember" /> Pair &amp; Save
                 </div>
                 <div className="space-y-2">
                   {product.upsellRules.map((rule) => {

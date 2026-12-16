@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Sparkles, X, CheckCircle2, ArrowRight, Plus, Check } from 'lucide-react';
+import { Tag, X, CheckCircle2, ArrowRight, Plus, Check } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import type { CheckoutPromoPopupConfig } from '@/lib/store-config';
 import type { CheckoutUpsellOfferDto } from '@/modules/storefront/queries';
@@ -64,7 +64,7 @@ export function CheckoutPromoModal({
           </button>
 
           <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron/20 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-saffron">
-            <Sparkles className="h-3.5 w-3.5" />
+            <Tag className="h-3.5 w-3.5" />
             {showConfigBanner && config?.badgeText ? config.badgeText : 'MAKE IT A MEAL'}
           </span>
 

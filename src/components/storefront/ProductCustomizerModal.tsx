@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   Check,
-  Sparkles,
+  Tag,
   Users,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
@@ -639,7 +639,7 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
           {product.upsellRules.length > 0 && (
             <div className="space-y-2.5" data-testid="paired-upsell-section">
               <div className="flex items-center gap-1.5 font-display text-lg font-bold uppercase tracking-wide text-char">
-                <Sparkles className="h-4 w-4 text-ember" />
+                <Tag className="h-4 w-4 text-ember" />
                 Pair &amp; Save
               </div>
               <div className="space-y-2">

@@ -2,7 +2,7 @@ import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime } from '@/lib/time';
 import { resolveAdminPortalOrigin } from '@/lib/security-policy';
 
-export const DEFAULT_PUBLIC_SITE_URL = 'https://www.starkebabhouse.com.au';
+export const DEFAULT_PUBLIC_SITE_URL = 'https://starkebabhouse.com.au';
 
 export interface OfferDesignConfig {
   badgeText: string;
@@ -228,10 +228,11 @@ export function resolvePublicSiteUrl(candidate?: string): string {
   if (!raw) return DEFAULT_PUBLIC_SITE_URL;
   try {
     const parsed = new URL(raw);
-    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'starkebabhouse.com.au') {
       return DEFAULT_PUBLIC_SITE_URL;
     }
-    return raw;
+    return DEFAULT_PUBLIC_SITE_URL;
   } catch {
     return DEFAULT_PUBLIC_SITE_URL;
   }

@@ -54,6 +54,14 @@ export default async function CheckoutPage({
         checkoutPromoPopup={ctx.featureConfig.checkoutPromoPopup}
         upsellOffers={upsellOffers}
         showGstNote={ctx.featureConfig.siteFormat.showGstNote}
+        deliveryZones={ctx.deliveryZones.map((z) => ({
+          id: z.id,
+          name: z.name,
+          postcodes: z.postcodes,
+          feeCents: z.feeCents,
+          minOrderCents: z.minOrderCents,
+          travelMinutes: z.travelMinutes,
+        }))}
       />
     </div>
   );

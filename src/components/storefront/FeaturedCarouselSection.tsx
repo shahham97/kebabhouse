@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react';
+import { ArrowRight, ChefHat, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import type { PublicProduct } from '@/modules/storefront/queries';
 import { useCart, type CartModifier } from './CartProvider';
@@ -122,7 +122,7 @@ export function FeaturedCarouselSection({ products }: FeaturedCarouselSectionPro
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-ember">
-            <Sparkles className="h-3.5 w-3.5" /> Chef&apos;s Picks &amp; Highlights
+            <ChefHat className="h-3.5 w-3.5" /> Chef&apos;s Picks &amp; Highlights
           </p>
           <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-wide text-char">
             Featured

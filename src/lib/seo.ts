@@ -1,6 +1,6 @@
 import type { PublicMenuCategory } from '@/modules/storefront/queries';
 
-const DEFAULT_PRODUCTION_URL = 'https://www.starkebabhouse.com.au';
+const DEFAULT_PRODUCTION_URL = 'https://starkebabhouse.com.au';
 
 function resolveSiteUrl(): string {
   const candidates = [process.env.NEXT_PUBLIC_SITE_URL, process.env.NEXT_PUBLIC_APP_URL];
@@ -9,14 +9,9 @@ function resolveSiteUrl(): string {
     if (!trimmed) continue;
     try {
       const { hostname } = new URL(trimmed);
-      if (
-        hostname === 'localhost' ||
-        hostname === '127.0.0.1' ||
-        hostname.endsWith('.vercel.app')
-      ) {
-        continue;
+      if (hostname.toLowerCase() === 'starkebabhouse.com.au') {
+        return DEFAULT_PRODUCTION_URL;
       }
-      return trimmed;
     } catch {
       continue;
     }

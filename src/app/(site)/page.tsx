@@ -14,7 +14,6 @@ import {
   Award,
   UtensilsCrossed,
   ChefHat,
-  Sparkles,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import {
@@ -590,7 +589,7 @@ export default async function HomePage() {
             href="/catering"
             className="inline-flex shrink-0 items-center gap-2 rounded-full bg-char px-6 py-3.5 font-display text-lg font-extrabold uppercase tracking-wide text-saffron hover:bg-ember hover:text-cream transition"
           >
-            <Sparkles className="h-4 w-4" /> Explore Catering Packages <ArrowRight className="h-4 w-4" />
+            <UtensilsCrossed className="h-4 w-4" /> Explore Catering Packages <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
       </section>

@@ -23,13 +23,15 @@ import {
   Plus,
   Minus,
   Trash2,
+  Award,
+  MapPin,
 } from 'lucide-react';
 import { applyBps, calcInclusiveGst, formatAUD } from '@/lib/money';
 import { playOrderPlacedSound, primeAudioContext } from '@/lib/sound-engine';
 import { checkoutValidationSchema } from '@/modules/auth/schemas';
 import { cn } from '@/lib/utils';
 import {
-  checkDeliveryPostcodeAction,
+  lookupLoyaltyByEmailAction,
   placeWebOrderAction,
   validateCouponAction,
 } from '@/modules/storefront/actions';
@@ -60,6 +62,34 @@ const CheckoutPromoModal = dynamic(
 type CheckoutStep = 'DETAILS' | 'PAYMENT';
 type PaymentMethodChoice = 'CARD' | 'AFTERPAY' | 'WALLET' | 'PAY_ON_PICKUP';
 
+export interface DeliveryZoneOption {
+  id: string;
+  name: string;
+  postcodes: string;
+  feeCents: number;
+  minOrderCents: number;
+  travelMinutes: number;
+}
+
+interface VerifiedAddressSuggestion {
+  displayAddress: string;
+  streetAddress: string;
+  suburb: string;
+  postcode: string;
+  state: string;
+}
+
+interface LoyaltyLookupState {
+  subscribed: boolean;
+  pointsBalance: number;
+  tier: string;
+  pointsPerDollar: number;
+  redeemPointsBlock: number;
+  redeemValueCents: number;
+  canRedeem: boolean;
+  maxRedeemBlocks: number;
+}
+
 interface CheckoutFormProps {
   store: {
     name: string;
@@ -76,6 +106,7 @@ interface CheckoutFormProps {
   checkoutPromoPopup?: CheckoutPromoPopupConfig;
   upsellOffers?: CheckoutUpsellOfferDto[];
   showGstNote?: boolean;
+  deliveryZones?: DeliveryZoneOption[];
 }
 
 const PAYMENT_METHOD_LABELS: Record<PaymentMethodChoice, string> = {
@@ -93,6 +124,7 @@ export function CheckoutForm({
   checkoutPromoPopup,
   upsellOffers = [],
   showGstNote = true,
+  deliveryZones = [],
 }: CheckoutFormProps) {
   const router = useRouter();
   const {
@@ -129,10 +161,53 @@ export function CheckoutForm({
   const [deliverySuburb, setDeliverySuburb] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
 
-  // Postcode verification
+  // Allowed postcodes derived exclusively from admin-configured active delivery zones
+  const allowedPostcodeOptions = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        postcode: string;
+        zone: {
+          id: string;
+          name: string;
+          feeCents: number;
+          minOrderCents: number;
+          travelMinutes: number;
+        };
+      }
+    >();
+    for (const z of deliveryZones) {
+      for (const raw of z.postcodes.split(',')) {
+        const pc = raw.trim();
+        if (!pc || map.has(pc)) continue;
+        map.set(pc, {
+          postcode: pc,
+          zone: {
+            id: z.id,
+            name: z.name,
+            feeCents: z.feeCents,
+            minOrderCents: z.minOrderCents,
+            travelMinutes: z.travelMinutes,
+          },
+        });
+      }
+    }
+    return [...map.values()].sort((a, b) => a.postcode.localeCompare(b.postcode));
+  }, [deliveryZones]);
+
+  // Postcode & runtime Australian address verification state
   const [postcodeInput, setPostcodeInput] = useState(postcode);
-  const [checkingPostcode, setCheckingPostcode] = useState(false);
-  const [postcodeError, setPostcodeError] = useState<string | null>(null);
+  const [addressStatus, setAddressStatus] = useState<'idle' | 'checking' | 'verified' | 'unverified'>('idle');
+  const [addressMessage, setAddressMessage] = useState<string | null>(null);
+  const [addressSuggestions, setAddressSuggestions] = useState<VerifiedAddressSuggestion[]>([]);
+
+  // Runtime Star Rewards loyalty lookup & redemption state
+  const [loyaltyChecking, setLoyaltyChecking] = useState(false);
+  const [loyaltyInfo, setLoyaltyInfo] = useState<LoyaltyLookupState | null>(null);
+  const [redeemBlocks, setRedeemBlocks] = useState(0);
+
+  // Field-level inline validation errors
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   // Coupon state
   const [couponInput, setCouponInput] = useState(initialCouponCode);
@@ -178,12 +253,139 @@ export function CheckoutForm({
     }
   }, [fulfilment, selectedMethod]);
 
-  // Sync postcode input once hydrated
+  // Sync postcode dropdown with allowed postcodes once hydrated
   useEffect(() => {
-    if (hydrated && postcode && !postcodeInput) {
-      setPostcodeInput(postcode);
+    if (!hydrated) return;
+    if (postcode) {
+      const matched = allowedPostcodeOptions.find((o) => o.postcode === postcode);
+      if (matched) {
+        setPostcodeInput(matched.postcode);
+        if (!deliveryZone || deliveryZone.id !== matched.zone.id) {
+          setDeliveryZone(matched.zone);
+        }
+      }
     }
-  }, [hydrated, postcode, postcodeInput]);
+  }, [hydrated, postcode, allowedPostcodeOptions, deliveryZone, setDeliveryZone]);
+
+  // Runtime Australian address verification (debounced 550ms) when street + allowed postcode are entered
+  useEffect(() => {
+    if (fulfilment !== 'DELIVERY') {
+      setAddressStatus('idle');
+      setAddressMessage(null);
+      setAddressSuggestions([]);
+      return;
+    }
+    const street = deliveryAddress.trim();
+    const pc = postcodeInput.trim();
+    if (!pc || street.length < 4) {
+      setAddressStatus('idle');
+      setAddressMessage(null);
+      setAddressSuggestions([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setAddressStatus('checking');
+      setAddressMessage(null);
+      try {
+        const res = await fetch('/api/address/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            streetAddress: street,
+            postcode: pc,
+            suburb: deliverySuburb.trim(),
+          }),
+          signal: controller.signal,
+        });
+        const data = (await res.json()) as {
+          verified: boolean;
+          suggestions: VerifiedAddressSuggestion[];
+          message: string;
+        };
+        if (controller.signal.aborted) return;
+        setAddressSuggestions(data.suggestions ?? []);
+        setAddressMessage(data.message || null);
+        if (data.verified) {
+          setAddressStatus('verified');
+          const first = data.suggestions?.[0];
+          if (first?.suburb && !deliverySuburb.trim()) {
+            setDeliverySuburb(first.suburb);
+          }
+          setFieldErrors((prev) => {
+            if (!prev.deliveryAddress) return prev;
+            const next = { ...prev };
+            delete next.deliveryAddress;
+            return next;
+          });
+        } else {
+          setAddressStatus('unverified');
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setAddressStatus('idle');
+        }
+      }
+    }, 550);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [fulfilment, deliveryAddress, postcodeInput, deliverySuburb]);
+
+  // Runtime Star Rewards subscriber & points lookup as soon as a valid email is entered
+  useEffect(() => {
+    const clean = customerEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
+      setLoyaltyInfo(null);
+      setRedeemBlocks(0);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setLoyaltyChecking(true);
+      try {
+        const res = await lookupLoyaltyByEmailAction({ email: clean });
+        if (cancelled) return;
+        if (res.ok && res.data.subscribed) {
+          setLoyaltyInfo(res.data);
+          setRedeemBlocks((prev) => Math.min(prev, res.data.maxRedeemBlocks));
+        } else {
+          setLoyaltyInfo(null);
+          setRedeemBlocks(0);
+        }
+      } finally {
+        if (!cancelled) setLoyaltyChecking(false);
+      }
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [customerEmail]);
+
+  function handleSelectPostcode(nextPostcode: string) {
+    setPostcodeInput(nextPostcode);
+    setAddressStatus('idle');
+    setAddressMessage(null);
+    setAddressSuggestions([]);
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next.postcode;
+      return next;
+    });
+    const matched = allowedPostcodeOptions.find((o) => o.postcode === nextPostcode);
+    if (matched) {
+      setPostcode(matched.postcode);
+      setDeliveryZone(matched.zone);
+    } else {
+      setPostcode('');
+      setDeliveryZone(null);
+    }
+  }
 
   // Auto-apply initial coupon from URL query (?coupon=CODE) once cart is hydrated
   const autoAppliedRef = useRef(false);
@@ -201,27 +403,6 @@ export function CheckoutForm({
       setTiming('SCHEDULED');
     }
   }, [store.onlinePaused, timing, setTiming]);
-
-  async function handleVerifyPostcode() {
-    const trimmed = postcodeInput.trim();
-    if (!trimmed) return;
-    setCheckingPostcode(true);
-    setPostcodeError(null);
-    const res = await checkDeliveryPostcodeAction({ postcode: trimmed });
-    setCheckingPostcode(false);
-    if (!res.ok) {
-      setPostcodeError(res.error.message);
-      setDeliveryZone(null);
-      return;
-    }
-    if (res.data.deliverable) {
-      setPostcode(res.data.postcode);
-      setDeliveryZone(res.data.zone);
-    } else {
-      setPostcodeError(res.data.message);
-      setDeliveryZone(null);
-    }
-  }
 
   async function handleApplyCoupon(overrideCode?: string) {
     const code = (overrideCode ?? couponInput).trim();
@@ -258,7 +439,19 @@ export function CheckoutForm({
         ? Math.round((subtotalCents * runtimeAutoPromo.value) / 100)
         : runtimeAutoPromo.value
       : 0;
-  const discountCents = Math.min(subtotalCents, couponDiscountCents + autoPromoDiscountCents);
+  const redeemLoyaltyPoints =
+    loyaltyInfo && redeemBlocks > 0 ? redeemBlocks * loyaltyInfo.redeemPointsBlock : 0;
+  const loyaltyDiscountCents =
+    loyaltyInfo && redeemBlocks > 0
+      ? Math.min(
+          Math.max(0, subtotalCents - couponDiscountCents - autoPromoDiscountCents),
+          redeemBlocks * loyaltyInfo.redeemValueCents
+        )
+      : 0;
+  const discountCents = Math.min(
+    subtotalCents,
+    couponDiscountCents + autoPromoDiscountCents + loyaltyDiscountCents
+  );
   const preSurcharge = Math.max(0, subtotalCents - discountCents + deliveryFeeCents);
   const surchargeCents =
     selectedMethod === 'PAY_ON_PICKUP' ? 0 : applyBps(preSurcharge, store.cardSurchargeBps);
@@ -304,6 +497,7 @@ export function CheckoutForm({
   );
 
   function validateCheckoutFields(): string | null {
+    const nextErrors: Record<string, string> = {};
     if (items.length === 0) return 'Your basket is empty.';
 
     const clientCheck = checkoutValidationSchema.safeParse({
@@ -316,26 +510,43 @@ export function CheckoutForm({
       deliveryPostcode: fulfilment === 'DELIVERY' ? postcodeInput.trim() : undefined,
     });
     if (!clientCheck.success) {
-      return clientCheck.error.issues[0]?.message ?? 'Please check the required fields.';
+      for (const issue of clientCheck.error.issues) {
+        const key = String(issue.path[0] ?? '_form');
+        if (!nextErrors[key]) nextErrors[key] = issue.message;
+      }
+    }
+
+    // Strict Australian phone check (04xx xxx xxx, 02/03/07/08 xxxx xxxx, or +61...)
+    const digitsPhone = customerPhone.replace(/[\s()-]/g, '');
+    if (!/^(\+?61|0)[2-478]\d{8}$/.test(digitsPhone)) {
+      nextErrors.customerPhone =
+        'Enter a valid Australian mobile or landline number (e.g. 0412 345 678).';
     }
 
     if (fulfilment === 'DELIVERY') {
-      if (!deliveryZone || !postcodeInput.trim()) {
-        return 'Please check and confirm your delivery postcode first.';
+      const allowedMatch = allowedPostcodeOptions.find((o) => o.postcode === postcodeInput.trim());
+      if (!allowedMatch || !deliveryZone) {
+        nextErrors.postcode = 'Please select an allowed Australian delivery postcode.';
       }
-      if (minDeliveryNotMet) {
-        return `Minimum order for ${deliveryZone.name} is ${formatAUD(deliveryZone.minOrderCents)}.`;
+      if (minDeliveryNotMet && deliveryZone) {
+        nextErrors.postcode = `Minimum order for ${deliveryZone.name} is ${formatAUD(deliveryZone.minOrderCents)}.`;
       }
-      if (!deliveryAddress.trim()) {
-        return 'Please enter your street address for delivery.';
+      if (!deliveryAddress.trim() || !/\d+/.test(deliveryAddress) || !/[a-zA-Z]{2,}/.test(deliveryAddress)) {
+        nextErrors.deliveryAddress =
+          'Enter a valid Australian street address with street number and name.';
+      } else if (addressStatus === 'unverified') {
+        nextErrors.deliveryAddress =
+          addressMessage || 'Please enter a verified Australian street address in the selected postcode.';
       }
     }
 
     if (timing === 'SCHEDULED' && !scheduledFor) {
-      return 'Please choose a date and time for your scheduled order.';
+      nextErrors.scheduledFor = 'Please choose a date and time for your scheduled order.';
     }
 
-    return null;
+    setFieldErrors(nextErrors);
+    const firstError = Object.values(nextErrors)[0];
+    return firstError ?? null;
   }
 
   function handleProceedToPayment() {
@@ -425,6 +636,7 @@ export function CheckoutForm({
       deliveryPostcode: fulfilment === 'DELIVERY' ? postcodeInput.trim() : null,
       notes: orderNotes,
       couponCode: appliedCoupon?.code ?? null,
+      redeemLoyaltyPoints,
       idempotencyKey: idempotencyKeyRef.current,
       paymentMode: mode,
       items: items.map((i) => ({
@@ -603,68 +815,59 @@ export function CheckoutForm({
         />
       )}
 
-      {/* Checkout Module Stepper */}
-      <nav aria-label="Checkout steps" className="grid grid-cols-2 gap-2.5 sm:gap-3">
-        <div
-          className={cn(
-            'flex items-center gap-2.5 rounded-2xl border px-3.5 py-3 transition',
-            checkoutStep === 'DETAILS'
-              ? 'border-ember bg-ember/10 text-char shadow-xs'
-              : 'border-herb/40 bg-herb/10 text-char'
-          )}
-        >
-          <span
-            className={cn(
-              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold',
-              checkoutStep === 'DETAILS' ? 'bg-ember text-cream' : 'bg-herb text-cream'
-            )}
-          >
-            {checkoutStep === 'PAYMENT' ? <CheckCircle2 className="h-4 w-4" /> : '1'}
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-smoke leading-none">
-              Module 1
-            </p>
-            <p className="text-xs sm:text-sm font-extrabold truncate mt-0.5">
-              Details &amp; Order
-            </p>
+      {/* Sleek Checkout Progress Bar */}
+      <div aria-label="Checkout progress" className="rounded-2xl border border-border-warm bg-white px-4 sm:px-5 py-3.5 shadow-xs space-y-2.5">
+        <div className="flex items-center justify-between text-xs font-bold">
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5',
+                checkoutStep === 'DETAILS' ? 'text-ember' : 'text-herb'
+              )}
+            >
+              {checkoutStep === 'PAYMENT' ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <span className="h-2 w-2 rounded-full bg-ember animate-pulse" />
+              )}
+              <span>Details &amp; Order</span>
+            </span>
+            <span className="text-border-warm">/</span>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5',
+                checkoutStep === 'PAYMENT' ? 'text-ember' : 'text-smoke'
+              )}
+            >
+              {checkoutStep === 'PAYMENT' && (
+                <span className="h-2 w-2 rounded-full bg-ember animate-pulse" />
+              )}
+              <span>Secure Payment</span>
+            </span>
           </div>
-        </div>
-
-        <div
-          className={cn(
-            'flex items-center gap-2.5 rounded-2xl border px-3.5 py-3 transition',
-            checkoutStep === 'PAYMENT'
-              ? 'border-ember bg-ember/10 text-char shadow-xs'
-              : 'border-border-warm bg-white text-smoke'
-          )}
-        >
-          <span
-            className={cn(
-              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold',
-              checkoutStep === 'PAYMENT'
-                ? 'bg-ember text-cream'
-                : 'bg-cream-deep text-smoke'
-            )}
-          >
-            2
+          <span className="font-mono text-[11px] uppercase tracking-wider text-smoke tabular-nums">
+            Step {checkoutStep === 'DETAILS' ? '1' : '2'} of 2
           </span>
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wider opacity-75 leading-none">
-              Module 2
-            </p>
-            <p className="text-xs sm:text-sm font-extrabold truncate mt-0.5">
-              Secure Payment
-            </p>
-          </div>
         </div>
-      </nav>
+        <div
+          role="progressbar"
+          aria-valuenow={checkoutStep === 'DETAILS' ? 50 : 100}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="h-2 w-full overflow-hidden rounded-full bg-cream-deep"
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-ember to-saffron transition-all duration-500 ease-out"
+            style={{ width: checkoutStep === 'DETAILS' ? '50%' : '100%' }}
+          />
+        </div>
+      </div>
 
       {/* ================================================================== */}
       {/* MODULE 1: CUSTOMER DETAILS + EDITABLE ORDER SUMMARY + PROCEED CTA  */}
       {/* ================================================================== */}
       {checkoutStep === 'DETAILS' && (
-        <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-12 items-start">
+        <div className="panel-fade-slide grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-12 items-start">
           {/* Customer Details Column */}
           <div className="lg:col-span-7 space-y-6">
             {/* Fulfilment & Timing */}
@@ -709,54 +912,69 @@ export function CheckoutForm({
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1.5">
-                      Delivery Postcode
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={postcodeInput}
-                        onChange={(e) => {
-                          setPostcodeInput(e.target.value);
-                          setPostcodeError(null);
-                        }}
-                        placeholder="e.g. 2912, 2913, 2914"
-                        className="min-w-0 flex-1 rounded-xl border border-border-warm bg-cream/40 px-3.5 py-2.5 text-sm font-mono text-char focus:border-ember focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleVerifyPostcode}
-                        disabled={checkingPostcode || !postcodeInput.trim()}
-                        className="shrink-0 rounded-xl bg-char px-4 py-2.5 text-sm font-bold text-cream hover:bg-char-soft disabled:opacity-50 cursor-pointer"
-                      >
-                        {checkingPostcode ? 'Checking...' : 'Check Zone'}
-                      </button>
+                  {/* Locked Country (Australia Only) + Allowed Postcodes Dropdown */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1.5">
+                        Country
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value="Australia"
+                          readOnly
+                          disabled
+                          aria-readonly="true"
+                          className="w-full rounded-xl border border-border-warm bg-cream-deep/70 px-3.5 py-2.5 pr-9 text-sm font-bold text-char cursor-not-allowed"
+                        />
+                        <Lock className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-smoke" />
+                      </div>
                     </div>
 
-                    {deliveryZone && !postcodeError && (
-                      <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-herb">
-                        <CheckCircle2 className="h-4 w-4 shrink-0" />
-                        {deliveryZone.name} · {formatAUD(deliveryZone.feeCents)} delivery fee · ~
-                        {deliveryZone.travelMinutes} mins
-                      </p>
-                    )}
-                    {postcodeError && (
-                      <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-chilli">
-                        <AlertCircle className="h-4 w-4 shrink-0" />
-                        {postcodeError}
-                      </p>
-                    )}
-                    {minDeliveryNotMet && deliveryZone && (
-                      <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-chilli">
-                        <AlertCircle className="h-4 w-4 shrink-0" />
-                        Add {formatAUD(deliveryZone.minOrderCents - subtotalCents)} more to meet the{' '}
-                        {formatAUD(deliveryZone.minOrderCents)} delivery minimum.
-                      </p>
-                    )}
+                    <div>
+                      <label
+                        htmlFor="checkout-postcode-select"
+                        className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1.5"
+                      >
+                        Allowed Delivery Postcode *
+                      </label>
+                      <select
+                        id="checkout-postcode-select"
+                        value={postcodeInput}
+                        onChange={(e) => handleSelectPostcode(e.target.value)}
+                        aria-invalid={Boolean(fieldErrors.postcode)}
+                        className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm font-mono font-semibold text-char focus:border-ember focus:outline-none"
+                      >
+                        <option value="">Select postcode...</option>
+                        {allowedPostcodeOptions.map((opt) => (
+                          <option key={opt.postcode} value={opt.postcode}>
+                            {opt.postcode} — {opt.zone.name} ({formatAUD(opt.zone.feeCents)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
+
+                  {deliveryZone && (
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-herb">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      {deliveryZone.name} · {formatAUD(deliveryZone.feeCents)} delivery fee · ~
+                      {deliveryZone.travelMinutes} mins
+                    </p>
+                  )}
+                  {fieldErrors.postcode && (
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-chilli">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      {fieldErrors.postcode}
+                    </p>
+                  )}
+                  {minDeliveryNotMet && deliveryZone && (
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-chilli">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      Add {formatAUD(deliveryZone.minOrderCents - subtotalCents)} more to meet the{' '}
+                      {formatAUD(deliveryZone.minOrderCents)} delivery minimum.
+                    </p>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -767,8 +985,17 @@ export function CheckoutForm({
                         type="text"
                         required={fulfilment === 'DELIVERY'}
                         value={deliveryAddress}
-                        onChange={(e) => setDeliveryAddress(e.target.value)}
-                        placeholder="Unit / Street number & name"
+                        onChange={(e) => {
+                          setDeliveryAddress(e.target.value);
+                          setFieldErrors((prev) => {
+                            if (!prev.deliveryAddress) return prev;
+                            const next = { ...prev };
+                            delete next.deliveryAddress;
+                            return next;
+                          });
+                        }}
+                        placeholder="e.g. 33 Hibberson Street"
+                        aria-invalid={Boolean(fieldErrors.deliveryAddress)}
                         className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
                       />
                     </div>
@@ -780,11 +1007,49 @@ export function CheckoutForm({
                         type="text"
                         value={deliverySuburb}
                         onChange={(e) => setDeliverySuburb(e.target.value)}
-                        placeholder="e.g. Gungahlin"
+                        placeholder="Auto-filled on verification"
                         className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
                       />
                     </div>
                   </div>
+
+                  {/* Runtime Australian Address Verification Feedback & Auto-Fill Suggestions */}
+                  {addressStatus === 'checking' && (
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-smoke">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-ember shrink-0" />
+                      Verifying Australian address...
+                    </p>
+                  )}
+                  {addressStatus === 'verified' && addressSuggestions.length > 0 && (
+                    <div className="rounded-2xl border border-herb/35 bg-herb/5 p-3 space-y-2">
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-herb">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                        Address verified in Australia
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {addressSuggestions.slice(0, 3).map((sug) => (
+                          <button
+                            key={sug.displayAddress}
+                            type="button"
+                            onClick={() => {
+                              setDeliveryAddress(sug.streetAddress);
+                              if (sug.suburb) setDeliverySuburb(sug.suburb);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-herb/30 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-char hover:border-ember hover:text-ember transition cursor-pointer text-left"
+                          >
+                            <MapPin className="h-3 w-3 text-herb shrink-0" />
+                            <span>{sug.displayAddress}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {(addressStatus === 'unverified' || fieldErrors.deliveryAddress) && (
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-chilli">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      {fieldErrors.deliveryAddress || addressMessage}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -855,38 +1120,160 @@ export function CheckoutForm({
                     type="text"
                     required
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      setFieldErrors((prev) => {
+                        if (!prev.customerName) return prev;
+                        const next = { ...prev };
+                        delete next.customerName;
+                        return next;
+                      });
+                    }}
                     placeholder="Your full name"
+                    aria-invalid={Boolean(fieldErrors.customerName)}
                     className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
                   />
+                  {fieldErrors.customerName && (
+                    <p className="mt-1 text-xs font-semibold text-chilli">
+                      {fieldErrors.customerName}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
-                    Mobile Phone *
+                    Mobile Phone (AU) *
                   </label>
                   <input
                     type="tel"
                     required
                     value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerPhone(e.target.value);
+                      setFieldErrors((prev) => {
+                        if (!prev.customerPhone) return prev;
+                        const next = { ...prev };
+                        delete next.customerPhone;
+                        return next;
+                      });
+                    }}
                     placeholder="0412 345 678"
+                    aria-invalid={Boolean(fieldErrors.customerPhone)}
                     className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
                   />
+                  {fieldErrors.customerPhone && (
+                    <p className="mt-1 text-xs font-semibold text-chilli">
+                      {fieldErrors.customerPhone}
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-smoke mb-1">
-                  Email (for tax invoice &amp; live tracker link) *
+                  Email (for tax invoice, live tracker &amp; Star Rewards points) *
                 </label>
                 <input
                   type="email"
                   required
                   value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  onChange={(e) => {
+                    setCustomerEmail(e.target.value);
+                    setFieldErrors((prev) => {
+                      if (!prev.customerEmail) return prev;
+                      const next = { ...prev };
+                      delete next.customerEmail;
+                      return next;
+                    });
+                  }}
                   placeholder="you@example.com.au"
+                  aria-invalid={Boolean(fieldErrors.customerEmail)}
                   className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
                 />
+                {fieldErrors.customerEmail && (
+                  <p className="mt-1 text-xs font-semibold text-chilli">{fieldErrors.customerEmail}</p>
+                )}
+
+                {/* Runtime Star Rewards Subscriber & Points Redemption Banner */}
+                {loyaltyChecking && (
+                  <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-smoke">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-ember" />
+                    Checking Star Rewards membership...
+                  </p>
+                )}
+                {!loyaltyChecking && loyaltyInfo?.subscribed && (
+                  <div className="mt-2.5 rounded-2xl border border-saffron/50 bg-saffron/15 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Award className="h-4 w-4 text-ember shrink-0" />
+                        <span className="text-xs font-extrabold uppercase tracking-wide text-char">
+                          Star Rewards Member · {loyaltyInfo.tier}
+                        </span>
+                      </div>
+                      <span className="rounded-full bg-char px-2.5 py-0.5 font-mono text-xs font-extrabold text-saffron tabular-nums">
+                        {loyaltyInfo.pointsBalance} pts
+                      </span>
+                    </div>
+
+                    {loyaltyInfo.canRedeem ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-saffron/30 pt-2">
+                        <p className="text-xs text-char">
+                          Redeem{' '}
+                          <strong className="font-mono">
+                            {loyaltyInfo.redeemPointsBlock} pts
+                          </strong>{' '}
+                          for{' '}
+                          <strong className="font-mono text-herb">
+                            {formatAUD(loyaltyInfo.redeemValueCents)} off
+                          </strong>
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={redeemBlocks <= 0}
+                            onClick={() => setRedeemBlocks((b) => Math.max(0, b - 1))}
+                            className="flex h-7 w-7 items-center justify-center rounded-full border border-border-warm bg-white text-char hover:bg-cream-deep disabled:opacity-40 cursor-pointer"
+                            aria-label="Decrease points redeemed"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="min-w-[82px] text-center font-mono text-xs font-extrabold text-char tabular-nums">
+                            {redeemBlocks > 0
+                              ? `-${formatAUD(loyaltyDiscountCents)}`
+                              : '0 pts used'}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={
+                              redeemBlocks >= loyaltyInfo.maxRedeemBlocks ||
+                              loyaltyDiscountCents >=
+                                Math.max(0, subtotalCents - couponDiscountCents - autoPromoDiscountCents)
+                            }
+                            onClick={() =>
+                              setRedeemBlocks((b) => Math.min(loyaltyInfo.maxRedeemBlocks, b + 1))
+                            }
+                            className="flex h-7 w-7 items-center justify-center rounded-full bg-ember text-cream hover:bg-ember-dark disabled:opacity-40 cursor-pointer"
+                            aria-label="Increase points redeemed"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-smoke">
+                        Earn {loyaltyInfo.pointsPerDollar} pt per $1 spent. Reach{' '}
+                        <strong className="font-mono text-char">
+                          {loyaltyInfo.redeemPointsBlock} pts
+                        </strong>{' '}
+                        to unlock{' '}
+                        <strong className="font-mono text-char">
+                          {formatAUD(loyaltyInfo.redeemValueCents)} off
+                        </strong>{' '}
+                        your order ({Math.max(0, loyaltyInfo.redeemPointsBlock - loyaltyInfo.pointsBalance)}{' '}
+                        pts to go).
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1067,6 +1454,14 @@ export function CheckoutForm({
                     </span>
                   </div>
                 )}
+                {loyaltyDiscountCents > 0 && (
+                  <div className="flex justify-between text-herb font-semibold">
+                    <span>Star Rewards ({redeemLoyaltyPoints} pts)</span>
+                    <span className="font-mono tabular-nums">
+                      -{formatAUD(loyaltyDiscountCents)}
+                    </span>
+                  </div>
+                )}
                 {fulfilment === 'DELIVERY' && (
                   <div className="flex justify-between text-smoke">
                     <span>Delivery Fee</span>
@@ -1115,7 +1510,7 @@ export function CheckoutForm({
       {/* MODULE 2: SECURE PAYMENT MODULE                                    */}
       {/* ================================================================== */}
       {checkoutStep === 'PAYMENT' && (
-        <div className="mx-auto max-w-3xl space-y-5">
+        <div className="panel-fade-slide mx-auto max-w-3xl space-y-5">
           {/* Compact Order Snapshot & Edit Link */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-warm bg-white px-4 sm:px-5 py-3.5 shadow-xs">
             <div className="min-w-0">

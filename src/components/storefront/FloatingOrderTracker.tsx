@@ -8,9 +8,7 @@ import {
   Flame,
   PackageCheck,
   Truck,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
+  X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -100,23 +98,74 @@ function getStageIndex(status: string): number {
   }
 }
 
+/**
+ * Left-edge 4-block vertical (bottom-to-top / upside-down) live order status bar.
+ * - Remembers recent incomplete orders by device IP across closed browser tabs.
+ * - Close button at the bottom of the last block hides it for the current view;
+ *   refreshing the page brings it back automatically until the order is completed.
+ * - Auto-closes permanently once the order reaches a completed/terminal state.
+ */
 export function FloatingOrderTracker() {
   const pathname = usePathname();
   const [orderRef, setOrderRef] = useState<ActiveSessionOrderRef | null>(null);
   const [live, setLive] = useState<LiveOrderStatusPayload | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [exiting, setExiting] = useState(false);
 
-  // Sync from sessionStorage on mount & custom event
+  // Sync from sessionStorage on mount, or recover recent incomplete order by device IP
   useEffect(() => {
+    let cancelled = false;
+
+    const recoverByIp = async () => {
+      try {
+        const res = await fetch('/api/orders/active-status?byIp=1', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as
+          | { active: false }
+          | ({ active: true; trackingToken: string } & LiveOrderStatusPayload);
+        if (cancelled || !data.active) return;
+
+        const recoveredRef: ActiveSessionOrderRef = {
+          publicId: data.publicId,
+          number: data.number,
+          trackingToken: data.trackingToken,
+        };
+        setOrderRef(recoveredRef);
+        setLive({
+          publicId: data.publicId,
+          number: data.number,
+          status: data.status,
+          paymentStatus: data.paymentStatus,
+          fulfilment: data.fulfilment,
+          promisedAt: data.promisedAt,
+        });
+        try {
+          window.sessionStorage.setItem(SESSION_ACTIVE_ORDER_KEY, JSON.stringify(recoveredRef));
+        } catch {
+          // ignore
+        }
+      } catch {
+        // ignore transient errors
+      }
+    };
+
     const sync = () => {
       const ref = getActiveSessionOrder();
-      setOrderRef(ref);
-      if (!ref) setLive(null);
+      if (ref) {
+        setOrderRef(ref);
+      } else {
+        setOrderRef(null);
+        setLive(null);
+        void recoverByIp();
+      }
     };
+
     sync();
     window.addEventListener(ACTIVE_ORDER_EVENT, sync);
-    return () => window.removeEventListener(ACTIVE_ORDER_EVENT, sync);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ACTIVE_ORDER_EVENT, sync);
+    };
   }, []);
 
   const fetchStatus = useCallback(async (ref: ActiveSessionOrderRef) => {
@@ -136,15 +185,14 @@ export function FloatingOrderTracker() {
       setLive(data);
 
       if (TERMINAL_STATUSES.has(data.status)) {
-        // Show completed stage briefly, then smoothly animate out & clear
+        // Auto-close smoothly once completed until next order
+        setExiting(true);
         window.setTimeout(() => {
-          setExiting(true);
-          window.setTimeout(() => {
-            clearActiveSessionOrder();
-            setLive(null);
-            setExiting(false);
-          }, 550);
-        }, 2600);
+          clearActiveSessionOrder();
+          setLive(null);
+          setOrderRef(null);
+          setExiting(false);
+        }, 550);
       }
     } catch {
       // ignore transient network errors
@@ -155,7 +203,6 @@ export function FloatingOrderTracker() {
     if (!orderRef) return;
     void fetchStatus(orderRef);
 
-    // Lightweight SSE listener + 18s visibility-aware fallback poll
     let es: EventSource | null = null;
     try {
       es = new EventSource(
@@ -188,22 +235,40 @@ export function FloatingOrderTracker() {
     };
   }, [orderRef, fetchStatus]);
 
-  // Don't show if no active order or already on the full order tracker page or pending unpaid
-  if (!orderRef || !live || live.status === 'PENDING_PAYMENT') return null;
+  // Hide when no active incomplete order, dismissed for current view, or already on tracker page
+  if (
+    dismissed ||
+    !orderRef ||
+    !live ||
+    live.status === 'PENDING_PAYMENT' ||
+    TERMINAL_STATUSES.has(live.status)
+  ) {
+    return null;
+  }
   if (pathname?.startsWith(`/order/${orderRef.publicId}`)) return null;
 
   const stageIdx = getStageIndex(live.status);
-  const progressPct = Math.min(100, Math.round(((stageIdx + 1) / 4) * 100));
 
-  const stages = [
-    { label: 'Received', icon: CheckCircle2 },
-    { label: 'Cooking', icon: Flame },
+  // 4 stages ordered upside-down (top = final stage 4, bottom = stage 1 Received)
+  const stagesUpsideDown = [
     {
+      idx: 3,
+      label: live.fulfilment === 'DELIVERY' ? 'Delivered' : 'Picked Up',
+      icon: CheckCircle2,
+    },
+    {
+      idx: 2,
       label: live.fulfilment === 'DELIVERY' ? 'On Way' : 'Ready',
       icon: live.fulfilment === 'DELIVERY' ? Truck : PackageCheck,
     },
     {
-      label: live.fulfilment === 'DELIVERY' ? 'Delivered' : 'Picked Up',
+      idx: 1,
+      label: 'Cooking',
+      icon: Flame,
+    },
+    {
+      idx: 0,
+      label: 'Received',
       icon: CheckCircle2,
     },
   ];
@@ -216,98 +281,65 @@ export function FloatingOrderTracker() {
     <aside
       aria-label="Live active order status"
       className={cn(
-        'fixed left-3 sm:left-4 bottom-20 sm:bottom-6 z-30 transition-all duration-500 ease-out',
-        exiting ? '-translate-x-[120%] opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
+        'fixed left-0 top-1/2 -translate-y-1/2 z-40 transition-all duration-500 ease-out order-rail-slide-in',
+        exiting ? '-translate-x-full opacity-0 pointer-events-none' : 'translate-x-0 opacity-100'
       )}
     >
-      {collapsed ? (
+      <div className="flex flex-col w-[74px] sm:w-[82px] rounded-r-2xl border border-l-0 border-saffron/40 bg-char/95 p-1.5 shadow-2xl shadow-char/40 backdrop-blur-xs space-y-1.5">
+        {/* Compact Order Number Header */}
+        <Link
+          href={trackerHref}
+          className="flex flex-col items-center justify-center rounded-xl bg-char-soft/90 px-1 py-1.5 text-center border border-cream/10 hover:border-saffron/50 transition"
+          title={`View live status for ${live.number}`}
+        >
+          <span className="inline-flex items-center gap-1 text-[8px] font-extrabold uppercase tracking-widest text-saffron">
+            <span className="h-1.5 w-1.5 rounded-full bg-saffron animate-pulse" />
+            Live
+          </span>
+          <span className="font-mono text-[10px] font-extrabold text-cream leading-tight mt-0.5 truncate max-w-full">
+            {live.number}
+          </span>
+        </Link>
+
+        {/* 4 Vertical Upside-Down Stage Blocks */}
+        <div className="flex flex-col gap-1.5">
+          {stagesUpsideDown.map((stage) => {
+            const Icon = stage.icon;
+            const isDone = stageIdx > stage.idx;
+            const isCurrent = stageIdx === stage.idx;
+            return (
+              <Link
+                key={stage.idx}
+                href={trackerHref}
+                className={cn(
+                  'flex flex-col items-center justify-center rounded-xl border px-1 py-2 text-center transition-all duration-300',
+                  isCurrent
+                    ? 'border-saffron bg-ember text-cream shadow-md shadow-ember/30 scale-[1.03]'
+                    : isDone
+                      ? 'border-herb/50 bg-herb text-cream'
+                      : 'border-cream/10 bg-char-soft/60 text-cream/45 hover:text-cream/75'
+                )}
+              >
+                <Icon className={cn('h-3.5 w-3.5 mb-1 shrink-0', isCurrent && 'animate-pulse')} />
+                <span className="text-[9px] font-extrabold uppercase tracking-tight leading-none">
+                  {stage.label}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+
+        {/* Small Close Button at the bottom of the last block (reappears on refresh until completed) */}
         <button
           type="button"
-          onClick={() => setCollapsed(false)}
-          className="flex items-center gap-2 rounded-2xl border border-saffron/45 bg-char/95 px-3 py-2.5 text-xs font-bold text-cream shadow-xl backdrop-blur-xs hover:border-saffron transition cursor-pointer"
-          aria-label="Expand live order status"
+          onClick={() => setDismissed(true)}
+          aria-label="Close live order status bar"
+          title="Hide for now (reappears on refresh until completed)"
+          className="mx-auto flex h-6 w-full items-center justify-center gap-1 rounded-lg bg-char-soft/80 text-[10px] font-bold text-cream/70 hover:bg-chilli hover:text-cream transition cursor-pointer"
         >
-          <span className="h-2 w-2 rounded-full bg-saffron animate-pulse" />
-          <span className="font-mono text-saffron">{live.number}</span>
-          <ChevronRight className="h-3.5 w-3.5 text-cream/75" />
+          <X className="h-3 w-3" />
         </button>
-      ) : (
-        <div className="w-[232px] sm:w-[252px] space-y-1.5">
-          {/* Header mini-card */}
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-saffron/35 bg-char/95 px-3 py-2 text-cream shadow-xl backdrop-blur-xs">
-            <Link href={trackerHref} className="min-w-0 flex items-center gap-2 group">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-saffron animate-pulse" />
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-saffron leading-none">
-                  Live Order
-                </p>
-                <p className="font-mono text-xs font-extrabold text-cream truncate mt-0.5 group-hover:text-saffron transition">
-                  {live.number}
-                </p>
-              </div>
-            </Link>
-            <div className="flex items-center gap-1">
-              <Link
-                href={trackerHref}
-                aria-label="Open full live tracker"
-                className="rounded-lg p-1 text-cream/70 hover:bg-char-soft hover:text-saffron transition"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-              <button
-                type="button"
-                onClick={() => setCollapsed(true)}
-                aria-label="Minimize order status"
-                className="rounded-lg p-1 text-cream/70 hover:bg-char-soft hover:text-cream transition cursor-pointer"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Animated Progress Bar Card */}
-          <div className="rounded-xl border border-border-warm bg-cream/95 px-3 py-2 shadow-md backdrop-blur-xs">
-            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-smoke mb-1.5">
-              <span>{live.status.replaceAll('_', ' ')}</span>
-              <span className="font-mono text-ember tabular-nums">{progressPct}%</span>
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-border-warm/80">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-ember to-saffron transition-all duration-700 ease-out"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-          </div>
-
-          {/* 4 Independent Stage Mini-Cards */}
-          <div className="grid grid-cols-4 gap-1.5">
-            {stages.map((stage, idx) => {
-              const Icon = stage.icon;
-              const isDone = stageIdx > idx || (stageIdx === 3 && idx === 3);
-              const isCurrent = stageIdx === idx && stageIdx < 3;
-              return (
-                <Link
-                  key={stage.label}
-                  href={trackerHref}
-                  className={cn(
-                    'flex flex-col items-center justify-center rounded-xl border px-1 py-2 text-center shadow-sm transition-all duration-300',
-                    isCurrent
-                      ? 'border-saffron bg-char text-saffron ring-1 ring-saffron/40 scale-[1.03]'
-                      : isDone
-                        ? 'border-herb/45 bg-herb text-cream'
-                        : 'border-border-warm bg-white/95 text-smoke/65'
-                  )}
-                >
-                  <Icon className={cn('h-3.5 w-3.5 mb-1', isCurrent && 'animate-pulse')} />
-                  <span className="text-[9px] font-bold uppercase tracking-tight leading-none">
-                    {stage.label}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      </div>
     </aside>
   );
 }

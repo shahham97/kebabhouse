@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { Award, CheckCircle2, Loader2, Mail, User, Phone, Sparkles } from 'lucide-react';
+import { Award, CheckCircle2, Loader2, Mail, User, Phone } from 'lucide-react';
 import { subscribeStarRewardsAction } from '@/modules/storefront/actions';
 
 export function StarRewardsSignupForm() {
@@ -52,7 +52,7 @@ export function StarRewardsSignupForm() {
     >
       <div className="space-y-1">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-saffron/20 px-3 py-1 text-xs font-bold uppercase tracking-widest text-char">
-          <Sparkles className="h-3.5 w-3.5 text-ember" /> Free Email Membership
+          <Award className="h-3.5 w-3.5 text-ember" /> Free Email Membership
         </span>
         <h2 className="font-display text-3xl font-extrabold uppercase tracking-wide text-char">
           Join Star Rewards

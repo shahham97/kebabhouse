@@ -170,7 +170,7 @@ export function TrackOrderClient() {
       {matchedOrders.length > 0 && (
         <section className="rounded-3xl border border-border-warm bg-white p-6 shadow-sm space-y-4">
           <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide text-char flex items-center gap-2">
-            <Clock className="h-5 w-5 text-ember" /> Matching Orders ({matchedOrders.length})
+            <Clock className="h-5 w-5 text-ember" /> Active Order In Progress
           </h2>
           <div className="space-y-3">
             {matchedOrders.map((o) => (

@@ -1,7 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
 import Stripe from 'stripe';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { getStaffActor } from '@/lib/auth';
 import { getOrderForTracking } from '@/modules/storefront/queries';
 import { getResolvedPaymentSecrets } from '@/lib/secrets';
 import { confirmWebOrderPayment } from '@/modules/orders/service';
@@ -108,6 +109,49 @@ export default async function OrderTrackingPage({
         </Link>
       </div>
     );
+  }
+
+  // Expire public email tracking links once the order is completed/finalized
+  const TERMINAL_TRACK_STATUSES = new Set([
+    'COMPLETED',
+    'COLLECTED',
+    'SERVED',
+    'CANCELLED',
+    'REFUNDED',
+  ]);
+  if (TERMINAL_TRACK_STATUSES.has(order.status)) {
+    const staff = await getStaffActor();
+    if (!staff) {
+      return (
+        <div className="mx-auto max-w-xl px-4 py-16 text-center space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-herb/15 text-herb">
+            <CheckCircle2 className="h-7 w-7" />
+          </div>
+          <h1 className="font-display text-3xl font-extrabold uppercase text-char">
+            Tracking Link Expired
+          </h1>
+          <p className="text-sm text-smoke leading-relaxed">
+            Order <span className="font-mono font-bold text-char">{order.number}</span> has been{' '}
+            {order.status.toLowerCase().replaceAll('_', ' ')}. For your privacy, live tracking links
+            automatically expire once an order is complete.
+          </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/menu"
+              className="inline-flex items-center rounded-full bg-ember px-6 py-3 text-sm font-bold text-cream hover:bg-ember-dark transition"
+            >
+              Order Again
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center rounded-full border border-border-warm bg-white px-6 py-3 text-sm font-bold text-char hover:border-ember hover:text-ember transition"
+            >
+              Back to Home
+            </Link>
+          </div>
+        </div>
+      );
+    }
   }
 
   return (

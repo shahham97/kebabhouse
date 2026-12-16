@@ -82,17 +82,11 @@ function ExpressWalletInner({
   const [ready, setReady] = useState(false);
   const [hasWallets, setHasWallets] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [walletHint, setWalletHint] = useState<string | null>(null);
 
   return (
     <div className={disabled ? 'pointer-events-none opacity-45' : ''}>
-      {!ready && (
-        <div className="flex items-center justify-center gap-2 rounded-2xl border border-border-warm bg-cream/50 py-3.5 text-xs font-semibold text-smoke">
-          <Loader2 className="h-4 w-4 animate-spin text-ember" />
-          Checking Google Pay &amp; Apple Pay availability...
-        </div>
-      )}
-
-      <div className={ready && !hasWallets ? 'hidden' : ''}>
+      <div className={!ready || !hasWallets ? 'hidden' : ''}>
         <ExpressCheckoutElement
           options={{
             buttonType: {
@@ -106,8 +100,8 @@ function ExpressWalletInner({
               overflow: 'never',
             },
             wallets: {
-              applePay: 'always',
-              googlePay: 'always',
+              applePay: 'auto',
+              googlePay: 'auto',
             },
             paymentMethodOrder: ['google_pay', 'apple_pay'],
           }}
@@ -121,6 +115,7 @@ function ExpressWalletInner({
           }}
           onClick={({ resolve }) => {
             onError('');
+            setWalletHint(null);
             onLockWallet();
             resolve();
           }}
@@ -184,21 +179,85 @@ function ExpressWalletInner({
         />
       </div>
 
-      {ready && !hasWallets && (
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="flex items-center justify-center gap-2 rounded-xl border border-border-warm bg-cream/60 px-3 py-2.5 text-xs font-bold text-smoke">
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[11px] font-black text-[#4285F4] shadow-xs">
-              G
-            </span>
-            <span>Google Pay</span>
+      {/* Always show crisp Google Pay & Apple Pay buttons while checking or when native device wallet isn't active */}
+      {(!ready || !hasWallets) && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              disabled={disabled || !ready}
+              onClick={() =>
+                setWalletHint(
+                  'Google Pay requires Chrome or Android with a saved Google Wallet card on https://starkebabhouse.com.au. You can pay immediately with Card or Afterpay below.'
+                )
+              }
+              className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#000000] px-3 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#1f1f1f] disabled:opacity-70 cursor-pointer"
+            >
+              <svg viewBox="0 0 64 20" className="h-4 w-auto" aria-hidden="true">
+                <g transform="translate(1, 2) scale(0.68)">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                  />
+                </g>
+                <text
+                  x="22"
+                  y="14.5"
+                  fill="#FFFFFF"
+                  fontFamily="system-ui, -apple-system, sans-serif"
+                  fontWeight="600"
+                  fontSize="12.5"
+                >
+                  Pay
+                </text>
+              </svg>
+            </button>
+            <button
+              type="button"
+              disabled={disabled || !ready}
+              onClick={() =>
+                setWalletHint(
+                  'Apple Pay requires Safari on an Apple device with Apple Wallet configured on https://starkebabhouse.com.au. You can pay immediately with Card or Afterpay below.'
+                )
+              }
+              className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-[#000000] px-3 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-[#1f1f1f] disabled:opacity-70 cursor-pointer"
+            >
+              <svg viewBox="0 0 58 18" className="h-4 w-auto" aria-hidden="true">
+                <path
+                  fill="#FFFFFF"
+                  d="M11.6 4.7c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 2-.5 2.5-1.2zm.9 1.4c-1.4-.1-2.6.8-3.3.8-.7 0-1.7-.7-2.8-.7-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.5 1.1 8.6.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7 1.3 0 1.7.7 2.8.7 1.2 0 1.9-1 2.6-2.1.8-1.2 1.2-2.4 1.2-2.4-.1 0-2.3-.9-2.3-3.5 0-2.2 1.8-3.2 1.9-3.3-1-1.5-2.6-1.6-3.2-1.6z"
+                  transform="translate(0, -1) scale(0.82)"
+                />
+                <text
+                  x="20"
+                  y="13.5"
+                  fill="#FFFFFF"
+                  fontFamily="system-ui, -apple-system, sans-serif"
+                  fontWeight="700"
+                  fontSize="12"
+                >
+                  Pay
+                </text>
+              </svg>
+            </button>
           </div>
-          <div className="flex items-center justify-center gap-2 rounded-xl border border-border-warm bg-cream/60 px-3 py-2.5 text-xs font-bold text-smoke">
-            <span className="text-sm leading-none"></span>
-            <span>Apple Pay</span>
-          </div>
-          <p className="col-span-2 text-center text-[11px] text-smoke">
-            Google Pay &amp; Apple Pay appear automatically on supported Chrome / Safari devices with a saved wallet.
-          </p>
+          {walletHint && (
+            <p className="rounded-xl border border-border-warm bg-cream/70 px-3 py-2 text-[11px] font-medium text-smoke">
+              {walletHint}
+            </p>
+          )}
         </div>
       )}
     </div>

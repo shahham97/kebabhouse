@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { Award, Flame, Gift, MailCheck, ArrowRight, Sparkles } from 'lucide-react';
+import { Award, Flame, Gift, MailCheck, ArrowRight } from 'lucide-react';
 import { StarRewardsSignupForm } from '@/components/storefront/StarRewardsSignupForm';
 import { buildBreadcrumbJsonLd } from '@/lib/seo';
 
@@ -119,7 +119,7 @@ export default function StarRewardsPage() {
 
           <div className="rounded-3xl bg-char p-6 text-cream space-y-3">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-saffron">
-              <Sparkles className="h-3.5 w-3.5" /> Ready to Eat?
+              <Flame className="h-3.5 w-3.5" /> Ready to Eat?
             </p>
             <p className="text-sm text-cream/80">
               Place your order as a guest in seconds — no account creation needed.

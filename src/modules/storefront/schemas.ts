@@ -19,6 +19,7 @@ export const placeWebOrderSchema = z
     deliveryPostcode: z.string().trim().max(10).nullable().optional(),
     notes: z.string().trim().max(500).optional(),
     couponCode: z.string().trim().max(40).nullable().optional(),
+    redeemLoyaltyPoints: z.number().int().min(0).max(100000).optional().default(0),
     idempotencyKey: z.string().trim().min(8).max(120),
     paymentMode: webPaymentModeSchema.default('TEST_CARD'),
     items: z

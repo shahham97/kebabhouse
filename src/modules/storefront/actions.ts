@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 import crypto from 'crypto';
+import { headers } from 'next/headers';
 import { defineAction } from '@/lib/action';
 import {
   createCustomerSession,
@@ -196,6 +197,7 @@ export const placeWebOrderAction = defineAction({
       deliveryPostcode: input.fulfilment === 'DELIVERY' ? input.deliveryPostcode : null,
       notes: input.notes,
       couponCode: input.couponCode || null,
+      redeemLoyaltyPoints: input.redeemLoyaltyPoints ?? 0,
       idempotencyKey: input.idempotencyKey,
       paymentMode: input.paymentMode,
       items: input.items,
@@ -221,6 +223,31 @@ export const placeWebOrderAction = defineAction({
         actorName: 'Test Card Fallback',
         idempotencyKey: paymentKey,
       });
+    }
+
+    // Record client IP for recent incomplete order recovery across browser tabs
+    try {
+      const h = await headers();
+      const clientIp =
+        h.get('cf-connecting-ip')?.trim() ||
+        h.get('x-real-ip')?.trim() ||
+        h.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        '';
+      if (clientIp && clientIp !== 'unknown') {
+        await db.auditLog.create({
+          data: {
+            actorType: 'CUSTOMER',
+            actorName: input.customerName.trim().slice(0, 80) || 'Guest',
+            action: 'WEB_ORDER_IP',
+            entity: 'Order',
+            entityId: order.publicId,
+            ip: clientIp,
+            requestId: crypto.randomUUID(),
+          },
+        });
+      }
+    } catch {
+      // Never block order placement if headers/audit log fails
     }
 
     return {
@@ -495,6 +522,19 @@ export const lookupOrderForTrackingAction = defineAction({
         throw new ValidationError('No order found with that order number. Please double-check and try again.');
       }
 
+      const terminalStatuses = new Set([
+        'COMPLETED',
+        'COLLECTED',
+        'SERVED',
+        'CANCELLED',
+        'REFUNDED',
+      ]);
+      if (terminalStatuses.has(order.status)) {
+        throw new ValidationError(
+          `Order ${order.number} is already ${order.status.toLowerCase().replaceAll('_', ' ')}. Live tracking links expire once an order is complete.`
+        );
+      }
+
       return {
         mode: 'order_number' as const,
         orders: [
@@ -512,17 +552,17 @@ export const lookupOrderForTrackingAction = defineAction({
       };
     }
 
-    // Email-based lookup
+    // Email-based lookup: ONLY return the single latest order AND ONLY if it is still in progress
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       throw new ValidationError('Please enter a valid email address.');
     }
 
-    const orders = await db.order.findMany({
+    const latestOrder = await db.order.findFirst({
       where: {
         customerEmail: cleanEmail,
+        status: { not: 'PENDING_PAYMENT' },
       },
       orderBy: { createdAt: 'desc' },
-      take: 15,
       select: {
         publicId: true,
         number: true,
@@ -535,22 +575,34 @@ export const lookupOrderForTrackingAction = defineAction({
       },
     });
 
-    if (orders.length === 0) {
-      throw new ValidationError('No orders found for that email address.');
+    const terminalStatuses = new Set([
+      'COMPLETED',
+      'COLLECTED',
+      'SERVED',
+      'CANCELLED',
+      'REFUNDED',
+    ]);
+
+    if (!latestOrder || terminalStatuses.has(latestOrder.status)) {
+      throw new ValidationError(
+        'No active order in progress was found for that email address.'
+      );
     }
 
     return {
       mode: 'email' as const,
-      orders: orders.map((o) => ({
-        publicId: o.publicId,
-        number: o.number,
-        trackingToken: o.trackingToken,
-        status: o.status,
-        paymentStatus: o.paymentStatus,
-        fulfilment: o.fulfilment,
-        totalCents: o.totalCents,
-        createdAt: o.createdAt.toISOString(),
-      })),
+      orders: [
+        {
+          publicId: latestOrder.publicId,
+          number: latestOrder.number,
+          trackingToken: latestOrder.trackingToken,
+          status: latestOrder.status,
+          paymentStatus: latestOrder.paymentStatus,
+          fulfilment: latestOrder.fulfilment,
+          totalCents: latestOrder.totalCents,
+          createdAt: latestOrder.createdAt.toISOString(),
+        },
+      ],
     };
   },
 });
@@ -722,6 +774,75 @@ export const subscribeStarRewardsAction = defineAction({
       pointsBalance,
       tier: computeRewardsTier(pointsBalance),
       orderCount,
+    };
+  },
+});
+
+const loyaltyLookupSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address'),
+});
+
+/**
+ * Privacy-safe runtime Star Rewards subscriber & points lookup for checkout.
+ * Never returns customer PII (name/phone/address) — only subscription status,
+ * points balance, and active redemption rules.
+ */
+export const lookupLoyaltyByEmailAction = defineAction({
+  name: 'storefront.lookupLoyaltyByEmail',
+  permission: 'public',
+  rateLimit: 'coupon',
+  schema: loyaltyLookupSchema,
+  audit: false,
+  handler: async (input, { db }) => {
+    const store = await db.store.findUnique({
+      where: { slug: STORE_SLUG },
+      select: { id: true },
+    });
+    if (!store) throw new NotFoundError('Store not found');
+
+    const cleanEmail = input.email.trim().toLowerCase();
+    const [subscriber, customer, rule] = await Promise.all([
+      db.emailSubscriber.findUnique({
+        where: { storeId_email: { storeId: store.id, email: cleanEmail } },
+        select: { status: true },
+      }),
+      db.customer.findUnique({
+        where: { email: cleanEmail },
+        select: {
+          id: true,
+          loyaltyAccount: { select: { balance: true } },
+        },
+      }),
+      db.loyaltyRule.findFirst({
+        where: { storeId: store.id, active: true },
+        select: {
+          pointsPerDollar: true,
+          redeemPointsBlock: true,
+          redeemValueCents: true,
+        },
+      }),
+    ]);
+
+    const isSubscribed =
+      subscriber?.status === 'SUBSCRIBED' || Boolean(customer?.loyaltyAccount);
+    const pointsBalance = customer?.loyaltyAccount?.balance ?? 0;
+    const redeemPointsBlock = rule?.redeemPointsBlock ?? 100;
+    const redeemValueCents = rule?.redeemValueCents ?? 500;
+    const pointsPerDollar = rule?.pointsPerDollar ?? 1;
+    const maxRedeemBlocks =
+      isSubscribed && redeemPointsBlock > 0
+        ? Math.floor(pointsBalance / redeemPointsBlock)
+        : 0;
+
+    return {
+      subscribed: isSubscribed,
+      pointsBalance,
+      tier: computeRewardsTier(pointsBalance),
+      pointsPerDollar,
+      redeemPointsBlock,
+      redeemValueCents,
+      canRedeem: maxRedeemBlocks > 0,
+      maxRedeemBlocks,
     };
   },
 });
