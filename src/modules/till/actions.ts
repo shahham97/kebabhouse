@@ -59,7 +59,7 @@ function asStaff(actor: { type: string }): StaffActor {
 export const staffLoginAction = defineAction({
   name: 'staff.login',
   permission: 'public',
-  rateLimit: 'login',
+  rateLimit: 'staffLogin',
   audit: false,
   schema: staffLoginSchema,
   handler: async (input) => {

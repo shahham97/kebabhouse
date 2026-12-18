@@ -284,7 +284,7 @@ export async function recordFailedLoginAttempt(args: {
   const now = new Date();
   const cleanEmail = (args.attemptedEmail || '').trim().toLowerCase();
 
-  const existing = await findMatchingLockoutRecord(identity);
+  let existing = await findMatchingLockoutRecord(identity);
 
   // If already actively locked, reject immediately without re-triggering email
   if (existing?.lockedUntil && existing.lockedUntil > now) {
@@ -302,11 +302,47 @@ export async function recordFailedLoginAttempt(args: {
     );
   }
 
-  const nextFailed = (existing?.failedAttempts ?? 0) + 1;
-  const nextWrongPassword =
-    (existing?.wrongPasswordCount ?? 0) + (args.attemptType === 'password' ? 1 : 0);
-  const nextWrongPin =
-    (existing?.wrongPinCount ?? 0) + (args.attemptType === 'pin' ? 1 : 0);
+  // Atomic increment: parallel/burst guesses must each be counted (read-then-write lost updates
+  // let an attacker slip many attempts past the 3-strike threshold).
+  const pwInc = args.attemptType === 'password' ? 1 : 0;
+  const pinInc = args.attemptType === 'pin' ? 1 : 0;
+  const bumpExisting = (id: string) =>
+    db.authDeviceLockout.update({
+      where: { id },
+      data: {
+        failedAttempts: { increment: 1 },
+        wrongPasswordCount: { increment: pwInc },
+        wrongPinCount: { increment: pinInc },
+      },
+    });
+  if (existing) {
+    existing = await bumpExisting(existing.id);
+  } else {
+    try {
+      existing = await db.authDeviceLockout.create({
+        data: {
+          deviceKey: identity.deviceKey,
+          ipUaHash: identity.ipUaHash,
+          deviceLabel: identity.deviceLabel,
+          ip: identity.ip,
+          userAgent: identity.userAgent,
+          failedAttempts: 1,
+          wrongPasswordCount: pwInc,
+          wrongPinCount: pinInc,
+          lastPortal: args.portal,
+          lastAttemptedEmail: cleanEmail,
+        },
+      });
+    } catch {
+      // Concurrent request created the row first (unique deviceKey) -> count on top of it
+      const raced = await findMatchingLockoutRecord(identity);
+      if (!raced) throw new Error('Could not record failed login attempt');
+      existing = await bumpExisting(raced.id);
+    }
+  }
+  const nextFailed = existing.failedAttempts;
+  const nextWrongPassword = existing.wrongPasswordCount;
+  const nextWrongPin = existing.wrongPinCount;
 
   const prevDetails = parseAttemptDetails(existing?.attemptDetailsJson);
   const nextDetails: AttemptDetailEntry[] = [
@@ -472,27 +508,8 @@ export async function recordFailedLoginAttempt(args: {
         deviceLabel: identity.deviceLabel,
         ip: identity.ip,
         userAgent: identity.userAgent,
-        failedAttempts: nextFailed,
-        wrongPasswordCount: nextWrongPassword,
-        wrongPinCount: nextWrongPin,
         lastPortal: args.portal,
         lastAttemptedEmail: cleanEmail || existing.lastAttemptedEmail || '',
-        attemptDetailsJson: nextDetails as unknown as Prisma.InputJsonValue,
-      },
-    });
-  } else {
-    await db.authDeviceLockout.create({
-      data: {
-        deviceKey: identity.deviceKey,
-        ipUaHash: identity.ipUaHash,
-        deviceLabel: identity.deviceLabel,
-        ip: identity.ip,
-        userAgent: identity.userAgent,
-        failedAttempts: nextFailed,
-        wrongPasswordCount: nextWrongPassword,
-        wrongPinCount: nextWrongPin,
-        lastPortal: args.portal,
-        lastAttemptedEmail: cleanEmail,
         attemptDetailsJson: nextDetails as unknown as Prisma.InputJsonValue,
       },
     });
