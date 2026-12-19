@@ -3,6 +3,7 @@ import { getStorefrontContext } from '@/modules/storefront/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
+import { RouteTransitionLoader } from '@/components/storefront/RouteTransitionLoader';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +12,7 @@ export default async function CheckoutLayout({ children }: { children: React.Rea
 
   return (
     <CartProvider>
+      <RouteTransitionLoader />
       <div className="min-h-screen flex flex-col bg-cream text-char">
         <StoreHeader
           storeName={ctx.store.name}

@@ -4,6 +4,7 @@ import { getStorefrontContext } from '@/modules/storefront/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
+import { RouteTransitionLoader } from '@/components/storefront/RouteTransitionLoader';
 import { StaffOrderNotifier } from '@/components/staff/StaffOrderNotifier';
 
 export const dynamic = 'force-dynamic';
@@ -37,6 +38,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
           screenType="storefront"
         />
       )}
+      <RouteTransitionLoader />
       <div className="flex min-h-screen flex-col bg-cream text-char">
         <StoreHeader
           storeName={ctx.store.name}

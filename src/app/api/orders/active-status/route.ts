@@ -15,6 +15,33 @@ const INACTIVE_STATUSES = new Set([
   'REFUNDED',
 ]);
 
+// Short negative cache per IP to avoid hitting MySQL auditLog on every new visitor page load
+const IP_MISS_TTL_MS = 15_000;
+const globalForActiveStatus = globalThis as unknown as {
+  skActiveStatusMissCache?: Map<string, number>;
+};
+const ipMissCache = (globalForActiveStatus.skActiveStatusMissCache ??= new Map<string, number>());
+
+function isIpRecentlyEmpty(ip: string): boolean {
+  const expiresAt = ipMissCache.get(ip);
+  if (!expiresAt) return false;
+  if (expiresAt <= Date.now()) {
+    ipMissCache.delete(ip);
+    return false;
+  }
+  return true;
+}
+
+function markIpEmpty(ip: string): void {
+  if (ipMissCache.size > 1000) {
+    const now = Date.now();
+    for (const [k, exp] of ipMissCache.entries()) {
+      if (exp <= now) ipMissCache.delete(k);
+    }
+  }
+  ipMissCache.set(ip, Date.now() + IP_MISS_TTL_MS);
+}
+
 function normalizeIp(raw: string): string {
   const trimmed = raw.trim().replace(/^::ffff:/i, '');
   if (trimmed === '::1') return '127.0.0.1';
@@ -60,6 +87,13 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    if (isIpRecentlyEmpty(ip)) {
+      return NextResponse.json(
+        { active: false },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
     const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000);
     const recentLogs = await db.auditLog.findMany({
       where: {
@@ -73,6 +107,7 @@ export async function GET(req: NextRequest) {
     });
 
     if (recentLogs.length === 0) {
+      markIpEmpty(ip);
       return NextResponse.json(
         { active: false },
         { headers: { 'Cache-Control': 'no-store, max-age=0' } }

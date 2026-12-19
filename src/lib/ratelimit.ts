@@ -25,10 +25,24 @@ const LIMITS: Record<LimitName, { max: number; windowMs: number }> = {
 };
 
 const buckets = new Map<string, number[]>();
+let lastPruneAt = 0;
+
+function pruneStaleBuckets(now: number): void {
+  if (now - lastPruneAt < 5 * 60 * 1000 && buckets.size < 2000) return;
+  lastPruneAt = now;
+  const maxWindowMs = 15 * 60 * 1000;
+  for (const [k, timestamps] of buckets.entries()) {
+    const newest = timestamps[timestamps.length - 1] ?? 0;
+    if (now - newest > maxWindowMs) {
+      buckets.delete(k);
+    }
+  }
+}
 
 export async function checkRateLimit(name: LimitName, identifier: string): Promise<void> {
   const cfg = LIMITS[name];
   const now = Date.now();
+  pruneStaleBuckets(now);
   const key = `${name}:${identifier}`;
   const cutoff = now - cfg.windowMs;
 
