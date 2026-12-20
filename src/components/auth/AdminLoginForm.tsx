@@ -131,11 +131,11 @@ export function AdminLoginForm({
 
   return (
     <div className="rounded-2xl bg-cream text-char shadow-2xl border border-border-warm overflow-hidden">
-      <div className="bg-char-soft px-6 py-4 flex items-center justify-between text-cream border-b border-cream/10">
-        <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-saffron">
-          <ShieldCheck className="h-4 w-4" /> Admin &amp; Owner Access
+      <div className="bg-char-soft px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-cream border-b border-cream/10">
+        <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-saffron shrink-0">
+          <ShieldCheck className="h-4 w-4 shrink-0" /> Admin &amp; Owner Access
         </span>
-        <span className="text-[11px] font-mono text-cream/60">admin.starkebabhouse.com.au</span>
+        <span className="text-[11px] font-mono text-cream/60 truncate">admin.starkebabhouse.com.au</span>
       </div>
 
       {/* Mode tabs: Email & Password | Admin PIN Pad */}
@@ -146,14 +146,14 @@ export function AdminLoginForm({
             setTab('email');
             setError(null);
           }}
-          className={`flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1 sm:gap-2 rounded-xl px-1.5 sm:px-2 py-2.5 text-[11px] sm:text-sm font-bold transition-all cursor-pointer min-w-0 ${
             tab === 'email'
               ? 'bg-char text-cream shadow-sm'
               : 'text-smoke hover:text-char'
           }`}
         >
-          <Mail className="h-4 w-4 shrink-0" />
-          <span className="whitespace-nowrap">Email &amp; Password</span>
+          <Mail className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+          <span className="truncate">Email &amp; Password</span>
         </button>
         <button
           type="button"
@@ -161,14 +161,14 @@ export function AdminLoginForm({
             setTab('pin');
             setError(null);
           }}
-          className={`flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 py-2.5 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1 sm:gap-2 rounded-xl px-1.5 sm:px-2 py-2.5 text-[11px] sm:text-sm font-bold transition-all cursor-pointer min-w-0 ${
             tab === 'pin'
               ? 'bg-char text-cream shadow-sm'
               : 'text-smoke hover:text-char'
           }`}
         >
-          <KeyRound className="h-4 w-4 shrink-0" />
-          <span className="whitespace-nowrap">Admin PIN Pad</span>
+          <KeyRound className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+          <span className="truncate">Admin PIN Pad</span>
         </button>
       </div>
 

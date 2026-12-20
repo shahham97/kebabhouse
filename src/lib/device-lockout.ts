@@ -149,7 +149,15 @@ export async function resolveDeviceIdentity(options?: {
     if (options?.allowSetCookie) {
       const freshId = crypto.randomBytes(16).toString('hex');
       const signed = signDeviceId(freshId);
-      const isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ?? false;
+      let isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ?? false;
+      try {
+        const h = await headers();
+        const proto = h.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+        if (proto === 'https') isHttps = true;
+        else if (proto === 'http') isHttps = false;
+      } catch {
+        // Fall back to configured app URL
+      }
       try {
         cookieStore.set(DEVICE_ID_COOKIE, signed, {
           httpOnly: true,

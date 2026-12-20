@@ -58,9 +58,14 @@ async function ensureDeviceCookie(req: NextRequest, res: NextResponse): Promise<
   const existing = req.cookies.get(DEVICE_ID_COOKIE)?.value;
   if (!existing || !/^[a-f0-9-]{16,64}\.[a-f0-9]{20}$/i.test(existing)) {
     const signed = await generateSignedDeviceCookieValue();
+    const fwdProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
     const isHttps =
-      req.nextUrl.protocol === 'https:' ||
-      (process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ?? false);
+      fwdProto === 'https'
+        ? true
+        : fwdProto === 'http'
+          ? false
+          : req.nextUrl.protocol === 'https:' ||
+            (process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ?? false);
     res.cookies.set(DEVICE_ID_COOKIE, signed, {
       httpOnly: true,
       sameSite: 'lax',

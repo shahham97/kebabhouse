@@ -84,10 +84,23 @@ async function getClientIp(): Promise<string> {
     const cf = h.get('cf-connecting-ip')?.trim();
     const real = h.get('x-real-ip')?.trim();
     const fwd = h.get('x-forwarded-for')?.split(',')[0]?.trim();
-    return cf || real || fwd || '127.0.0.1';
+    const raw = cf || real || fwd || '127.0.0.1';
+    return raw.replace(/^::ffff:/i, '').toLowerCase();
   } catch {
     return '127.0.0.1';
   }
+}
+
+async function isHttpsRequest(): Promise<boolean> {
+  try {
+    const h = await headers();
+    const proto = h.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+    if (proto === 'https') return true;
+    if (proto === 'http') return false;
+  } catch {
+    // Fall back to configured app URL
+  }
+  return process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ?? false;
 }
 
 async function resolveStaffSessionFromRawToken(raw: string): Promise<StaffActor | null> {
@@ -272,7 +285,7 @@ export async function createStaffSession(
     },
   });
 
-  const isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ?? false;
+  const isHttps = await isHttpsRequest();
   const c = await cookies();
   const cookieName = opts.portal === 'admin' ? ADMIN_COOKIE : STAFF_COOKIE;
   c.set(cookieName, raw, {
@@ -317,7 +330,7 @@ export async function createCustomerSession(customerId: string, sessionVersion: 
     },
   });
 
-  const isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ?? false;
+  const isHttps = await isHttpsRequest();
   const c = await cookies();
   c.set(CUSTOMER_COOKIE, raw, {
     httpOnly: true,
