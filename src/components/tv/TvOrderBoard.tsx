@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import {
   BellRing,
   Bike,
@@ -13,7 +14,6 @@ import {
   Maximize2,
   Minimize2,
   ShoppingBag,
-  Tv,
   UtensilsCrossed,
   Wifi,
   WifiOff,
@@ -47,7 +47,7 @@ const COLUMNS: ColumnConfig[] = [
     title: 'DINE-IN',
     subtitle: 'Table Service',
     accentBar: 'bg-saffron',
-    headerBg: 'border-saffron/30 bg-saffron/10',
+    headerBg: 'border-border-warm bg-saffron/15',
     badgeBg: 'bg-saffron text-char',
     icon: UtensilsCrossed,
   },
@@ -55,9 +55,9 @@ const COLUMNS: ColumnConfig[] = [
     key: 'ONLINE',
     title: 'ONLINE',
     subtitle: 'Web Delivery',
-    accentBar: 'bg-sky-400',
-    headerBg: 'border-sky-400/30 bg-sky-500/10',
-    badgeBg: 'bg-sky-400 text-slate-950',
+    accentBar: 'bg-sky-600',
+    headerBg: 'border-border-warm bg-sky-50',
+    badgeBg: 'bg-sky-600 text-white',
     icon: Globe,
   },
   {
@@ -65,17 +65,17 @@ const COLUMNS: ColumnConfig[] = [
     title: 'PICKUP',
     subtitle: 'Counter Collection',
     accentBar: 'bg-ember',
-    headerBg: 'border-ember/40 bg-ember/15',
-    badgeBg: 'bg-ember text-white',
+    headerBg: 'border-border-warm bg-ember/10',
+    badgeBg: 'bg-ember text-cream',
     icon: ShoppingBag,
   },
   {
     key: 'EXTERNAL',
     title: 'UBER EATS & DOORDASH',
     subtitle: 'Delivery Partners',
-    accentBar: 'bg-[#06C167]',
-    headerBg: 'border-emerald-400/30 bg-emerald-500/10',
-    badgeBg: 'bg-[#06C167] text-white',
+    accentBar: 'bg-herb',
+    headerBg: 'border-border-warm bg-herb/10',
+    badgeBg: 'bg-herb text-white',
     icon: Bike,
   },
 ];
@@ -105,27 +105,27 @@ function getStatusMeta(status: string): {
     case 'READY':
       return {
         label: 'READY',
-        pillClass: 'bg-[#06C167] text-white shadow-sm shadow-emerald-500/30',
-        cardBorderClass: 'border-emerald-500/60 bg-[#13241B]',
+        pillClass: 'bg-herb text-white shadow-xs',
+        cardBorderClass: 'border-herb/45 bg-emerald-50/70',
       };
     case 'PREPARING':
       return {
         label: 'PREPARING',
-        pillClass: 'bg-ember text-white',
-        cardBorderClass: 'border-ember/45 bg-[#1F1512]',
+        pillClass: 'bg-ember text-cream shadow-xs',
+        cardBorderClass: 'border-ember/35 bg-white',
       };
     case 'IN_KITCHEN':
       return {
         label: 'IN KITCHEN',
-        pillClass: 'bg-amber-500 text-char',
-        cardBorderClass: 'border-amber-500/40 bg-[#1D1711]',
+        pillClass: 'bg-saffron text-char shadow-xs',
+        cardBorderClass: 'border-saffron/55 bg-white',
       };
     case 'PLACED':
     default:
       return {
         label: 'NEW',
-        pillClass: 'bg-sky-500 text-white',
-        cardBorderClass: 'border-sky-400/40 bg-[#141A24]',
+        pillClass: 'bg-sky-600 text-white shadow-xs',
+        cardBorderClass: 'border-sky-300 bg-white',
       };
   }
 }
@@ -177,14 +177,14 @@ function TvCompactOrderRow({
       data-order-number={order.number}
       data-order-status={order.status}
       style={{ height: `${ROW_HEIGHT_PX}px` }}
-      className={`flex shrink-0 items-center justify-between gap-3 overflow-hidden rounded-xl border px-3.5 transition-colors ${statusMeta.cardBorderClass}`}
+      className={`flex shrink-0 items-center justify-between gap-3 overflow-hidden rounded-xl border px-3.5 shadow-2xs transition-colors ${statusMeta.cardBorderClass}`}
     >
       {/* Left: Order Number + Order Name ONLY */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span
             data-testid="tv-order-number"
-            className="truncate font-display text-xl leading-none font-extrabold tracking-tight text-white tabular-nums"
+            className="truncate font-display text-xl leading-none font-extrabold tracking-tight text-char tabular-nums"
           >
             {orderNumberLabel}
           </span>
@@ -208,7 +208,7 @@ function TvCompactOrderRow({
           )}
 
           {columnKey === 'EXTERNAL' && extBrand === 'EXTERNAL' && (
-            <span className="shrink-0 rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[10px] font-extrabold uppercase text-white">
+            <span className="shrink-0 rounded bg-herb px-1.5 py-0.5 font-mono text-[10px] font-extrabold uppercase text-white">
               PARTNER
             </span>
           )}
@@ -216,7 +216,7 @@ function TvCompactOrderRow({
 
         <p
           data-testid="tv-order-name"
-          className="mt-1 truncate text-sm leading-none font-semibold text-cream/80"
+          className="mt-1 truncate text-sm leading-none font-semibold text-smoke"
         >
           {orderNameLabel}
         </p>
@@ -299,27 +299,27 @@ function TvOrderColumn({
       data-page-index={safePageIndex}
       data-total-pages={totalPages}
       aria-label={col.title}
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#16100E]"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border-warm bg-cream-deep/65 shadow-sm"
     >
       {/* Column Header */}
       <div className={`relative shrink-0 border-b px-3.5 py-2.5 ${col.headerBg}`}>
-        <div className={`absolute inset-x-0 top-0 h-1 ${col.accentBar}`} />
+        <div className={`absolute inset-x-0 top-0 h-1.5 ${col.accentBar}`} />
 
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <Icon className="h-5 w-5 shrink-0 text-white" />
+            <Icon className="h-5 w-5 shrink-0 text-char" />
             <div className="min-w-0">
-              <h2 className="truncate font-display text-lg leading-none font-extrabold tracking-wide text-white uppercase lg:text-xl">
+              <h2 className="truncate font-display text-lg leading-none font-extrabold tracking-wide text-char uppercase lg:text-xl">
                 {col.title}
               </h2>
-              <p className="mt-0.5 font-mono text-[10px] text-cream/65">
+              <p className="mt-0.5 font-mono text-[10px] text-smoke">
                 {col.subtitle}
               </p>
             </div>
           </div>
 
           <span
-            className={`inline-flex min-w-[2rem] shrink-0 items-center justify-center rounded-lg px-2 py-1 font-mono text-sm font-extrabold tabular-nums ${col.badgeBg}`}
+            className={`inline-flex min-w-[2rem] shrink-0 items-center justify-center rounded-lg px-2 py-1 font-mono text-sm font-extrabold tabular-nums shadow-2xs ${col.badgeBg}`}
           >
             {orders.length}
           </span>
@@ -329,11 +329,11 @@ function TvOrderColumn({
         {hasOverflow && (
           <div
             data-testid={`tv-column-overflow-${col.key}`}
-            className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-saffron/45 bg-saffron/15 px-2.5 py-1.5 text-xs text-saffron"
+            className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-ember/30 bg-white/90 px-2.5 py-1.5 text-xs text-ember shadow-2xs"
           >
             <div className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-bold">
-              <BellRing className="h-3.5 w-3.5 shrink-0 animate-pulse text-saffron" />
-              <Layers className="h-3.5 w-3.5 shrink-0 text-saffron/90" />
+              <BellRing className="h-3.5 w-3.5 shrink-0 animate-pulse text-ember" />
+              <Layers className="h-3.5 w-3.5 shrink-0 text-ember/80" />
               <span className="truncate">
                 +{overflowCount} more · Page {safePageIndex + 1}/{totalPages} · Auto 5s
               </span>
@@ -345,7 +345,7 @@ function TvOrderColumn({
                 type="button"
                 aria-label={`Previous ${col.title} page`}
                 onClick={() => setPageIndex((prev) => (prev - 1 + totalPages) % totalPages)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-black/35 text-saffron transition hover:bg-black/60 active:scale-95 cursor-pointer"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-cream-deep text-char transition hover:bg-ember hover:text-cream active:scale-95 cursor-pointer"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -358,8 +358,8 @@ function TvOrderColumn({
                     onClick={() => setPageIndex(idx)}
                     className={`h-2 rounded-full transition-all cursor-pointer ${
                       idx === safePageIndex
-                        ? 'w-4 bg-saffron'
-                        : 'w-2 bg-saffron/35 hover:bg-saffron/60'
+                        ? 'w-4 bg-ember'
+                        : 'w-2 bg-border-warm hover:bg-ember/50'
                     }`}
                   />
                 ))}
@@ -368,7 +368,7 @@ function TvOrderColumn({
                 type="button"
                 aria-label={`Next ${col.title} page`}
                 onClick={() => setPageIndex((prev) => (prev + 1) % totalPages)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-black/35 text-saffron transition hover:bg-black/60 active:scale-95 cursor-pointer"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-cream-deep text-char transition hover:bg-ember hover:text-cream active:scale-95 cursor-pointer"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -383,11 +383,11 @@ function TvOrderColumn({
         className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3 py-2.5"
       >
         {visibleOrders.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-4 text-center">
-            <p className="font-display text-base font-bold tracking-wide text-cream/40 uppercase">
+          <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border-warm bg-cream/60 px-4 text-center">
+            <p className="font-display text-base font-bold tracking-wide text-smoke/70 uppercase">
               No Active Orders
             </p>
-            <p className="mt-1 font-mono text-[11px] text-cream/30">
+            <p className="mt-1 font-mono text-[11px] text-smoke/60">
               Updates automatically
             </p>
           </div>
@@ -626,24 +626,30 @@ export function TvOrderBoard({
   return (
     <div
       data-testid="tv-board-root"
-      className="flex h-screen w-screen flex-col overflow-hidden bg-[#0F0B0A] text-cream select-none"
+      className="flex h-screen w-screen flex-col overflow-hidden bg-cream text-char select-none"
     >
-      {/* Top Bar */}
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#17110F]/95 px-4 py-2.5 backdrop-blur-md lg:px-6">
+      {/* Top Bar — Branded Star Kebab Storefront Theme */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-warm bg-white/95 px-4 py-2.5 shadow-2xs backdrop-blur-md lg:px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ember text-white shadow-md shadow-ember/30">
-            <Tv className="h-5 w-5" />
-          </div>
+          <Image
+            src="/images/logo-transparent.png"
+            alt={`${data.store.name} logo`}
+            width={76}
+            height={50}
+            sizes="76px"
+            priority
+            className="h-10 w-auto shrink-0 object-contain"
+          />
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="font-display text-xl leading-none font-extrabold tracking-wide text-white uppercase lg:text-2xl">
+              <h1 className="font-display text-xl leading-none font-extrabold tracking-wide text-char uppercase lg:text-2xl">
                 {data.store.name}
               </h1>
-              <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider text-saffron uppercase">
+              <span className="rounded-md bg-ember/10 px-2 py-0.5 font-mono text-[11px] font-bold tracking-wider text-ember uppercase">
                 {data.deviceName}
               </span>
             </div>
-            <p className="mt-0.5 font-mono text-[11px] text-cream/60">
+            <p className="mt-0.5 font-mono text-[11px] text-smoke">
               Live Order Status · {data.counts.total}{' '}
               {data.counts.total === 1 ? 'Active Order' : 'Active Orders'}
             </p>
@@ -655,13 +661,13 @@ export function TvOrderBoard({
           <div
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold ${
               !isReconnecting
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                ? 'border-herb/35 bg-herb/10 text-herb'
+                : 'border-amber-400/60 bg-amber-50 text-amber-800'
             }`}
           >
             {!isReconnecting ? (
               <>
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                <span className="h-2 w-2 animate-pulse rounded-full bg-herb" />
                 <Wifi className="h-3.5 w-3.5" />
                 <span>LIVE</span>
               </>
@@ -674,8 +680,8 @@ export function TvOrderBoard({
           </div>
 
           {/* Digital Clock */}
-          <div className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/40 px-3 py-1.5 font-mono text-sm font-bold text-cream tabular-nums">
-            <Clock className="h-4 w-4 text-saffron" />
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-cream px-3 py-1.5 font-mono text-sm font-bold text-char tabular-nums">
+            <Clock className="h-4 w-4 text-ember" />
             <span>{formatClock(nowMs, data.store.timezone)}</span>
           </div>
 
@@ -684,7 +690,7 @@ export function TvOrderBoard({
             type="button"
             onClick={toggleFullscreen}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            className="inline-flex rounded-xl border border-white/10 bg-white/5 p-2 text-cream/80 transition hover:bg-white/10 hover:text-white cursor-pointer"
+            className="inline-flex rounded-xl border border-border-warm bg-cream p-2 text-char transition hover:bg-cream-deep cursor-pointer"
           >
             {isFullscreen ? (
               <Minimize2 className="h-4 w-4" />
@@ -699,7 +705,7 @@ export function TvOrderBoard({
       {pollFailing && (
         <div
           role="status"
-          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/15 px-4 py-1 font-mono text-xs font-semibold text-amber-200"
+          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-300 bg-amber-50 px-4 py-1 font-mono text-xs font-semibold text-amber-900"
         >
           <WifiOff className="h-3.5 w-3.5" />
           <span>Reconnecting… Displaying last synced orders while retrying automatically.</span>
