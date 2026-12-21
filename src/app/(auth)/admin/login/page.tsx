@@ -1,7 +1,7 @@
 import Image from 'next/image';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getStaffActor } from '@/lib/auth';
+import { SITE_URL } from '@/lib/seo';
 import { checkDeviceLockoutStatus } from '@/lib/device-lockout';
 import { formatLockoutDuration } from '@/lib/security-policy';
 import { AdminLoginForm } from '@/components/auth/AdminLoginForm';
@@ -31,6 +31,8 @@ export default async function AdminLoginPage() {
       }
     : null;
 
+  const storefrontUrl = process.env.NODE_ENV === 'production' ? SITE_URL : '/';
+
   return (
     <main className="min-h-screen bg-char text-cream flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
       <div
@@ -43,12 +45,12 @@ export default async function AdminLoginPage() {
 
       <div className="relative z-10 w-full max-w-md">
         <div className="text-center mb-6">
-          <Link
-            href="/"
+          <a
+            href={storefrontUrl}
             className="inline-flex items-center gap-2 text-saffron hover:text-cream text-xs uppercase tracking-widest font-semibold mb-3 transition-colors"
           >
             ← Back to Star Kebab Storefront
-          </Link>
+          </a>
           <div className="flex flex-col items-center justify-center gap-2">
             <Image
               src="/images/logo-transparent.png"

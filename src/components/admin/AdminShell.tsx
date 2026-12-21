@@ -33,6 +33,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ModuleDef } from '@/config/modules';
+import { SITE_URL } from '@/lib/seo';
 import { adminLogoutAction } from '@/modules/admin/actions';
 import { cn } from '@/lib/utils';
 
@@ -89,6 +90,8 @@ export function AdminShell({
     group,
     items: modules.filter((m) => m.group === group),
   })).filter((g) => g.items.length > 0);
+
+  const storefrontUrl = process.env.NODE_ENV === 'production' ? SITE_URL : '/';
 
   const handleLogout = () => {
     startTransition(async () => {
@@ -184,13 +187,13 @@ export function AdminShell({
       {/* Quick launch & Logout */}
       <div className="border-t border-char-soft p-3 space-y-2">
         <div className="grid grid-cols-3 gap-1.5">
-          <Link
-            href="/"
+          <a
+            href={storefrontUrl}
             className="flex flex-col items-center justify-center rounded-lg bg-char-soft px-2 py-2 text-[11px] font-medium text-cream/85 transition hover:bg-ember/25 hover:text-cream"
           >
             <Store className="mb-1 h-3.5 w-3.5 text-saffron" />
             Store
-          </Link>
+          </a>
           <Link
             href="/till"
             className="flex flex-col items-center justify-center rounded-lg bg-char-soft px-2 py-2 text-[11px] font-medium text-cream/85 transition hover:bg-ember/25 hover:text-cream"
@@ -287,9 +290,9 @@ export function AdminShell({
               © {new Date().getFullYear()} Star Kebab House Gungahlin · Admin Portal
             </span>
             <div className="flex items-center gap-4">
-              <Link href="/" className="hover:text-ember transition">
+              <a href={storefrontUrl} className="hover:text-ember transition">
                 Storefront
-              </Link>
+              </a>
               <Link href="/till" className="hover:text-ember transition">
                 Till / POS
               </Link>
