@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { expect, test } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
+import { loginStaffForKds } from './helpers/auth';
 
 const db = new PrismaClient();
 
@@ -72,12 +73,8 @@ test.describe('Phase 1: Station Routing Fix + Lunch Boxes Tab + Visible Homemade
       expect(station?.autoComplete, `${slug} station autoComplete`).toBe(expected.autoComplete);
     }
 
-    // 2. Log in as admin and verify Lunch Boxes tab appears on /station/all
-    await page.goto('/admin/login');
-    await page.locator('#admin-email').fill('admin@starkebab.com.au');
-    await page.locator('#admin-password').fill('StarAdmin123!');
-    await page.getByRole('button', { name: /Sign In to Admin Portal/i }).click();
-    await expect(page).toHaveURL(/\/admin$/, { timeout: 45000 });
+    // 2. Log in as staff and verify Lunch Boxes tab appears on /station/all
+    await loginStaffForKds(page);
 
     await page.goto('/station/all');
     const lunchBoxTab = page.locator('a[href="/station/lunch-box"]');
@@ -95,6 +92,11 @@ test.describe('Phase 1: Station Routing Fix + Lunch Boxes Tab + Visible Homemade
         await expect(card).toBeVisible({ timeout: 20000 });
         await card.click();
         await page.getByRole('button', { name: /Add to Order/i }).click();
+        const mealDismiss = page.getByRole('button', { name: /No Thanks/i });
+        if (await mealDismiss.isVisible({ timeout: 2500 }).catch(() => false)) {
+          await mealDismiss.click();
+          await expect(page.getByTestId('make-it-a-meal-modal')).toBeHidden({ timeout: 5000 });
+        }
         const closeBasket = page.getByRole('button', { name: 'Close basket' });
         if (await closeBasket.isVisible().catch(() => false)) {
           await closeBasket.click();
@@ -109,15 +111,18 @@ test.describe('Phase 1: Station Routing Fix + Lunch Boxes Tab + Visible Homemade
 
       await page.goto('/checkout');
       await page.getByRole('button', { name: /Pickup \(Free\)/i }).click();
-      await page.getByPlaceholder('Charlotte Taylor').fill('Phase1 Routing Test');
+      await page.getByPlaceholder('Your full name').fill('Phase1 Routing Test');
       await page.getByPlaceholder('0412 345 678').fill('0412 345 678');
-      await page.getByPlaceholder('charlotte.taylor@example.com.au').fill('phase1-test@starkebab.com.au');
+      await page.getByPlaceholder('you@example.com.au').fill('phase1-test@starkebab.com.au');
 
-      // Prefer Pay on Pickup if available, otherwise standard submit
-      const payOnPickupBtn = page.getByRole('button', { name: /Pay on Pickup/i });
-      if (await payOnPickupBtn.isVisible().catch(() => false)) {
-        await payOnPickupBtn.click();
+      // Advance to Step 2 (Payment), select Pay on Pickup, then submit
+      const continueBtn = page.getByRole('button', { name: /Proceed to Payment|Continue to Payment/i });
+      if (await continueBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+        await continueBtn.click();
       }
+      const payOnPickupBtn = page.getByRole('radio', { name: /Pay on Pickup/i }).first();
+      await expect(payOnPickupBtn).toBeVisible({ timeout: 15000 });
+      await payOnPickupBtn.click();
       await page.getByRole('button', { name: /Place Order/i }).click();
       await expect(page).toHaveURL(/\/order\/ord_/, { timeout: 45000 });
 

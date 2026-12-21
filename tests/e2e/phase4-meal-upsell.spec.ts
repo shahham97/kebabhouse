@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { adminUrl, loginAdminPortal } from './helpers/auth';
 
 test.describe('Phase 4: Admin-Configurable "Make It a Meal?" Cart Pop-up', () => {
   test('Storefront: adding an eligible item triggers Make It a Meal pop-up, adding from pop-up does not re-trigger, and beverages do not trigger', async ({
@@ -50,13 +51,9 @@ test.describe('Phase 4: Admin-Configurable "Make It a Meal?" Cart Pop-up', () =>
   test('Admin Portal: /admin/deals Make-a-Meal Pop-up tab displays settings and seeded options', async ({
     page,
   }) => {
-    await page.goto('/admin/login');
-    await page.locator('#admin-email').fill('admin@starkebab.com.au');
-    await page.locator('#admin-password').fill('StarAdmin123!');
-    await page.getByRole('button', { name: /Sign In to Admin Portal/i }).click();
-    await expect(page).toHaveURL(/\/admin$/, { timeout: 45000 });
+    await loginAdminPortal(page);
 
-    await page.goto('/admin/deals?tab=meal-popup');
+    await page.goto(adminUrl('deals?tab=meal-popup'));
     const manager = page.getByTestId('meal-upsell-manager');
     await expect(manager).toBeVisible({ timeout: 15000 });
     await expect(manager).toContainText(/Make-It-a-Meal Cart Pop-up Settings/i);

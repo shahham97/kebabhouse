@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { expect, test } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
+import { adminUrl, loginAdminPortal, loginStaffForKds } from './helpers/auth';
 
 const RUN_ID = Date.now();
 const SQ_SECRET = `e2e_sq_secret_${RUN_ID}`;
@@ -69,14 +70,10 @@ test.describe('Phase 5 — Uber Eats & DoorDash Unified Delivery Integrations', 
     request,
   }) => {
     // 1. Sign in to Admin Portal
-    await page.goto('/admin/login');
-    await page.locator('#admin-email').fill('admin@starkebab.com.au');
-    await page.locator('#admin-password').fill('StarAdmin123!');
-    await page.getByRole('button', { name: /Sign In to Admin Portal/i }).click();
-    await expect(page).toHaveURL(/\/admin$/, { timeout: 45000 });
+    await loginAdminPortal(page);
 
     // 2. Open Delivery Integrations page
-    await page.goto('/admin/integrations');
+    await page.goto(adminUrl('integrations'));
     await expect(
       page.getByRole('heading', { name: /Uber Eats & DoorDash Integrations/i })
     ).toBeVisible();
@@ -224,6 +221,7 @@ test.describe('Phase 5 — Uber Eats & DoorDash Unified Delivery Integrations', 
     expect(ddJson.deduplicated).toBe(false);
 
     // 9. Verify both orders appear on /station/all with prominent UBER EATS & DOORDASH badges
+    await loginStaffForKds(page);
     await page.goto('/station/all');
     await expect(page.getByText(`UBER EATS · ${UBER_DISPLAY_ID}`).first()).toBeVisible({
       timeout: 20000,

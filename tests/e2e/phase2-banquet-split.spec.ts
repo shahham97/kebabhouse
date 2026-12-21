@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { expect, test } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
+import { loginStaffForKds } from './helpers/auth';
 
 const db = new PrismaClient();
 
@@ -85,17 +86,24 @@ test.describe('Phase 2: Banquet pp Pricing, Safe Guest Input & Multi-Station KDS
 
       // 2. Place Pickup Order
       await page.goto('/checkout');
+      const checkoutPromoClose = page.getByRole('button', { name: /Continue to Checkout/i });
+      if (await checkoutPromoClose.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await checkoutPromoClose.click();
+      }
       await page.getByRole('button', { name: /Pickup \(Free\)/i }).click();
-      await page.getByPlaceholder('Charlotte Taylor').fill('Phase2 Banquet Test');
+      await page.getByPlaceholder('Your full name').fill('Phase2 Banquet Test');
       await page.getByPlaceholder('0412 345 678').fill('0412 345 678');
       await page
-        .getByPlaceholder('charlotte.taylor@example.com.au')
+        .getByPlaceholder('you@example.com.au')
         .fill('phase2-banquet@starkebab.com.au');
 
-      const payOnPickupBtn = page.getByRole('button', { name: /Pay on Pickup/i });
-      if (await payOnPickupBtn.isVisible().catch(() => false)) {
-        await payOnPickupBtn.click();
+      const proceedBtn = page.getByRole('button', { name: /Proceed to Payment|Continue to Payment/i });
+      if (await proceedBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+        await proceedBtn.click();
       }
+      const payOnPickupBtn = page.getByRole('radio', { name: /Pay on Pickup/i }).first();
+      await expect(payOnPickupBtn).toBeVisible({ timeout: 15000 });
+      await payOnPickupBtn.click();
       await page.getByRole('button', { name: /Place Order/i }).click();
       await expect(page).toHaveURL(/\/order\/ord_/, { timeout: 45000 });
 
@@ -141,11 +149,7 @@ test.describe('Phase 2: Banquet pp Pricing, Safe Guest Input & Multi-Station KDS
       expect(fryerLines.some((l) => !l.isImplicit && l.quantity === 8)).toBe(true);
 
       // 4. Verify KDS screens render the split lines with FROM & INCLUDED badges
-      await page.goto('/admin/login');
-      await page.locator('#admin-email').fill('admin@starkebab.com.au');
-      await page.locator('#admin-password').fill('StarAdmin123!');
-      await page.getByRole('button', { name: /Sign In to Admin Portal/i }).click();
-      await expect(page).toHaveURL(/\/admin$/, { timeout: 45000 });
+      await loginStaffForKds(page);
 
       await page.goto('/station/grill');
       await expect(page.getByText(order.number).first()).toBeVisible({ timeout: 20000 });
