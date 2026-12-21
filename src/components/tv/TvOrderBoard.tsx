@@ -2,10 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BellRing,
   Bike,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Globe,
+  Layers,
   Maximize2,
   Minimize2,
   ShoppingBag,
@@ -16,7 +20,6 @@ import {
 } from 'lucide-react';
 import {
   getExternalPlatformBrand,
-  truncateOrderItems,
   type TvBoardData,
   type TvColumnKey,
   type TvOrderDTO,
@@ -80,6 +83,10 @@ const COLUMNS: ColumnConfig[] = [
 const SSE_HEARTBEAT_TIMEOUT_MS = 45_000;
 const SNAPSHOT_POLL_INTERVAL_MS = 8_000;
 const FAILURE_RELOAD_THRESHOLD_MS = 120_000;
+const AUTO_ROTATE_INTERVAL_MS = 5_000;
+const ROW_HEIGHT_PX = 64;
+const ROW_GAP_PX = 8;
+const BODY_PADDING_Y_PX = 20;
 const SSE_ORDER_EVENTS = [
   'order.created',
   'order.updated',
@@ -89,51 +96,36 @@ const SSE_ORDER_EVENTS = [
   'order.fired',
 ] as const;
 
-function getElapsedMinutes(isoDate: string, nowMs: number): number {
-  const diff = Math.max(0, nowMs - new Date(isoDate).getTime());
-  return Math.floor(diff / 60_000);
-}
-
-function getAgeBadgeClasses(minutes: number): string {
-  if (minutes >= 20) {
-    return 'border-red-500/50 bg-red-500/25 text-red-200';
-  }
-  if (minutes >= 10) {
-    return 'border-amber-400/50 bg-amber-500/20 text-amber-200';
-  }
-  return 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200';
-}
-
 function getStatusMeta(status: string): {
   label: string;
-  stripClass: string;
+  pillClass: string;
   cardBorderClass: string;
 } {
   switch (status) {
     case 'READY':
       return {
         label: 'READY',
-        stripClass: 'bg-[#06C167] text-white',
-        cardBorderClass: 'border-emerald-500/60 bg-[#14221B]',
+        pillClass: 'bg-[#06C167] text-white shadow-sm shadow-emerald-500/30',
+        cardBorderClass: 'border-emerald-500/60 bg-[#13241B]',
       };
     case 'PREPARING':
       return {
         label: 'PREPARING',
-        stripClass: 'bg-ember text-white',
-        cardBorderClass: 'border-ember/45 bg-[#1D1513]',
+        pillClass: 'bg-ember text-white',
+        cardBorderClass: 'border-ember/45 bg-[#1F1512]',
       };
     case 'IN_KITCHEN':
       return {
         label: 'IN KITCHEN',
-        stripClass: 'bg-amber-500 text-char',
-        cardBorderClass: 'border-amber-500/40 bg-[#1C1612]',
+        pillClass: 'bg-amber-500 text-char',
+        cardBorderClass: 'border-amber-500/40 bg-[#1D1711]',
       };
     case 'PLACED':
     default:
       return {
         label: 'NEW',
-        stripClass: 'bg-sky-500 text-white',
-        cardBorderClass: 'border-sky-400/40 bg-[#151A22]',
+        pillClass: 'bg-sky-500 text-white',
+        cardBorderClass: 'border-sky-400/40 bg-[#141A24]',
       };
   }
 }
@@ -162,167 +154,254 @@ function msUntilNext4Am(): number {
   return next.getTime() - now.getTime();
 }
 
-function TvOrderCard({
+function TvCompactOrderRow({
   order,
   columnKey,
-  nowMs,
 }: {
   order: TvOrderDTO;
   columnKey: TvColumnKey;
-  nowMs: number;
 }) {
-  const ageMinutes = getElapsedMinutes(order.sentToKitchenAt ?? order.createdAt, nowMs);
-  const { visible, overflowLabel } = truncateOrderItems(order.items, 3);
   const statusMeta = getStatusMeta(order.status);
   const extBrand = columnKey === 'EXTERNAL' ? getExternalPlatformBrand(order) : null;
 
-  const primaryHeadline =
+  const orderNumberLabel =
     columnKey === 'EXTERNAL' && order.externalDisplayId
       ? order.externalDisplayId
       : order.number;
+
+  const orderNameLabel = order.customerName?.trim() || 'Walk-in';
 
   return (
     <article
       data-testid="tv-order-card"
       data-order-number={order.number}
       data-order-status={order.status}
-      className={`flex h-[210px] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border shadow-lg transition-colors ${statusMeta.cardBorderClass}`}
+      style={{ height: `${ROW_HEIGHT_PX}px` }}
+      className={`flex shrink-0 items-center justify-between gap-3 overflow-hidden rounded-xl border px-3.5 transition-colors ${statusMeta.cardBorderClass}`}
     >
-      {/* 1. Card Header */}
-      <div className="flex items-start justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="truncate font-display text-2xl leading-none font-extrabold tracking-tight text-white tabular-nums">
-              {primaryHeadline}
+      {/* Left: Order Number + Order Name ONLY */}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span
+            data-testid="tv-order-number"
+            className="truncate font-display text-xl leading-none font-extrabold tracking-tight text-white tabular-nums"
+          >
+            {orderNumberLabel}
+          </span>
+
+          {columnKey === 'DINE_IN' && order.tableNumber && (
+            <span className="shrink-0 rounded bg-saffron px-1.5 py-0.5 font-mono text-[10px] font-extrabold uppercase text-char">
+              T{order.tableNumber}
             </span>
+          )}
 
-            {columnKey === 'DINE_IN' && (
-              <span className="shrink-0 rounded-md bg-saffron px-2 py-0.5 font-mono text-xs font-bold uppercase text-char">
-                {order.tableNumber ? `Table ${order.tableNumber}` : 'Dine-In'}
-              </span>
-            )}
+          {columnKey === 'EXTERNAL' && extBrand === 'UBER_EATS' && (
+            <span className="shrink-0 rounded bg-[#06C167] px-1.5 py-0.5 font-mono text-[10px] font-extrabold uppercase text-white">
+              UBER EATS
+            </span>
+          )}
 
-            {columnKey === 'ONLINE' && (
-              <span className="shrink-0 rounded-md bg-sky-500/25 px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-sky-200 ring-1 ring-sky-400/40">
-                Online Delivery
-              </span>
-            )}
+          {columnKey === 'EXTERNAL' && extBrand === 'DOORDASH' && (
+            <span className="shrink-0 rounded bg-[#FF3008] px-1.5 py-0.5 font-mono text-[10px] font-extrabold uppercase text-white">
+              DOORDASH
+            </span>
+          )}
 
-            {columnKey === 'PICKUP' && (
-              <span className="shrink-0 rounded-md bg-ember/30 px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-orange-200 ring-1 ring-ember/50">
-                Pickup
-              </span>
-            )}
-
-            {columnKey === 'EXTERNAL' && extBrand === 'UBER_EATS' && (
-              <span className="shrink-0 rounded-md bg-[#06C167] px-2 py-0.5 font-mono text-[11px] font-extrabold uppercase tracking-wide text-white">
-                UBER EATS
-              </span>
-            )}
-
-            {columnKey === 'EXTERNAL' && extBrand === 'DOORDASH' && (
-              <span className="shrink-0 rounded-md bg-[#FF3008] px-2 py-0.5 font-mono text-[11px] font-extrabold uppercase tracking-wide text-white">
-                DOORDASH
-              </span>
-            )}
-
-            {columnKey === 'EXTERNAL' && extBrand === 'EXTERNAL' && (
-              <span className="shrink-0 rounded-md bg-emerald-600 px-2 py-0.5 font-mono text-[11px] font-extrabold uppercase tracking-wide text-white">
-                PARTNER
-              </span>
-            )}
-          </div>
-
-          <div className="mt-1 flex items-center gap-2 text-xs text-cream/70">
-            <span className="truncate font-medium">{order.customerName || 'Walk-in'}</span>
-            {columnKey === 'EXTERNAL' && order.externalDisplayId && (
-              <span className="shrink-0 font-mono text-[11px] text-cream/50">
-                {order.number}
-              </span>
-            )}
-          </div>
+          {columnKey === 'EXTERNAL' && extBrand === 'EXTERNAL' && (
+            <span className="shrink-0 rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[10px] font-extrabold uppercase text-white">
+              PARTNER
+            </span>
+          )}
         </div>
 
-        <span
-          className={`shrink-0 rounded-lg border px-2 py-1 font-mono text-xs font-bold tabular-nums ${getAgeBadgeClasses(ageMinutes)}`}
+        <p
+          data-testid="tv-order-name"
+          className="mt-1 truncate text-sm leading-none font-semibold text-cream/80"
         >
-          {ageMinutes < 1 ? '<1m' : `${ageMinutes}m`}
-        </span>
+          {orderNameLabel}
+        </p>
       </div>
 
-      {/* 2. Fixed-Height Compact Items Body (max 3 items + continuation ellipsis) */}
-      <div className="flex-1 overflow-hidden px-3.5 py-2">
-        <ul className="space-y-1">
-          {visible.map((item) => (
-            <li
-              key={item.id}
-              className="flex items-baseline gap-1.5 text-sm leading-tight text-cream/95"
-            >
-              <span className="shrink-0 font-mono text-xs font-bold text-saffron tabular-nums">
-                {item.quantity}×
-              </span>
-              <span className="truncate font-medium">
-                {item.productName}
-                {item.variantName &&
-                item.variantName.toLowerCase() !== 'regular' &&
-                item.variantName.toLowerCase() !== 'standard'
-                  ? ` · ${item.variantName}`
-                  : ''}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {overflowLabel && (
-          <p
-            data-testid="tv-order-overflow"
-            className="mt-1 truncate font-mono text-xs font-semibold text-saffron/90"
+      {/* Right: Live Status Pill ONLY */}
+      <span
+        data-testid="tv-order-status-pill"
+        className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 font-mono text-xs font-extrabold tracking-wider uppercase ${statusMeta.pillClass}`}
+      >
+        {order.status === 'READY' && <CheckCircle2 className="h-3.5 w-3.5" />}
+        {statusMeta.label}
+      </span>
+    </article>
+  );
+}
+
+function TvOrderColumn({
+  col,
+  orders,
+}: {
+  col: ColumnConfig;
+  orders: TvOrderDTO[];
+}) {
+  const Icon = col.icon;
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [pageSize, setPageSize] = useState<number>(12);
+  const [pageIndex, setPageIndex] = useState<number>(0);
+
+  // Dynamically measure how many fixed-height rows fit inside the column without overflow
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+
+    const recalc = () => {
+      const availableHeight = Math.max(0, el.clientHeight - BODY_PADDING_Y_PX);
+      const fit = Math.max(1, Math.floor((availableHeight + ROW_GAP_PX) / (ROW_HEIGHT_PX + ROW_GAP_PX)));
+      setPageSize(fit);
+    };
+
+    recalc();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(recalc);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+
+    window.addEventListener('resize', recalc);
+    return () => window.removeEventListener('resize', recalc);
+  }, []);
+
+  const totalPages = Math.max(1, Math.ceil(orders.length / pageSize));
+  const safePageIndex = pageIndex % totalPages;
+
+  // Reset pageIndex when orders shrink so we never sit on an empty page
+  useEffect(() => {
+    if (pageIndex >= totalPages) {
+      setPageIndex(0);
+    }
+  }, [pageIndex, totalPages]);
+
+  // Auto-rotate overflowing column every 5 seconds
+  useEffect(() => {
+    if (totalPages <= 1) return;
+    const id = setInterval(() => {
+      setPageIndex((prev) => (prev + 1) % totalPages);
+    }, AUTO_ROTATE_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [totalPages]);
+
+  const startIdx = safePageIndex * pageSize;
+  const visibleOrders = orders.slice(startIdx, startIdx + pageSize);
+  const overflowCount = Math.max(0, orders.length - pageSize);
+  const hasOverflow = totalPages > 1;
+
+  return (
+    <section
+      data-testid={`tv-column-${col.key}`}
+      data-page-index={safePageIndex}
+      data-total-pages={totalPages}
+      aria-label={col.title}
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#16100E]"
+    >
+      {/* Column Header */}
+      <div className={`relative shrink-0 border-b px-3.5 py-2.5 ${col.headerBg}`}>
+        <div className={`absolute inset-x-0 top-0 h-1 ${col.accentBar}`} />
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <Icon className="h-5 w-5 shrink-0 text-white" />
+            <div className="min-w-0">
+              <h2 className="truncate font-display text-lg leading-none font-extrabold tracking-wide text-white uppercase lg:text-xl">
+                {col.title}
+              </h2>
+              <p className="mt-0.5 font-mono text-[10px] text-cream/65">
+                {col.subtitle}
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`inline-flex min-w-[2rem] shrink-0 items-center justify-center rounded-lg px-2 py-1 font-mono text-sm font-extrabold tabular-nums ${col.badgeBg}`}
           >
-            {overflowLabel}
-          </p>
-        )}
-      </div>
+            {orders.length}
+          </span>
+        </div>
 
-      {/* 3. Live Status Footer + Station Progress Pills */}
-      <div className="flex items-center justify-between gap-2 border-t border-white/10 bg-black/35 px-3 py-2">
-        <span
-          data-testid="tv-order-status-pill"
-          className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 font-mono text-xs font-extrabold tracking-wider uppercase ${statusMeta.stripClass}`}
-        >
-          {order.status === 'READY' && <CheckCircle2 className="h-3.5 w-3.5" />}
-          {statusMeta.label}
-        </span>
-
-        {order.tickets.length > 0 && (
-          <div className="flex min-w-0 items-center justify-end gap-1 overflow-hidden">
-            {order.tickets.slice(0, 3).map((ticket) => {
-              const isReady = ticket.status === 'READY';
-              const isPrep = ticket.status === 'PREPARING';
-              const pillClass = isReady
-                ? 'border-emerald-400/40 bg-emerald-500/20 text-emerald-200'
-                : isPrep
-                  ? 'border-amber-400/40 bg-amber-500/20 text-amber-200'
-                  : 'border-white/15 bg-white/5 text-cream/70';
-
-              return (
-                <span
-                  key={ticket.id}
-                  className={`inline-flex max-w-[92px] items-center gap-1 truncate rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${pillClass}`}
-                  title={`${ticket.stationName}: ${ticket.status}`}
-                >
-                  <span className="truncate">{ticket.stationName}</span>
-                  <span aria-hidden="true">{isReady ? '✓' : isPrep ? '⏳' : '•'}</span>
-                </span>
-              );
-            })}
-            {order.tickets.length > 3 && (
-              <span className="font-mono text-[10px] text-cream/60">
-                +{order.tickets.length - 3}
+        {/* Overflow Auto-Rotation Notification Bar (shown ONLY when column exceeds viewport capacity) */}
+        {hasOverflow && (
+          <div
+            data-testid={`tv-column-overflow-${col.key}`}
+            className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-saffron/45 bg-saffron/15 px-2.5 py-1.5 text-xs text-saffron"
+          >
+            <div className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-bold">
+              <BellRing className="h-3.5 w-3.5 shrink-0 animate-pulse text-saffron" />
+              <Layers className="h-3.5 w-3.5 shrink-0 text-saffron/90" />
+              <span className="truncate">
+                +{overflowCount} more · Page {safePageIndex + 1}/{totalPages} · Auto 5s
               </span>
-            )}
+            </div>
+
+            {/* Touch-friendly manual page controls */}
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                aria-label={`Previous ${col.title} page`}
+                onClick={() => setPageIndex((prev) => (prev - 1 + totalPages) % totalPages)}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-black/35 text-saffron transition hover:bg-black/60 active:scale-95 cursor-pointer"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <div className="flex items-center gap-1 px-0.5">
+                {Array.from({ length: totalPages }, (_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    aria-label={`Go to ${col.title} page ${idx + 1}`}
+                    onClick={() => setPageIndex(idx)}
+                    className={`h-2 rounded-full transition-all cursor-pointer ${
+                      idx === safePageIndex
+                        ? 'w-4 bg-saffron'
+                        : 'w-2 bg-saffron/35 hover:bg-saffron/60'
+                    }`}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                aria-label={`Next ${col.title} page`}
+                onClick={() => setPageIndex((prev) => (prev + 1) % totalPages)}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-black/35 text-saffron transition hover:bg-black/60 active:scale-95 cursor-pointer"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         )}
       </div>
-    </article>
+
+      {/* Column Body (Strictly locked inside viewport — zero scroll drag-out) */}
+      <div
+        ref={bodyRef}
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3 py-2.5"
+      >
+        {visibleOrders.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-4 text-center">
+            <p className="font-display text-base font-bold tracking-wide text-cream/40 uppercase">
+              No Active Orders
+            </p>
+            <p className="mt-1 font-mono text-[11px] text-cream/30">
+              Updates automatically
+            </p>
+          </div>
+        ) : (
+          visibleOrders.map((order) => (
+            <TvCompactOrderRow
+              key={order.id}
+              order={order}
+              columnKey={col.key}
+            />
+          ))
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -342,7 +421,7 @@ export function TvOrderBoard({
   const firstFailureAtRef = useRef<number | null>(null);
   const lastSseActivityRef = useRef<number>(Date.now());
 
-  // Live clock + elapsed age tick every 1 second
+  // Live clock tick every 1 second
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1_000);
     return () => clearInterval(id);
@@ -545,30 +624,33 @@ export function TvOrderBoard({
   const isReconnecting = pollFailing || !sseConnected;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0F0B0A] text-cream selection:bg-saffron/30">
+    <div
+      data-testid="tv-board-root"
+      className="flex h-screen w-screen flex-col overflow-hidden bg-[#0F0B0A] text-cream select-none"
+    >
       {/* Top Bar */}
-      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#17110F]/95 px-4 py-3 backdrop-blur-md lg:px-6">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#17110F]/95 px-4 py-2.5 backdrop-blur-md lg:px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-ember text-white shadow-md shadow-ember/30">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ember text-white shadow-md shadow-ember/30">
             <Tv className="h-5 w-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="font-display text-2xl leading-none font-extrabold tracking-wide text-white uppercase">
+              <h1 className="font-display text-xl leading-none font-extrabold tracking-wide text-white uppercase lg:text-2xl">
                 {data.store.name}
               </h1>
               <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider text-saffron uppercase">
                 {data.deviceName}
               </span>
             </div>
-            <p className="mt-0.5 font-mono text-xs text-cream/60">
-              Live 4-Column Order Board · {data.counts.total}{' '}
+            <p className="mt-0.5 font-mono text-[11px] text-cream/60">
+              Live Order Status · {data.counts.total}{' '}
               {data.counts.total === 1 ? 'Active Order' : 'Active Orders'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {/* Connection Status */}
           <div
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-bold ${
@@ -602,7 +684,7 @@ export function TvOrderBoard({
             type="button"
             onClick={toggleFullscreen}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            className="hidden rounded-xl border border-white/10 bg-white/5 p-2 text-cream/80 transition hover:bg-white/10 hover:text-white sm:inline-flex"
+            className="inline-flex rounded-xl border border-white/10 bg-white/5 p-2 text-cream/80 transition hover:bg-white/10 hover:text-white cursor-pointer"
           >
             {isFullscreen ? (
               <Minimize2 className="h-4 w-4" />
@@ -613,79 +695,27 @@ export function TvOrderBoard({
         </div>
       </header>
 
-      {/* Non-intrusive Reconnecting Banner (shown when poll fails) */}
+      {/* Non-intrusive Reconnecting Banner */}
       {pollFailing && (
         <div
           role="status"
-          className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/15 px-4 py-1.5 font-mono text-xs font-semibold text-amber-200"
+          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-500/15 px-4 py-1 font-mono text-xs font-semibold text-amber-200"
         >
           <WifiOff className="h-3.5 w-3.5" />
           <span>Reconnecting… Displaying last synced orders while retrying automatically.</span>
         </div>
       )}
 
-      {/* 4-Column Responsive Order Grid */}
-      <main className="flex-1 p-4 lg:p-5">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {COLUMNS.map((col) => {
-            const Icon = col.icon;
-            const colOrders = data.columns[col.key];
-
-            return (
-              <section
-                key={col.key}
-                data-testid={`tv-column-${col.key}`}
-                aria-label={col.title}
-                className="flex min-h-[calc(100vh-110px)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#16100E]"
-              >
-                {/* Column Header */}
-                <div className={`relative border-b px-4 py-3 ${col.headerBg}`}>
-                  <div className={`absolute inset-x-0 top-0 h-1 ${col.accentBar}`} />
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Icon className="h-5 w-5 shrink-0 text-white" />
-                      <div className="min-w-0">
-                        <h2 className="truncate font-display text-xl leading-none font-extrabold tracking-wide text-white uppercase">
-                          {col.title}
-                        </h2>
-                        <p className="mt-0.5 font-mono text-[11px] text-cream/65">
-                          {col.subtitle}
-                        </p>
-                      </div>
-                    </div>
-                    <span
-                      className={`inline-flex min-w-[2rem] shrink-0 items-center justify-center rounded-lg px-2 py-1 font-mono text-sm font-extrabold tabular-nums ${col.badgeBg}`}
-                    >
-                      {colOrders.length}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Column Cards */}
-                <div className="flex flex-1 flex-col gap-3 p-3">
-                  {colOrders.length === 0 ? (
-                    <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-4 py-12 text-center">
-                      <p className="font-display text-lg font-bold tracking-wide text-cream/40 uppercase">
-                        No Active Orders
-                      </p>
-                      <p className="mt-1 font-mono text-xs text-cream/30">
-                        New orders appear automatically
-                      </p>
-                    </div>
-                  ) : (
-                    colOrders.map((order) => (
-                      <TvOrderCard
-                        key={order.id}
-                        order={order}
-                        columnKey={col.key}
-                        nowMs={nowMs}
-                      />
-                    ))
-                  )}
-                </div>
-              </section>
-            );
-          })}
+      {/* 4-Column Viewport-Locked Responsive Grid */}
+      <main className="min-h-0 flex-1 overflow-hidden p-3 lg:p-4">
+        <div className="grid h-full min-h-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {COLUMNS.map((col) => (
+            <TvOrderColumn
+              key={col.key}
+              col={col}
+              orders={data.columns[col.key]}
+            />
+          ))}
         </div>
       </main>
     </div>

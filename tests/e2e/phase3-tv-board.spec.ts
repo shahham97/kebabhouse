@@ -197,20 +197,31 @@ test.describe('Phase 3: Dedicated 4-Column Big-Screen TV Live Order Board', () =
         colExternal.getByRole('heading', { name: 'UBER EATS & DOORDASH' })
       ).toBeVisible();
 
-      // Verify each order is in its exact column
+      // Verify each order is in its exact column with ONLY Order Number, Order Name, and Status (no item details)
       await expect(colDineIn).toContainText(dineInOrder.number);
-      await expect(colDineIn).toContainText('Table 12');
+      await expect(colDineIn).toContainText('Table 12 Guest');
+      await expect(colDineIn).not.toContainText('Mixed Grill Platter');
 
       await expect(colOnline).toContainText(onlineOrder.number);
-      await expect(colOnline).toContainText('Online Delivery');
+      await expect(colOnline).toContainText('Aisha Khan');
+      await expect(colOnline).not.toContainText('Lamb HSP');
 
       await expect(colPickup).toContainText(pickupOrder.number);
-      await expect(colPickup).toContainText('… +3 more items');
+      await expect(colPickup).toContainText('Liam Pickup');
+      await expect(colPickup).not.toContainText('Pickup Kebab Item 1');
 
       await expect(colExternal).toContainText(`UE-${suffix.slice(0, 4)}`);
       await expect(colExternal).toContainText('UBER EATS');
+      await expect(colExternal).not.toContainText('Chicken Kebab Roll');
 
-      // Verify uniform fixed card height across 1-item order and 6-item order
+      // Verify screen does NOT drag out / overflow viewport height
+      const overflowCheck = await page.evaluate(() => ({
+        scrollH: document.documentElement.scrollHeight,
+        innerH: window.innerHeight,
+      }));
+      expect(overflowCheck.scrollH).toBeLessThanOrEqual(overflowCheck.innerH + 2);
+
+      // Verify uniform compact fixed card height across 1-item order and 6-item order
       const dineInCard = page.locator(
         `[data-testid="tv-order-card"][data-order-number="${dineInOrder.number}"]`
       );
@@ -223,7 +234,7 @@ test.describe('Phase 3: Dedicated 4-Column Big-Screen TV Live Order Board', () =
       expect(dineBox).not.toBeNull();
       expect(pickupBox).not.toBeNull();
       expect(Math.abs((dineBox?.height ?? 0) - (pickupBox?.height ?? 0))).toBeLessThanOrEqual(2);
-      expect(pickupBox?.height ?? 0).toBeLessThanOrEqual(216);
+      expect(pickupBox?.height ?? 0).toBeLessThanOrEqual(70);
 
       // 4. Update dineInOrder status to READY in DB and verify live auto-refresh (no manual reload)
       await prisma.stationTicket.updateMany({
@@ -238,6 +249,33 @@ test.describe('Phase 3: Dedicated 4-Column Big-Screen TV Live Order Board', () =
       await expect(dineInCard.getByTestId('tv-order-status-pill')).toHaveText(/READY/i, {
         timeout: 15_000,
       });
+
+      // 5. Verify overflow auto-rotation (5s) + notification icon above column on a shorter viewport
+      const extraIds: string[] = [];
+      for (let i = 1; i <= 5; i++) {
+        const extra = await prisma.order.create({
+          data: {
+            ...makeBaseOrderData(`P${i}`),
+            channel: 'WEB',
+            fulfilment: 'PICKUP',
+            customerName: `Overflow Guest ${i}`,
+            tickets: { create: [{ stationId: station.id, round: 1, status: 'NEW' }] },
+          },
+        });
+        extraIds.push(extra.id);
+        createdOrderIds.push(extra.id);
+      }
+
+      await page.setViewportSize({ width: 1600, height: 420 });
+      await page.reload({ waitUntil: 'networkidle' });
+
+      const overflowBanner = page.getByTestId('tv-column-overflow-PICKUP');
+      await expect(overflowBanner).toBeVisible({ timeout: 10_000 });
+      await expect(overflowBanner).toContainText(/Auto 5s/i);
+      await expect(colPickup).toHaveAttribute('data-page-index', '0');
+
+      // Wait for automatic 5-second rotation to advance to page 1
+      await expect(colPickup).toHaveAttribute('data-page-index', '1', { timeout: 8_500 });
     } finally {
       await context.close();
     }
