@@ -17,12 +17,15 @@ import {
   type OrderStatus,
 } from './state';
 import { releaseStockForOrder, reserveStockForOrder } from '@/modules/inventory/service';
+import { createExpandedRoundTickets } from '@/modules/kitchen/banquet-split';
 import { computeVariantAvailability } from '@/modules/catalog/availability';
 import { computeEffectiveModifierPriceCents } from '@/modules/catalog/modifier-pricing';
 import {
   getActiveRuntimeAutoPromo,
   parseStoreFeatureConfig,
+  type MealUpsellPopupConfig,
 } from '@/lib/store-config';
+import { resolveMealUpsellPriceOverrides } from '@/modules/meal-upsell/pricing';
 import type { Permission } from '@/config/permissions';
 
 export interface CreateOrderItemInput {
@@ -74,7 +77,8 @@ async function resolveAndPriceItems(
   storeId: string,
   defaultStationId: string | null,
   rawItems: CreateOrderItemInput[],
-  inventoryTrackingEnabled = true
+  inventoryTrackingEnabled = true,
+  mealUpsellConfig?: MealUpsellPopupConfig
 ): Promise<{
   pricedInputs: PricingLineInput[];
   maxPrepMinutes: number;
@@ -112,6 +116,11 @@ async function resolveAndPriceItems(
       offerVariantId: { in: variantIds },
     },
   });
+
+  // Load server-validated Make-It-a-Meal upsell price overrides if enabled
+  const mealUpsellOverrides = mealUpsellConfig
+    ? await resolveMealUpsellPriceOverrides(tx, storeId, rawItems, variantMap, mealUpsellConfig)
+    : new Map<string, number>();
 
   // Collect all productIds & categoryIds present in the order to verify upsell triggers server-side
   const presentProductIds = new Set<string>();
@@ -202,6 +211,11 @@ async function resolveAndPriceItems(
       }
     }
 
+    const mealOverride = mealUpsellOverrides.get(v.id);
+    if (mealOverride !== undefined) {
+      effectiveBasePriceCents = Math.min(effectiveBasePriceCents, mealOverride);
+    }
+
     pricedInputs.push({
       productId: v.productId,
       productName: v.product.name,
@@ -232,32 +246,7 @@ export async function createRoundTickets(
   round: number,
   releaseAt: Date
 ): Promise<void> {
-  const items = await tx.orderItem.findMany({ where: { orderId, round } });
-  const stationIds = [...new Set(items.map((i) => i.stationId))];
-  const stations = await tx.station.findMany({ where: { id: { in: stationIds } } });
-  const stationMap = new Map(stations.map((s) => [s.id, s]));
-
-  for (const stationId of stationIds) {
-    const st = stationMap.get(stationId);
-    const autoReady = !!st?.autoComplete;
-    const ticket = await tx.stationTicket.upsert({
-      where: { orderId_stationId_round: { orderId, stationId, round } },
-      update: {},
-      create: {
-        orderId,
-        stationId,
-        round,
-        status: autoReady ? 'READY' : 'NEW',
-        releaseAt,
-        readyAt: autoReady ? new Date() : null,
-      },
-    });
-
-    await tx.orderItem.updateMany({
-      where: { orderId, round, stationId },
-      data: { ticketId: ticket.id },
-    });
-  }
+  await createExpandedRoundTickets(tx, orderId, round, releaseAt);
 }
 
 export async function createOrder(input: CreateOrderInput) {
@@ -322,7 +311,8 @@ export async function createOrder(input: CreateOrderInput) {
       store.id,
       store.defaultStationId,
       input.items,
-      inventoryTrackingEnabled
+      inventoryTrackingEnabled,
+      featureConfig.mealUpsellPopup
     );
 
     // Coupon check

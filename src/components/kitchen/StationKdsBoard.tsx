@@ -54,6 +54,26 @@ function getFulfilmentTag(ticket: KitchenTicketDTO): {
   };
 }
 
+function getExternalPlatformBadge(ticket: KitchenTicketDTO): {
+  label: string;
+  className: string;
+} | null {
+  const src = (ticket.externalProvider || ticket.channel || '').toUpperCase();
+  if (src === 'UBER_EATS') {
+    return {
+      label: 'UBER EATS',
+      className: 'bg-[#06C167] text-char',
+    };
+  }
+  if (src === 'DOORDASH') {
+    return {
+      label: 'DOORDASH',
+      className: 'bg-[#FF3008] text-cream',
+    };
+  }
+  return null;
+}
+
 function getAgeClass(mins: number): string {
   if (mins >= 15) return 'bg-chilli text-cream animate-pulse';
   if (mins >= 8) return 'bg-saffron text-char';
@@ -324,6 +344,7 @@ export function StationKdsBoard({ data, staff }: StationKdsBoardProps) {
             {visibleTickets.map((ticket) => {
               const mins = minutesSince(ticket.releaseAt);
               const tag = getFulfilmentTag(ticket);
+              const platformBadge = getExternalPlatformBadge(ticket);
               const isPreparing = ticket.status === 'PREPARING';
               const isBusy = busyTicketId === ticket.id;
 
@@ -343,6 +364,14 @@ export function StationKdsBoard({ data, staff }: StationKdsBoardProps) {
                         <span className="font-mono text-2xl font-extrabold tracking-tight text-cream tabular-nums">
                           {ticket.orderNumber}
                         </span>
+                        {platformBadge && (
+                          <span
+                            className={`rounded-lg px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide ${platformBadge.className}`}
+                          >
+                            {platformBadge.label}
+                            {ticket.externalDisplayId ? ` · ${ticket.externalDisplayId}` : ''}
+                          </span>
+                        )}
                         <span
                           className={`rounded-lg px-2.5 py-0.5 text-xs font-extrabold uppercase tracking-wide ${tag.className}`}
                         >
@@ -383,8 +412,8 @@ export function StationKdsBoard({ data, staff }: StationKdsBoardProps) {
                     </div>
                   </div>
 
-                  {/* Collect Cash Strip */}
-                  {ticket.isCashToCollect && ticket.cashDueCents > 0 && (
+                  {/* Collect Cash Strip (never shown for prepaid Uber Eats / DoorDash orders) */}
+                  {!platformBadge && ticket.isCashToCollect && ticket.cashDueCents > 0 && (
                     <div className="bg-amber-500/20 border-b border-amber-400/40 px-4 py-1.5 flex items-center justify-between gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">
                       <span className="inline-flex items-center gap-1.5">
                         <Banknote className="h-3.5 w-3.5" />
@@ -427,6 +456,20 @@ export function StationKdsBoard({ data, staff }: StationKdsBoardProps) {
                             <p className="text-xl font-extrabold leading-snug text-cream">
                               {item.productName}
                             </p>
+                            {(item.parentLabel || item.isImplicit) && (
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                {item.parentLabel && (
+                                  <span className="rounded bg-ember/25 border border-ember/40 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-saffron">
+                                    FROM: {item.parentLabel}
+                                  </span>
+                                )}
+                                {item.isImplicit && (
+                                  <span className="rounded bg-cream/15 border border-cream/25 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-cream/85">
+                                    INCLUDED
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             {item.variantName &&
                               item.variantName !== 'Regular' &&
                               item.variantName !== 'Standard' && (

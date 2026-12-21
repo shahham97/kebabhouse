@@ -109,6 +109,7 @@ export function ProductDetailClient({
           idxInGroup += 1;
           list.push({
             optionId: opt.id,
+            groupId: group.id,
             groupName: group.name,
             optionName: opt.name,
             priceDeltaCents: effectiveDelta,
@@ -224,6 +225,7 @@ export function ProductDetailClient({
       {
         variantId: selectedVariant.id,
         productId: product.id,
+        categoryId: product.categoryId,
         productName: product.name,
         variantName: isPerPerson
           ? `${selectedVariant.name} (${formatAUD(selectedVariant.priceCents)}/person)`
@@ -242,17 +244,20 @@ export function ProductDetailClient({
 
     for (const rule of product.upsellRules) {
       if (!selectedUpsellIds.includes(rule.id)) continue;
-      addItem({
-        variantId: rule.offerVariantId,
-        productId: rule.offerProductId,
-        productName: rule.offerProductName,
-        variantName: `${rule.offerVariantName} (${rule.badgeText})`,
-        imageUrl: rule.offerImageUrl,
-        basePriceCents: rule.offerPriceCents,
-        modifiers: [],
-        quantity: 1,
-        notes: `Paired with ${product.name}`,
-      });
+      addItem(
+        {
+          variantId: rule.offerVariantId,
+          productId: rule.offerProductId,
+          productName: rule.offerProductName,
+          variantName: `${rule.offerVariantName} (${rule.badgeText})`,
+          imageUrl: rule.offerImageUrl,
+          basePriceCents: rule.offerPriceCents,
+          modifiers: [],
+          quantity: 1,
+          notes: `Paired with ${product.name}`,
+        },
+        { skipMealPopup: true }
+      );
     }
   }
 

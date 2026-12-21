@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   FileSearch,
+  Plug,
   Settings,
   Store,
   LogOut,
@@ -54,6 +55,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   ShieldCheck,
   ShieldAlert,
   FileSearch,
+  Plug,
   Settings,
 };
 

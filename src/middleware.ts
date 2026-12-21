@@ -24,6 +24,7 @@ const ADMIN_SUBPATHS = new Set([
   '/roles',
   '/security-audit',
   '/audit',
+  '/integrations',
   '/settings',
 ]);
 

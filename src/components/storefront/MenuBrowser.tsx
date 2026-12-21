@@ -265,6 +265,7 @@ const ProductCard = React.memo(function ProductCard({
         for (const opt of defaults.slice(0, g.maxSelect)) {
           defaultMods.push({
             optionId: opt.id,
+            groupId: g.id,
             groupName: g.name,
             optionName: opt.name,
             priceDeltaCents: opt.priceDeltaCents,
@@ -275,6 +276,7 @@ const ProductCard = React.memo(function ProductCard({
         if (firstAvail) {
           defaultMods.push({
             optionId: firstAvail.id,
+            groupId: g.id,
             groupName: g.name,
             optionName: firstAvail.name,
             priceDeltaCents: firstAvail.priceDeltaCents,
@@ -287,6 +289,7 @@ const ProductCard = React.memo(function ProductCard({
       {
         variantId: targetVariant.id,
         productId: product.id,
+        categoryId: product.categoryId,
         productName: product.name,
         variantName: targetVariant.name,
         imageUrl: product.imageUrl,

@@ -1,8 +1,10 @@
 import { redirect } from 'next/navigation';
 import { getStaffActor } from '@/lib/auth';
 import { getAdminCatalog } from '@/modules/admin/queries';
+import { getBanquetComponentsAdminData } from '@/modules/kitchen/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { CatalogWorkspace } from '@/components/admin/CatalogWorkspace';
+import { BanquetComponentsPanel } from '@/components/admin/BanquetComponentsPanel';
 
 export default async function AdminCatalogPage({
   searchParams,
@@ -15,8 +17,9 @@ export default async function AdminCatalogPage({
     return <AccessDenied permission="catalog.manage" />;
   }
 
-  const [data, sp] = await Promise.all([
+  const [data, banquetComponentsData, sp] = await Promise.all([
     getAdminCatalog(actor.storeId),
+    getBanquetComponentsAdminData(actor.storeId),
     searchParams,
   ]);
 
@@ -43,6 +46,8 @@ export default async function AdminCatalogPage({
         modifierGroups={data.modifierGroups}
         initialTab={sp.tab}
       />
+
+      <BanquetComponentsPanel data={banquetComponentsData} />
     </div>
   );
 }

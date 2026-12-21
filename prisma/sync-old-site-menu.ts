@@ -47,7 +47,7 @@ const MENU_DATA: CategorySeed[] = [
     slug: 'kebab-rolls',
     description: 'Served in fresh lavash Turkish bread with your choice of salad and sauce. Add chips & drink for $5.',
     imageUrl: '/images/kebab-wrap.jpg',
-    stationCode: 'grill',
+    stationCode: 'kebab',
     products: [
       {
         name: 'Chicken Kebab Roll',
@@ -109,7 +109,7 @@ const MENU_DATA: CategorySeed[] = [
     slug: 'snack-packs',
     description: 'Served with golden chips, melted cheese, and up to 3 sauces of your choice.',
     imageUrl: '/images/hsp-box.jpg',
-    stationCode: 'fryer',
+    stationCode: 'snack-pack',
     products: [
       {
         name: 'Chicken Snack Pack',
@@ -150,7 +150,7 @@ const MENU_DATA: CategorySeed[] = [
     slug: 'turkish-pides',
     description: 'Hand-stretched stone-baked Turkish pides in Regular and Large sizes.',
     imageUrl: '/images/turkish-pizza.jpg',
-    stationCode: 'oven',
+    stationCode: 'pizza',
     products: [
       { name: 'Spinach & Feta Pide', slug: 'pide-spinach-feta', description: 'Spinach, feta, parsley and tasty cheese (V).', tags: ['halal', 'veg'], isMultiVariant: true, variants: rl(16, 26) },
       { name: 'Turkish Salami Pide', slug: 'pide-turkish-salami', description: 'Turkish salami and tasty cheese.', tags: ['halal'], isMultiVariant: true, variants: rl(16, 26) },
@@ -173,7 +173,7 @@ const MENU_DATA: CategorySeed[] = [
     slug: 'gourmet-pizzas',
     description: 'Oven-baked 100% Halal gourmet pizzas in Regular and Large sizes.',
     imageUrl: '/images/turkish-pizza.jpg',
-    stationCode: 'oven',
+    stationCode: 'pizza',
     products: [
       { name: 'Cheese Pizza', slug: 'pizza-cheese', description: 'Feta & mozzarella blend (V).', tags: ['halal', 'veg'], isMultiVariant: true, variants: rl(16, 20) },
       { name: 'Chicken & Pineapple Pizza', slug: 'pizza-chicken-pineapple', description: 'Chicken, pineapple and tasty cheese.', tags: ['halal'], isMultiVariant: true, variants: rl(16, 26) },
@@ -212,7 +212,7 @@ const MENU_DATA: CategorySeed[] = [
     slug: 'gozleme',
     description: 'Traditional hand-rolled Turkish flatbreads filled and griddled golden in Regular and Large.',
     imageUrl: '/images/turkish-pizza.jpg',
-    stationCode: 'oven',
+    stationCode: 'pizza',
     products: [
       { name: 'Chicken Gozleme', slug: 'gozleme-chicken', description: 'Filled with seasoned chicken and melted cheese.', tags: ['halal'], isMultiVariant: true, variants: rl(16, 26, 10) },
       { name: 'Classic Cheese Gozleme', slug: 'gozleme-classic-cheese', description: 'Filled with melted Turkish cheese blend (V).', tags: ['halal', 'veg'], isMultiVariant: true, variants: rl(16, 26, 10) },
@@ -246,7 +246,7 @@ const MENU_DATA: CategorySeed[] = [
     slug: 'lunch-boxes',
     description: 'Hearty Turkish lunch boxes served with rice, fresh salad and your choice of sauce.',
     imageUrl: '/images/grill-plate.jpg',
-    stationCode: 'grill',
+    stationCode: 'lunch-box',
     products: [
       { name: 'Chicken Lunch Box', slug: 'lunch-box-chicken', description: 'Served with rice, salad and sauce.', tags: ['halal'], isMultiVariant: false, variants: single(22, 8), modifierGroupNames: ['Choice of Sauces (Max 3)'] },
       { name: 'Lamb / Beef Lunch Box', slug: 'lunch-box-lamb-beef', description: 'Served with rice, salad and sauce.', tags: ['halal'], isMultiVariant: false, variants: single(22, 8), modifierGroupNames: ['Choice of Sauces (Max 3)'] },
@@ -289,7 +289,7 @@ const MENU_DATA: CategorySeed[] = [
     slug: 'homemade-dips',
     description: 'House-made traditional Turkish dips prepared fresh daily.',
     imageUrl: '/images/sides-chips.jpg',
-    stationCode: 'counter',
+    stationCode: 'fryer',
     products: [
       { name: 'Cucumber Dip', slug: 'dip-cucumber', description: 'Finely chopped cucumber with yoghurt, garlic & fresh herbs (V, GF).', tags: ['halal', 'veg'], isMultiVariant: false, variants: single(7, 3) },
       { name: 'Hummus Dip', slug: 'dip-hummus', description: 'Chickpeas mixed with tahini, lemon, garlic & Turkish herbs (V, VE, GF).', tags: ['halal', 'veg'], isMultiVariant: false, variants: single(7, 3) },
@@ -334,7 +334,7 @@ const MENU_DATA: CategorySeed[] = [
     slug: 'bread-and-kids',
     description: 'Freshly baked Turkish breads and kids favourites.',
     imageUrl: '/images/turkish-pizza.jpg',
-    stationCode: 'oven',
+    stationCode: 'pizza',
     products: [
       { name: 'Plain Turkish Bread', slug: 'bread-plain', description: 'Freshly baked plain Turkish bread (V).', tags: ['halal', 'veg'], isMultiVariant: false, variants: single(6, 5) },
       { name: 'Chilli Bread', slug: 'bread-chilli', description: 'Baked Turkish bread with spicy chilli glaze (V).', tags: ['halal', 'veg', 'spicy'], spicyLevel: 2, isMultiVariant: false, variants: single(7, 5) },
@@ -428,7 +428,6 @@ async function main() {
   // Load stations by lowercase code
   const stations = await db.station.findMany({ where: { storeId: store.id } });
   const stationByCode = new Map(stations.map((s) => [s.code.toLowerCase(), s.id]));
-  const fallbackStationId = stations[0]?.id ?? null;
 
   // Ensure old-site modifier groups
   const saucesGroup = await ensureModifierGroup(
@@ -490,7 +489,12 @@ async function main() {
 
   for (const [cIdx, catSeed] of MENU_DATA.entries()) {
     keepCategorySlugs.add(catSeed.slug);
-    const stationId = stationByCode.get(catSeed.stationCode) ?? fallbackStationId;
+    const stationId = stationByCode.get(catSeed.stationCode.toLowerCase());
+    if (!stationId) {
+      throw new Error(
+        `Missing station code "${catSeed.stationCode}" for category "${catSeed.slug}". Available codes: ${[...stationByCode.keys()].join(', ')}`
+      );
+    }
 
     const category = await db.category.upsert({
       where: { storeId_slug: { storeId: store.id, slug: catSeed.slug } },
@@ -516,13 +520,15 @@ async function main() {
 
     const syncOneProduct = async (pIdx: number, pSeed: ProductSeed) => {
       keepProductSlugs.add(pSeed.slug);
+      const productStationOverrideId =
+        pSeed.slug === 'kids-chicken-nuggets' ? (stationByCode.get('fryer') ?? null) : null;
 
       const product = await db.product.upsert({
         where: { storeId_slug: { storeId: store.id, slug: pSeed.slug } },
         create: {
           storeId: store.id,
           categoryId: category.id,
-          stationId,
+          stationId: productStationOverrideId,
           name: pSeed.name,
           slug: pSeed.slug,
           description: pSeed.description,
@@ -539,7 +545,7 @@ async function main() {
         },
         update: {
           categoryId: category.id,
-          stationId,
+          stationId: productStationOverrideId,
           name: pSeed.name,
           description: pSeed.description,
           imageUrl: pSeed.imageUrl ?? catSeed.imageUrl,
@@ -561,7 +567,7 @@ async function main() {
             where: { productId_name: { productId: product.id, name: vSeed.name } },
             create: {
               productId: product.id,
-              stationId,
+              stationId: null,
               name: vSeed.name,
               sku,
               priceCents: vSeed.priceCents,
@@ -572,6 +578,7 @@ async function main() {
               sortOrder: vIdx,
             },
             update: {
+              stationId: null,
               priceCents: vSeed.priceCents,
               prepMinutes: vSeed.prepMinutes ?? 8,
               active: true,

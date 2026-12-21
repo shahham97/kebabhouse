@@ -53,6 +53,17 @@ export interface ReceiptSlipDesignConfig {
   autoCutEscPos: boolean;
 }
 
+export interface MealUpsellPopupConfig {
+  enabled: boolean;
+  badgeText: string;
+  title: string;
+  subtitle: string;
+  excludedCategoryIds: string[];
+  excludedProductIds: string[];
+  mealModifierGroupIds: string[];
+  frequency: 'EVERY_ELIGIBLE_ADD' | 'ONCE_PER_SESSION';
+}
+
 export interface StoreFeatureConfig {
   /**
    * When false, isolates & disables the Ingredients/Inventory module, skips all
@@ -60,6 +71,7 @@ export interface StoreFeatureConfig {
    */
   inventoryTrackingEnabled: boolean;
   checkoutPromoPopup: CheckoutPromoPopupConfig;
+  mealUpsellPopup: MealUpsellPopupConfig;
   siteFormat: SiteFormatConfig;
   mailConfig: MailConfig;
   popularCategories: PopularCategoryCardConfig[];
@@ -117,6 +129,17 @@ export const DEFAULT_SLIP_DESIGN: ReceiptSlipDesignConfig = {
   autoCutEscPos: true,
 };
 
+export const DEFAULT_MEAL_UPSELL_POPUP_CONFIG: MealUpsellPopupConfig = {
+  enabled: true,
+  badgeText: 'MAKE IT A MEAL',
+  title: 'Make It a Meal?',
+  subtitle: 'Add hot chips, a chilled drink, or bottled water to complete your order.',
+  excludedCategoryIds: [],
+  excludedProductIds: [],
+  mealModifierGroupIds: [],
+  frequency: 'EVERY_ELIGIBLE_ADD',
+};
+
 export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
   inventoryTrackingEnabled: true,
   checkoutPromoPopup: {
@@ -130,6 +153,7 @@ export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
     minSpendCents: 10000,
     couponCode: '',
   },
+  mealUpsellPopup: { ...DEFAULT_MEAL_UPSELL_POPUP_CONFIG },
   siteFormat: {
     showGstNote: true,
     showHalalBadge: true,
@@ -151,6 +175,22 @@ function readNonEmptyString(val: unknown, fallback: string): string {
   return typeof val === 'string' && val.trim() ? val.trim() : fallback;
 }
 
+function readStringIdArray(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of val) {
+    if (typeof item === 'string') {
+      const trimmed = item.trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Safely parses `Store.brandingJson` into a typed StoreFeatureConfig with defaults,
  * preserving any other unrelated keys that may exist in `brandingJson`.
@@ -158,6 +198,7 @@ function readNonEmptyString(val: unknown, fallback: string): string {
 export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConfig {
   const root = isRecord(brandingJson) ? brandingJson : {};
   const rawPopup = isRecord(root.checkoutPromoPopup) ? root.checkoutPromoPopup : {};
+  const rawMealPopup = isRecord(root.mealUpsellPopup) ? root.mealUpsellPopup : {};
   const rawFormat = isRecord(root.siteFormat) ? root.siteFormat : {};
   const rawMail = isRecord(root.mailConfig) ? root.mailConfig : {};
   const rawSlip = isRecord(root.slipDesign) ? root.slipDesign : {};
@@ -221,6 +262,28 @@ export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConf
           : DEFAULT_STORE_FEATURE_CONFIG.checkoutPromoPopup.minSpendCents,
       couponCode:
         typeof rawPopup.couponCode === 'string' ? rawPopup.couponCode.trim().toUpperCase() : '',
+    },
+    mealUpsellPopup: {
+      enabled:
+        typeof rawMealPopup.enabled === 'boolean'
+          ? rawMealPopup.enabled
+          : DEFAULT_MEAL_UPSELL_POPUP_CONFIG.enabled,
+      badgeText: readNonEmptyString(
+        rawMealPopup.badgeText,
+        DEFAULT_MEAL_UPSELL_POPUP_CONFIG.badgeText
+      ),
+      title: readNonEmptyString(rawMealPopup.title, DEFAULT_MEAL_UPSELL_POPUP_CONFIG.title),
+      subtitle:
+        typeof rawMealPopup.subtitle === 'string'
+          ? rawMealPopup.subtitle.trim()
+          : DEFAULT_MEAL_UPSELL_POPUP_CONFIG.subtitle,
+      excludedCategoryIds: readStringIdArray(rawMealPopup.excludedCategoryIds),
+      excludedProductIds: readStringIdArray(rawMealPopup.excludedProductIds),
+      mealModifierGroupIds: readStringIdArray(rawMealPopup.mealModifierGroupIds),
+      frequency:
+        rawMealPopup.frequency === 'ONCE_PER_SESSION'
+          ? 'ONCE_PER_SESSION'
+          : 'EVERY_ELIGIBLE_ADD',
     },
     siteFormat: {
       showGstNote:
@@ -329,6 +392,7 @@ export function mergeStoreFeatureConfig(
     inventoryTrackingEnabled:
       patch.inventoryTrackingEnabled ?? current.inventoryTrackingEnabled,
     checkoutPromoPopup: patch.checkoutPromoPopup ?? current.checkoutPromoPopup,
+    mealUpsellPopup: patch.mealUpsellPopup ?? current.mealUpsellPopup,
     siteFormat: patch.siteFormat ?? current.siteFormat,
     mailConfig: patch.mailConfig ?? current.mailConfig,
     popularCategories: patch.popularCategories ?? current.popularCategories,

@@ -1,12 +1,14 @@
 'use client';
 
 import React from 'react';
-import { Award, Sparkles, Tag, Ticket } from 'lucide-react';
+import { Award, Sparkles, Tag, Ticket, Utensils } from 'lucide-react';
 import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 import { DealsManager } from './DealsManager';
+import { MealUpsellManager } from './MealUpsellManager';
 import { UpsellRulesManager } from './UpsellRulesManager';
+import type { AdminMealUpsellData } from '@/modules/meal-upsell/types';
 
-const DEALS_TAB_KEYS = ['upsells', 'deals', 'coupons', 'loyalty'] as const;
+const DEALS_TAB_KEYS = ['upsells', 'meal-popup', 'deals', 'coupons', 'loyalty'] as const;
 type DealsTabKey = (typeof DEALS_TAB_KEYS)[number];
 
 type DealsData = Parameters<typeof DealsManager>[0]['data'];
@@ -17,12 +19,14 @@ export function DealsWorkspace({
   upsellRules,
   categories,
   products,
+  mealUpsellData,
   initialTab,
 }: {
   data: DealsData;
   upsellRules: UpsellProps['upsellRules'];
   categories: UpsellProps['categories'];
   products: UpsellProps['products'];
+  mealUpsellData: AdminMealUpsellData;
   initialTab?: string;
 }) {
   const [activeTab, setActiveTab] = useAdminTab<DealsTabKey>(
@@ -38,6 +42,14 @@ export function DealsWorkspace({
       description: 'Configure add-on upsell prompts shown inside product customisation modals.',
       icon: Sparkles,
       badge: upsellRules.length,
+    },
+    {
+      key: 'meal-popup',
+      label: 'Make-a-Meal Pop-up',
+      description: 'Configure the cart add-on pop-up for hot chips, drinks, water, and meal combos.',
+      icon: Utensils,
+      badge: mealUpsellData.options.filter((o) => o.active).length,
+      badgeTone: mealUpsellData.config.enabled ? 'ok' : 'default',
     },
     {
       key: 'deals',
@@ -79,6 +91,8 @@ export function DealsWorkspace({
           products={products}
         />
       )}
+
+      {activeTab === 'meal-popup' && <MealUpsellManager data={mealUpsellData} />}
 
       {activeTab === 'deals' && <DealsManager data={data} view="deals" />}
       {activeTab === 'coupons' && <DealsManager data={data} view="coupons" />}

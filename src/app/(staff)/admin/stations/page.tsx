@@ -1,8 +1,10 @@
 import { redirect } from 'next/navigation';
 import { getStaffActor } from '@/lib/auth';
 import { getAdminStations } from '@/modules/admin/queries';
+import { getTvDisplayDevices } from '@/modules/tv/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { StationsManager } from '@/components/admin/StationsManager';
+import { TvDisplayLinksPanel } from '@/components/admin/TvDisplayLinksPanel';
 
 export default async function AdminStationsPage({
   searchParams,
@@ -15,8 +17,9 @@ export default async function AdminStationsPage({
     return <AccessDenied permission="kitchen.configure" />;
   }
 
-  const [stations, sp] = await Promise.all([
+  const [stations, tvDevices, sp] = await Promise.all([
     getAdminStations(actor.storeId),
+    getTvDisplayDevices(actor.storeId),
     searchParams,
   ]);
 
@@ -31,6 +34,8 @@ export default async function AdminStationsPage({
       </div>
 
       <StationsManager stations={stations} initialTab={sp.tab} />
+
+      <TvDisplayLinksPanel devices={tvDevices} />
     </div>
   );
 }

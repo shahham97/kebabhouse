@@ -19,10 +19,18 @@ import {
 import { formatAUD } from '@/lib/money';
 import { playAddToCartSound, primeAudioContext } from '@/lib/sound-engine';
 import { cn } from '@/lib/utils';
+import { shouldTriggerMealUpsellPopup } from '@/modules/meal-upsell/eligibility';
+import {
+  splitMealUpsellComboPrice,
+  type PublicMealUpsellData,
+  type PublicMealUpsellOption,
+} from '@/modules/meal-upsell/types';
 import { FloatingOrderTracker } from './FloatingOrderTracker';
+import { MakeItAMealModal, type MakeItAMealAddedItemSummary } from './MakeItAMealModal';
 
 export interface CartModifier {
   optionId: string;
+  groupId?: string;
   groupName: string;
   optionName: string;
   priceDeltaCents: number;
@@ -38,6 +46,8 @@ export interface CartItem {
   key: string;
   variantId: string;
   productId: string;
+  categoryId?: string;
+  hasMealDeal?: boolean;
   productName: string;
   variantName: string;
   imageUrl: string | null;
@@ -102,6 +112,7 @@ export interface FlyOrigin {
 export interface AddItemOptions {
   origin?: FlyOrigin;
   openDrawerAfterAnimation?: boolean;
+  skipMealPopup?: boolean;
 }
 
 interface FlyingCartItem {
@@ -194,8 +205,10 @@ interface FlightLaunchPayload {
 
 export function CartProvider({
   children,
+  mealUpsellData,
 }: {
   children: React.ReactNode;
+  mealUpsellData?: PublicMealUpsellData;
 }) {
   const pathname = usePathname();
   const [state, setState] = useState<PersistedCart>(DEFAULT_CART);
@@ -203,9 +216,11 @@ export function CartProvider({
   const [hydrated, setHydrated] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fulfilmentModalOpen, setFulfilmentModalOpen] = useState(false);
+  const [mealPopupItem, setMealPopupItem] = useState<MakeItAMealAddedItemSummary | null>(null);
 
   const launchFlightRef = useRef<((payload: FlightLaunchPayload) => void) | null>(null);
   const drawerTimerRef = useRef<number | null>(null);
+  const hasShownMealPopupRef = useRef(false);
 
   const hideFloatingButton = pathname?.startsWith('/checkout') || pathname?.startsWith('/order');
 
@@ -244,6 +259,9 @@ export function CartProvider({
           setAppliedPromoState({ code: parsedPromo.code, label: parsedPromo.label });
         }
       }
+      if (window.sessionStorage.getItem('sk_meal_upsell_shown_v1') === '1') {
+        hasShownMealPopupRef.current = true;
+      }
     } catch {
       // Ignore corrupt localStorage
     } finally {
@@ -279,6 +297,35 @@ export function CartProvider({
       // Play catchy theme-matched add-to-cart chime on every item addition
       playAddToCartSound();
 
+      // Trigger "Make It a Meal?" pop-up if eligible and not explicitly skipped
+      if (
+        !options?.skipMealPopup &&
+        mealUpsellData &&
+        shouldTriggerMealUpsellPopup({
+          config: mealUpsellData.config,
+          options: mealUpsellData.options,
+          item: {
+            productId: incoming.productId,
+            categoryId: incoming.categoryId,
+            hasMealDeal: incoming.hasMealDeal,
+            modifiers: incoming.modifiers,
+          },
+          hasShownInSession: hasShownMealPopupRef.current,
+        })
+      ) {
+        hasShownMealPopupRef.current = true;
+        try {
+          window.sessionStorage.setItem('sk_meal_upsell_shown_v1', '1');
+        } catch {
+          // ignore
+        }
+        setMealPopupItem({
+          productName: incoming.productName,
+          variantName: incoming.variantName,
+          quantity: incoming.quantity,
+        });
+      }
+
       const prefersReducedMotion =
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -299,7 +346,60 @@ export function CartProvider({
         quantity: qty,
       });
     },
-    [hideFloatingButton]
+    [hideFloatingButton, mealUpsellData]
+  );
+
+  const handleConfirmMealUpsell = useCallback(
+    (selectedOptions: PublicMealUpsellOption[]) => {
+      for (const opt of selectedOptions) {
+        const { primaryPriceCents, secondaryPriceCents } = splitMealUpsellComboPrice(
+          opt.offerPriceCents,
+          opt.primaryVariant.regularPriceCents,
+          Boolean(opt.secondaryVariant)
+        );
+        const comboNote = opt.secondaryVariant ? `${opt.label} (Meal Combo)` : opt.label;
+
+        addItem(
+          {
+            variantId: opt.primaryVariant.id,
+            productId: opt.primaryVariant.productId,
+            categoryId: opt.primaryVariant.categoryId,
+            productName: opt.primaryVariant.productName,
+            variantName: opt.badgeText
+              ? `${opt.primaryVariant.variantName} (${opt.badgeText})`
+              : opt.primaryVariant.variantName,
+            imageUrl: opt.primaryVariant.imageUrl,
+            basePriceCents: primaryPriceCents,
+            modifiers: [],
+            quantity: 1,
+            notes: comboNote,
+          },
+          { skipMealPopup: true }
+        );
+
+        if (opt.secondaryVariant) {
+          addItem(
+            {
+              variantId: opt.secondaryVariant.id,
+              productId: opt.secondaryVariant.productId,
+              categoryId: opt.secondaryVariant.categoryId,
+              productName: opt.secondaryVariant.productName,
+              variantName: opt.badgeText
+                ? `${opt.secondaryVariant.variantName} (${opt.badgeText})`
+                : opt.secondaryVariant.variantName,
+              imageUrl: opt.secondaryVariant.imageUrl,
+              basePriceCents: secondaryPriceCents,
+              modifiers: [],
+              quantity: 1,
+              notes: comboNote,
+            },
+            { skipMealPopup: true }
+          );
+        }
+      }
+      setMealPopupItem(null);
+    },
+    [addItem]
   );
 
   const updateQuantity = useCallback((key: string, quantity: number) => {
@@ -525,6 +625,17 @@ export function CartProvider({
 
       {/* Fulfilment Modal */}
       {fulfilmentModalOpen && <FulfilmentModal onClose={() => setFulfilmentModalOpen(false)} />}
+
+      {/* Make It a Meal Upsell Pop-up */}
+      {mealPopupItem && mealUpsellData && mealUpsellData.options.length > 0 && (
+        <MakeItAMealModal
+          config={mealUpsellData.config}
+          options={mealUpsellData.options}
+          addedItem={mealPopupItem}
+          onConfirm={handleConfirmMealUpsell}
+          onDismiss={() => setMealPopupItem(null)}
+        />
+      )}
     </CartContext.Provider>
     </CartActionsContext.Provider>
   );

@@ -1,3 +1,8 @@
+try {
+  process.loadEnvFile('.env');
+} catch {
+  // .env optional in CI
+}
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({

@@ -1,6 +1,7 @@
 import React from 'react';
 import { getStaffActor } from '@/lib/auth';
 import { getStorefrontContext } from '@/modules/storefront/queries';
+import { getPublicMealUpsellData } from '@/modules/meal-upsell/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
@@ -15,13 +16,15 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     getStaffActor(),
   ]);
 
+  const mealUpsellData = await getPublicMealUpsellData(ctx.store.id);
+
   const staffOrdersHref =
     staff && (staff.isSuperAdmin || staff.permissions.has('till.use') || staff.permissions.has('orders.view'))
       ? '/till'
       : '/station/all';
 
   return (
-    <CartProvider>
+    <CartProvider mealUpsellData={mealUpsellData}>
       {staff && (
         <StaffOrderNotifier
           storeId={staff.storeId}

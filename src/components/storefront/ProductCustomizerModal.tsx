@@ -16,7 +16,11 @@ import {
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import { cn } from '@/lib/utils';
-import { computeScaledModifierLimits } from '@/modules/catalog/banquet';
+import {
+  computeScaledModifierLimits,
+  MAX_BANQUET_GUESTS,
+  sanitizeGuestCountInput,
+} from '@/modules/catalog/banquet';
 import { computeEffectiveModifierPriceCents } from '@/modules/catalog/modifier-pricing';
 import type { PublicModifierGroup, PublicProduct } from '@/modules/storefront/queries';
 import { useCart, type CartModifier } from './CartProvider';
@@ -34,10 +38,12 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
   const [selectedUpsellIds, setSelectedUpsellIds] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
   const [quantity, setQuantity] = useState(1);
+  const [guestInput, setGuestInput] = useState('1');
 
   const minQty = Math.max(1, product?.minQuantity ?? 1);
   const isPerPerson = product?.pricingMode === 'PER_PERSON';
   const baseGroupSize = Math.max(1, product?.baseGroupSize ?? 1);
+  const maxQty = isPerPerson ? MAX_BANQUET_GUESTS : 30;
 
   useEffect(() => {
     if (!product) return;
@@ -65,6 +71,7 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
     setSelectedUpsellIds([]);
     setNotes('');
     setQuantity(initialQty);
+    setGuestInput(String(initialQty));
   }, [product]);
 
   // If guest count decreases, trim any scaled modifier groups that now exceed effectiveMax
@@ -116,6 +123,7 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
           idxInGroup += 1;
           list.push({
             optionId: opt.id,
+            groupId: group.id,
             groupName: group.name,
             optionName: opt.name,
             priceDeltaCents: effectiveDelta,
@@ -246,18 +254,23 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
       .filter((v) => v.isOrderable)
       .map((v) => ({ id: v.id, name: v.name, priceCents: v.priceCents }));
 
+    const finalQuantity = isPerPerson
+      ? sanitizeGuestCountInput(guestInput, minQty)
+      : quantity;
+
     addItem(
       {
         variantId: selectedVariant.id,
         productId: product.id,
+        categoryId: product.categoryId,
         productName: product.name,
         variantName: isPerPerson
-          ? `${selectedVariant.name} (${formatAUD(selectedVariant.priceCents)}/person)`
+          ? `${selectedVariant.name} (${formatAUD(selectedVariant.priceCents)} pp)`
           : selectedVariant.name,
         imageUrl: product.imageUrl,
         basePriceCents: selectedVariant.priceCents,
         modifiers: selectedModifiers,
-        quantity,
+        quantity: finalQuantity,
         minQuantity: minQty,
         pricingMode: product.pricingMode,
         notes: notes.trim(),
@@ -269,17 +282,20 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
     // Add any selected paired upsell companion items at their special offer price
     for (const rule of product.upsellRules) {
       if (!selectedUpsellIds.includes(rule.id)) continue;
-      addItem({
-        variantId: rule.offerVariantId,
-        productId: rule.offerProductId,
-        productName: rule.offerProductName,
-        variantName: `${rule.offerVariantName} (${rule.badgeText})`,
-        imageUrl: rule.offerImageUrl,
-        basePriceCents: rule.offerPriceCents,
-        modifiers: [],
-        quantity: 1,
-        notes: `Paired deal with ${product.name}`,
-      });
+      addItem(
+        {
+          variantId: rule.offerVariantId,
+          productId: rule.offerProductId,
+          productName: rule.offerProductName,
+          variantName: `${rule.offerVariantName} (${rule.badgeText})`,
+          imageUrl: rule.offerImageUrl,
+          basePriceCents: rule.offerPriceCents,
+          modifiers: [],
+          quantity: 1,
+          notes: `Paired deal with ${product.name}`,
+        },
+        { skipMealPopup: true }
+      );
     }
 
     onClose();
@@ -385,32 +401,81 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
                 <div className="flex items-center gap-1.5 font-display text-base font-extrabold uppercase tracking-wide text-char">
                   <Users className="h-4 w-4 text-ember" />
                   Number of Guests
+                  <span className="ml-1 rounded-full bg-ember/15 px-2 py-0.5 font-mono text-xs font-extrabold text-ember normal-case">
+                    {formatAUD(selectedVariant.priceCents)} pp
+                  </span>
                 </div>
-                <p className="text-xs text-smoke">
-                  {formatAUD(selectedVariant.priceCents)}/person · Minimum {minQty} people.
-                  Included choices scale automatically with guests.
+                <p className="mt-0.5 text-xs font-semibold text-char tabular-nums">
+                  <span data-testid="banquet-guest-count">
+                    {quantity} {quantity === 1 ? 'person' : 'people'}
+                  </span>{' '}
+                  × {formatAUD(selectedVariant.priceCents)} pp ={' '}
+                  <span className="font-mono font-extrabold text-ember">
+                    {formatAUD(unitCents * quantity)}
+                  </span>
                 </p>
+                <p className="mt-0.5 text-[11px] text-smoke">
+                  Min {minQty} · Max {MAX_BANQUET_GUESTS} guests. Included choices scale
+                  automatically with guests.
+                </p>
+                {guestInput.length > 0 &&
+                  (Number.parseInt(guestInput, 10) < minQty ||
+                    Number.parseInt(guestInput, 10) > MAX_BANQUET_GUESTS) && (
+                    <p
+                      data-testid="banquet-guest-hint"
+                      className="mt-1 text-[11px] font-semibold text-chilli"
+                    >
+                      Please enter between {minQty} and {MAX_BANQUET_GUESTS} guests.
+                    </p>
+                  )}
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-border-warm bg-white px-2 py-1.5">
                 <button
                   type="button"
                   disabled={quantity <= minQty}
-                  onClick={() => setQuantity((q) => Math.max(minQty, q - 1))}
+                  onClick={() => {
+                    const next = Math.max(minQty, quantity - 1);
+                    setQuantity(next);
+                    setGuestInput(String(next));
+                  }}
                   className="flex h-8 w-8 items-center justify-center rounded-lg bg-cream text-char hover:bg-cream-deep disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                   aria-label="Decrease guests"
                 >
                   <Minus className="h-4 w-4" />
                 </button>
-                <span
-                  data-testid="banquet-guest-count"
-                  className="min-w-[4.5rem] text-center font-mono text-sm font-bold text-char tabular-nums"
-                >
-                  {quantity} {quantity === 1 ? 'person' : 'people'}
-                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  data-testid="banquet-guest-input"
+                  aria-label="Guest count"
+                  value={guestInput}
+                  onChange={(e) => {
+                    const digitsOnly = e.target.value.replace(/\D+/g, '').slice(0, 3);
+                    setGuestInput(digitsOnly);
+                    if (digitsOnly.length > 0) {
+                      const parsed = Number.parseInt(digitsOnly, 10);
+                      if (parsed >= minQty && parsed <= MAX_BANQUET_GUESTS) {
+                        setQuantity(parsed);
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    const safe = sanitizeGuestCountInput(guestInput, minQty);
+                    setQuantity(safe);
+                    setGuestInput(String(safe));
+                  }}
+                  className="w-16 rounded-lg border border-border-warm bg-cream/60 px-2 py-1 text-center font-mono text-sm font-bold text-char tabular-nums focus:border-ember focus:bg-white focus:outline-none"
+                />
                 <button
                   type="button"
-                  onClick={() => setQuantity((q) => Math.min(30, q + 1))}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-cream text-char hover:bg-cream-deep transition cursor-pointer"
+                  disabled={quantity >= MAX_BANQUET_GUESTS}
+                  onClick={() => {
+                    const next = Math.min(MAX_BANQUET_GUESTS, quantity + 1);
+                    setQuantity(next);
+                    setGuestInput(String(next));
+                  }}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-cream text-char hover:bg-cream-deep disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                   aria-label="Increase guests"
                 >
                   <Plus className="h-4 w-4" />
@@ -468,7 +533,7 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
                       </div>
                       <span className="font-mono text-sm font-bold tabular-nums">
                         {formatAUD(v.priceCents)}
-                        {isPerPerson && <span className="text-[11px] text-smoke">/pp</span>}
+                        {isPerPerson && <span className="text-[11px] text-smoke"> pp</span>}
                       </span>
                     </button>
                   );
@@ -728,7 +793,11 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
               <button
                 type="button"
                 disabled={quantity <= minQty}
-                onClick={() => setQuantity((q) => Math.max(minQty, q - 1))}
+                onClick={() => {
+                  const next = Math.max(minQty, quantity - 1);
+                  setQuantity(next);
+                  setGuestInput(String(next));
+                }}
                 className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-char hover:bg-cream-deep disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                 aria-label="Decrease quantity"
               >
@@ -739,8 +808,13 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
               </span>
               <button
                 type="button"
-                onClick={() => setQuantity((q) => Math.min(30, q + 1))}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-char hover:bg-cream-deep transition cursor-pointer"
+                disabled={quantity >= maxQty}
+                onClick={() => {
+                  const next = Math.min(maxQty, quantity + 1);
+                  setQuantity(next);
+                  setGuestInput(String(next));
+                }}
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-char hover:bg-cream-deep disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                 aria-label="Increase quantity"
               >
                 <Plus className="h-4 w-4" />

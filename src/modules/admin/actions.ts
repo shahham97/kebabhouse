@@ -141,7 +141,7 @@ export const createProductAction = defineAction({
       data: {
         storeId: staff.storeId,
         categoryId: category.id,
-        stationId: input.stationId || category.defaultStationId || null,
+        stationId: input.stationId || null,
         name: input.name,
         slug,
         description: input.description,
@@ -1479,6 +1479,7 @@ export const updateCategoryAction = defineAction({
     defaultStationId: z.string().optional().nullable(),
     showInMenu: z.boolean().default(true),
   }),
+  tx: true,
   handler: async (input, { actor, db }) => {
     const staff = requireStaffActor(actor);
     const cat = await db.category.findFirst({
@@ -1486,16 +1487,25 @@ export const updateCategoryAction = defineAction({
     });
     if (!cat) throw new NotFoundError('Category not found');
 
+    const nextDefaultStationId = input.defaultStationId || null;
     const updated = await db.category.update({
       where: { id: cat.id },
       data: {
         name: input.name,
         description: input.description,
         imageUrl: input.imageUrl || null,
-        defaultStationId: input.defaultStationId || null,
+        defaultStationId: nextDefaultStationId,
         showInMenu: input.showInMenu,
       },
     });
+
+    if (nextDefaultStationId !== cat.defaultStationId) {
+      await db.variant.updateMany({
+        where: { product: { categoryId: cat.id, storeId: staff.storeId } },
+        data: { stationId: null },
+      });
+    }
+
     safeRevalidateTag(CACHE_TAGS.menu);
     revalidatePath('/admin/catalog');
     return { id: updated.id, name: updated.name };
@@ -1511,6 +1521,7 @@ export const updateProductAction = defineAction({
     description: z.string().trim().max(1000).optional().default(''),
     imageUrl: z.string().trim().max(500).optional().nullable(),
     categoryId: z.string().min(1),
+    stationId: z.string().optional().nullable(),
     spicyLevel: z.number().int().min(0).max(3).default(0),
     isBestSeller: z.boolean().default(false),
     isMultiVariant: z.boolean().optional(),
@@ -1519,6 +1530,7 @@ export const updateProductAction = defineAction({
     baseGroupSize: z.number().int().min(1).max(50).optional(),
     active: z.boolean().default(true),
   }),
+  tx: true,
   handler: async (input, { actor, db }) => {
     const staff = requireStaffActor(actor);
     const prod = await db.product.findFirst({
@@ -1528,6 +1540,8 @@ export const updateProductAction = defineAction({
 
     const safeMinQty = input.minQuantity ?? prod.minQuantity;
     const safeBaseGroup = input.baseGroupSize ?? prod.baseGroupSize;
+    const hasStationUpdate = input.stationId !== undefined;
+    const nextStationId = hasStationUpdate ? input.stationId || null : undefined;
 
     const updated = await db.product.update({
       where: { id: prod.id },
@@ -1536,6 +1550,7 @@ export const updateProductAction = defineAction({
         description: input.description,
         imageUrl: input.imageUrl || null,
         categoryId: input.categoryId,
+        ...(hasStationUpdate ? { stationId: nextStationId } : {}),
         spicyLevel: input.spicyLevel,
         isBestSeller: input.isBestSeller,
         ...(input.isMultiVariant !== undefined ? { isMultiVariant: input.isMultiVariant } : {}),
@@ -1545,6 +1560,14 @@ export const updateProductAction = defineAction({
         active: input.active,
       },
     });
+
+    if (hasStationUpdate || input.categoryId !== prod.categoryId) {
+      await db.variant.updateMany({
+        where: { productId: prod.id },
+        data: { stationId: null },
+      });
+    }
+
     safeRevalidateTag(CACHE_TAGS.menu);
     revalidatePath('/admin/catalog');
     return { id: updated.id, name: updated.name, active: updated.active };

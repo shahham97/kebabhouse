@@ -64,9 +64,13 @@ model Store {
   cmsNavItems      CmsNavItem[]
   cmsPages         CmsPage[]
   announcements    Announcement[]
-  loyaltyRules     LoyaltyRule[]
-  upsellRules      ProductUpsellRule[]
-  emailSubscribers EmailSubscriber[]
+  loyaltyRules         LoyaltyRule[]
+  upsellRules          ProductUpsellRule[]
+  mealUpsellOptions    MealUpsellOption[]
+  externalIntegrations ExternalIntegration[]
+  externalMenuMappings ExternalMenuMapping[]
+  externalWebhookEvents ExternalWebhookEvent[]
+  emailSubscribers     EmailSubscriber[]
   mailThreads      MailThread[]
   mailMessages     MailMessage[]
   mailTemplates    MailTemplate[]
@@ -351,12 +355,14 @@ model Station {
   createdAt    DateTime @default(now()) @db.DateTime(3)
   updatedAt    DateTime @updatedAt @db.DateTime(3)
 
-  store      Store           @relation(fields: [storeId], references: [id])
-  categories Category[]
-  products   Product[]
-  variants   Variant[]
-  tickets    StationTicket[]
-  devices    Device[]
+  store             Store                     @relation(fields: [storeId], references: [id])
+  categories        Category[]
+  products          Product[]
+  variants          Variant[]
+  modifierGroups    ModifierGroup[]
+  kitchenComponents ProductKitchenComponent[]
+  tickets           StationTicket[]
+  devices           Device[]
 
   @@unique([storeId, code])
   @@index([storeId, sortOrder])
@@ -411,13 +417,14 @@ model Product {
   createdAt   DateTime @default(now()) @db.DateTime(3)
   updatedAt   DateTime @updatedAt @db.DateTime(3)
 
-  store          Store                  @relation(fields: [storeId], references: [id])
-  category       Category               @relation(fields: [categoryId], references: [id])
-  station        Station?               @relation(fields: [stationId], references: [id])
-  variants       Variant[]
-  modifierGroups ProductModifierGroup[]
-  favourites     CustomerFavourite[]
-  upsellRules    ProductUpsellRule[]
+  store             Store                     @relation(fields: [storeId], references: [id])
+  category          Category                  @relation(fields: [categoryId], references: [id])
+  station           Station?                  @relation(fields: [stationId], references: [id])
+  variants          Variant[]
+  modifierGroups    ProductModifierGroup[]
+  kitchenComponents ProductKitchenComponent[]
+  favourites        CustomerFavourite[]
+  upsellRules       ProductUpsellRule[]
 
   @@unique([storeId, slug])
   @@index([storeId, categoryId, active])
@@ -439,11 +446,14 @@ model Variant {
   createdAt   DateTime @default(now()) @db.DateTime(3)
   updatedAt   DateTime @updatedAt @db.DateTime(3)
 
-  product     Product      @relation(fields: [productId], references: [id])
-  station     Station?     @relation(fields: [stationId], references: [id])
-  recipeLines  RecipeLine[]
-  dealItems    DealItem[]
-  upsellOffers ProductUpsellRule[]
+  product              Product               @relation(fields: [productId], references: [id])
+  station              Station?              @relation(fields: [stationId], references: [id])
+  recipeLines          RecipeLine[]
+  dealItems            DealItem[]
+  upsellOffers         ProductUpsellRule[]
+  mealUpsellPrimary    MealUpsellOption[]    @relation("MealUpsellPrimaryVariant")
+  mealUpsellSecondary  MealUpsellOption[]    @relation("MealUpsellSecondaryVariant")
+  externalMenuMappings ExternalMenuMapping[]
 
   @@unique([productId, name])
   @@index([productId, sortOrder])
@@ -454,6 +464,7 @@ model Variant {
 model ModifierGroup {
   id              String   @id @default(cuid())
   storeId         String
+  stationId       String?
   name            String
   minSelect             Int      @default(0)
   maxSelect             Int      @default(1)
@@ -466,10 +477,12 @@ model ModifierGroup {
   updatedAt       DateTime @updatedAt @db.DateTime(3)
 
   store    Store                  @relation(fields: [storeId], references: [id])
+  station  Station?               @relation(fields: [stationId], references: [id])
   options  ModifierOption[]
   products ProductModifierGroup[]
 
   @@index([storeId, sortOrder])
+  @@index([stationId])
 }
 
 model ModifierOption {
@@ -729,10 +742,15 @@ model Order {
   gstCents        Int       @default(0)
   totalCents      Int       @default(0)
   amountPaidCents Int       @default(0)
-  currentRound    Int       @default(1)
-  idempotencyKey  String    @unique
-  trackingToken   String
-  createdById     String?
+  currentRound      Int       @default(1)
+  idempotencyKey    String    @unique
+  trackingToken     String
+  externalProvider  String?   // UBER_EATS | DOORDASH
+  externalOrderId   String?
+  externalDisplayId String?   // e.g. Uber 5-char pickup code A4F2B
+  externalStatus    String?
+  externalRawJson   Json?
+  createdById       String?
   servedById      String?
   dispatchedById  String?
   cancelReason    String?
@@ -759,7 +777,9 @@ model Order {
   review         CustomerReview?
   reviewInvite   ReviewInvite?
 
+  @@unique([externalProvider, externalOrderId])
   @@index([storeId, status, createdAt])
+  @@index([storeId, channel, status])
   @@index([storeId, paymentStatus])
   @@index([storeId, releaseAt])
   @@index([storeId, scheduledFor])
@@ -787,8 +807,9 @@ model OrderItem {
   round          Int     @default(1)
   ticketId       String?
 
-  order  Order          @relation(fields: [orderId], references: [id])
-  ticket StationTicket? @relation(fields: [ticketId], references: [id])
+  order       Order               @relation(fields: [orderId], references: [id])
+  ticket      StationTicket?      @relation(fields: [ticketId], references: [id])
+  ticketLines StationTicketLine[]
 
   @@index([orderId])
   @@index([ticketId])
@@ -810,9 +831,10 @@ model StationTicket {
   createdAt      DateTime  @default(now()) @db.DateTime(3)
   updatedAt      DateTime  @updatedAt @db.DateTime(3)
 
-  order   Order       @relation(fields: [orderId], references: [id])
-  station Station     @relation(fields: [stationId], references: [id])
+  order   Order               @relation(fields: [orderId], references: [id])
+  station Station             @relation(fields: [stationId], references: [id])
   items   OrderItem[]
+  lines   StationTicketLine[]
 
   @@unique([orderId, stationId, round])
   @@index([stationId, status, releaseAt])
@@ -1433,4 +1455,139 @@ model CustomerReview {
 
   @@index([storeId, status, createdAt])
   @@index([customerEmail])
+}
+
+// ============================================================
+// BANQUET MULTI-STATION KDS COMPONENTS & TICKET LINES
+// ============================================================
+
+model ProductKitchenComponent {
+  id              String   @id @default(cuid())
+  productId       String
+  stationId       String
+  label           String
+  quantityPerBase Int      @default(1)
+  scaleWithGuests Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now()) @db.DateTime(3)
+  updatedAt       DateTime @updatedAt @db.DateTime(3)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  station Station @relation(fields: [stationId], references: [id])
+
+  @@index([productId, sortOrder])
+  @@index([stationId])
+}
+
+model StationTicketLine {
+  id            String   @id @default(cuid())
+  ticketId      String
+  orderItemId   String
+  label         String
+  parentLabel   String?
+  quantity      Int      @default(1)
+  modifiersJson Json?
+  notes         String   @default("")
+  isImplicit    Boolean  @default(false)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now()) @db.DateTime(3)
+
+  ticket    StationTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  orderItem OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, sortOrder])
+  @@index([orderItemId])
+}
+
+// ============================================================
+// MAKE-IT-A-MEAL CART UPSELL OPTIONS
+// ============================================================
+
+model MealUpsellOption {
+  id                 String   @id @default(cuid())
+  storeId            String
+  label              String
+  description        String   @default("")
+  badgeText          String   @default("")
+  groupTag           String   @default("MEAL") // MEAL | CHIPS | DRINK | WATER | EXTRA
+  offerVariantId     String
+  secondaryVariantId String?
+  offerPriceCents    Int
+  active             Boolean  @default(true)
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now()) @db.DateTime(3)
+  updatedAt          DateTime @updatedAt @db.DateTime(3)
+
+  store            Store    @relation(fields: [storeId], references: [id])
+  offerVariant     Variant  @relation("MealUpsellPrimaryVariant", fields: [offerVariantId], references: [id])
+  secondaryVariant Variant? @relation("MealUpsellSecondaryVariant", fields: [secondaryVariantId], references: [id])
+
+  @@index([storeId, active, sortOrder])
+  @@index([offerVariantId])
+  @@index([secondaryVariantId])
+}
+
+// ============================================================
+// EXTERNAL DELIVERY INTEGRATIONS (UBER EATS / DOORDASH / SQUARE / DELIVERECT / DOSHII)
+// ============================================================
+
+model ExternalIntegration {
+  id                String    @id @default(cuid())
+  storeId           String
+  provider          String    // SQUARE_BRIDGE | DELIVERECT | DOSHII | UBER_EATS_DIRECT | DOORDASH_DIRECT
+  displayName       String
+  enabled           Boolean   @default(false)
+  autoAccept        Boolean   @default(true)
+  externalStoreId   String    @default("")
+  webhookSecretEnc  String?   @db.Text
+  apiKeyEnc         String?   @db.Text
+  fallbackStationId String?
+  lastWebhookAt     DateTime? @db.DateTime(3)
+  configJson        Json?
+  createdAt         DateTime  @default(now()) @db.DateTime(3)
+  updatedAt         DateTime  @updatedAt @db.DateTime(3)
+
+  store Store @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, provider])
+  @@index([storeId, enabled])
+}
+
+model ExternalMenuMapping {
+  id           String   @id @default(cuid())
+  storeId      String
+  provider     String   // UBER_EATS | DOORDASH | SQUARE_BRIDGE | DELIVERECT | DOSHII
+  externalSku  String
+  externalName String   @default("")
+  variantId    String
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.DateTime(3)
+  updatedAt    DateTime @updatedAt @db.DateTime(3)
+
+  store   Store   @relation(fields: [storeId], references: [id])
+  variant Variant @relation(fields: [variantId], references: [id])
+
+  @@unique([storeId, provider, externalSku])
+  @@index([storeId, provider])
+  @@index([variantId])
+}
+
+model ExternalWebhookEvent {
+  id           String    @id @default(cuid())
+  storeId      String
+  provider     String
+  eventId      String
+  eventType    String
+  status       String    @default("RECEIVED") // RECEIVED | PROCESSED | IGNORED | FAILED
+  orderId      String?
+  errorMessage String?   @db.Text
+  payloadJson  Json?
+  receivedAt   DateTime  @default(now()) @db.DateTime(3)
+  processedAt  DateTime? @db.DateTime(3)
+
+  store Store @relation(fields: [storeId], references: [id])
+
+  @@unique([provider, eventId])
+  @@index([storeId, receivedAt])
+  @@index([status])
 }

@@ -1,11 +1,28 @@
 import { NextRequest } from 'next/server';
 import { realtimeBus, type RealtimeEvent } from '@/lib/realtime';
+import { validateTvBoardToken } from '@/modules/tv/queries';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
-  const channel = req.nextUrl.searchParams.get('channel') || '*';
+  const tvToken = req.nextUrl.searchParams.get('tvToken')?.trim();
+  let channel = req.nextUrl.searchParams.get('channel') || '*';
+
+  if (tvToken) {
+    const device = await validateTvBoardToken(tvToken, { touchLastSeen: true });
+    if (!device) {
+      return new Response(JSON.stringify({ error: 'Invalid or revoked TV token' }), {
+        status: 401,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+    channel = `store:${device.storeId}:till`;
+  }
+
   const encoder = new TextEncoder();
 
   let cleanup: (() => void) | null = null;
@@ -34,7 +51,9 @@ export async function GET(req: NextRequest) {
 
       const heartbeat = setInterval(() => {
         try {
-          controller.enqueue(encoder.encode(`: ping ${Date.now()}\n\n`));
+          const at = Date.now();
+          controller.enqueue(encoder.encode(`: ping ${at}\n\n`));
+          send('ping', { at });
         } catch {
           // Ignore closed stream
         }

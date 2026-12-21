@@ -17,12 +17,17 @@ export interface KitchenTicketItemDTO {
   quantity: number;
   notes: string;
   modifiers: KitchenModifierDTO[];
+  parentLabel?: string | null;
+  isImplicit?: boolean;
 }
 
 export interface KitchenTicketDTO {
   id: string;
   orderId: string;
   orderNumber: string;
+  channel: string;
+  externalProvider: string | null;
+  externalDisplayId: string | null;
   fulfilment: string;
   tableNumber: string | null;
   customerName: string;
@@ -135,6 +140,9 @@ export async function getKitchenScreenData(
           select: {
             id: true,
             number: true,
+            channel: true,
+            externalProvider: true,
+            externalDisplayId: true,
             fulfilment: true,
             tableNumber: true,
             customerName: true,
@@ -150,6 +158,9 @@ export async function getKitchenScreenData(
         },
         items: {
           orderBy: { id: 'asc' },
+        },
+        lines: {
+          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
         },
       },
       orderBy: [{ order: { promisedAt: 'asc' } }, { createdAt: 'asc' }],
@@ -179,39 +190,80 @@ export async function getKitchenScreenData(
 
   const allDayMap = new Map<string, KitchenAllDayItemDTO>();
   const ticketDTOs: KitchenTicketDTO[] = tickets.map((t) => {
-    const items: KitchenTicketItemDTO[] = t.items.map((item) => {
-      const label =
-        item.variantName && item.variantName !== 'Regular' && item.variantName !== 'Standard'
-          ? `${item.variantName} ${item.productName}`
-          : item.productName;
-      const existing = allDayMap.get(label);
+    const expandedOrderItemIds = new Set(t.lines.map((l) => l.orderItemId));
+
+    const standardItems: KitchenTicketItemDTO[] = t.items
+      .filter((item) => !expandedOrderItemIds.has(item.id))
+      .map((item) => {
+        const label =
+          item.variantName && item.variantName !== 'Regular' && item.variantName !== 'Standard'
+            ? `${item.variantName} ${item.productName}`
+            : item.productName;
+        const existing = allDayMap.get(label);
+        if (existing) {
+          existing.count += item.quantity;
+        } else {
+          allDayMap.set(label, { key: label, label, count: item.quantity });
+        }
+
+        return {
+          id: item.id,
+          productName: item.productName,
+          variantName: item.variantName,
+          quantity: item.quantity,
+          notes: item.notes,
+          modifiers: parseKitchenModifiers(item.modifiersJson),
+          parentLabel: null,
+          isImplicit: false,
+        };
+      });
+
+    const splitLines: KitchenTicketItemDTO[] = t.lines.map((line) => {
+      const existing = allDayMap.get(line.label);
       if (existing) {
-        existing.count += item.quantity;
+        existing.count += line.quantity;
       } else {
-        allDayMap.set(label, { key: label, label, count: item.quantity });
+        allDayMap.set(line.label, { key: line.label, label: line.label, count: line.quantity });
       }
 
       return {
-        id: item.id,
-        productName: item.productName,
-        variantName: item.variantName,
-        quantity: item.quantity,
-        notes: item.notes,
-        modifiers: parseKitchenModifiers(item.modifiersJson),
+        id: line.id,
+        productName: line.label,
+        variantName: '',
+        quantity: line.quantity,
+        notes: line.notes,
+        modifiers: parseKitchenModifiers(line.modifiersJson),
+        parentLabel: line.parentLabel,
+        isImplicit: line.isImplicit,
       };
     });
 
-    const cashToCollect = isCashToCollectOrder({
-      paymentStatus: t.order.paymentStatus,
-      fulfilment: t.order.fulfilment,
-      payments: t.order.payments,
-    });
-    const cashDueCents = Math.max(0, t.order.totalCents - t.order.amountPaidCents);
+    const items: KitchenTicketItemDTO[] = [...standardItems, ...splitLines];
+
+    const isExternalPrepaid =
+      t.order.channel === 'UBER_EATS' ||
+      t.order.channel === 'DOORDASH' ||
+      t.order.externalProvider === 'UBER_EATS' ||
+      t.order.externalProvider === 'DOORDASH';
+
+    const cashToCollect = isExternalPrepaid
+      ? false
+      : isCashToCollectOrder({
+          paymentStatus: t.order.paymentStatus,
+          fulfilment: t.order.fulfilment,
+          payments: t.order.payments,
+        });
+    const cashDueCents = isExternalPrepaid
+      ? 0
+      : Math.max(0, t.order.totalCents - t.order.amountPaidCents);
 
     return {
       id: t.id,
       orderId: t.order.id,
       orderNumber: t.order.number,
+      channel: t.order.channel,
+      externalProvider: t.order.externalProvider,
+      externalDisplayId: t.order.externalDisplayId,
       fulfilment: t.order.fulfilment,
       tableNumber: t.order.tableNumber,
       customerName: t.order.customerName,
@@ -252,5 +304,106 @@ export async function getKitchenScreenData(
       readyAt: (r.readyAt ?? now).toISOString(),
     })),
     allDaySummary,
+  };
+}
+
+export interface BanquetComponentsAdminData {
+  stations: Array<{ id: string; code: string; name: string; color: string }>;
+  products: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    categoryName: string;
+    pricingMode: string;
+    minQuantity: number;
+    baseGroupSize: number;
+    components: Array<{
+      id: string;
+      stationId: string;
+      label: string;
+      quantityPerBase: number;
+      scaleWithGuests: boolean;
+      sortOrder: number;
+    }>;
+  }>;
+  modifierGroups: Array<{
+    id: string;
+    name: string;
+    stationId: string | null;
+    productCount: number;
+  }>;
+}
+
+export async function getBanquetComponentsAdminData(
+  storeId: string
+): Promise<BanquetComponentsAdminData> {
+  const [stations, products, modifierGroups] = await Promise.all([
+    db.station.findMany({
+      where: { storeId, active: true },
+      orderBy: { sortOrder: 'asc' },
+      select: { id: true, code: true, name: true, color: true },
+    }),
+    db.product.findMany({
+      where: {
+        storeId,
+        active: true,
+        OR: [
+          { pricingMode: 'PER_PERSON' },
+          { category: { slug: 'banquets' } },
+          { kitchenComponents: { some: {} } },
+        ],
+      },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        pricingMode: true,
+        minQuantity: true,
+        baseGroupSize: true,
+        category: { select: { name: true } },
+        kitchenComponents: {
+          orderBy: { sortOrder: 'asc' },
+          select: {
+            id: true,
+            stationId: true,
+            label: true,
+            quantityPerBase: true,
+            scaleWithGuests: true,
+            sortOrder: true,
+          },
+        },
+      },
+    }),
+    db.modifierGroup.findMany({
+      where: { storeId },
+      orderBy: { sortOrder: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        stationId: true,
+        _count: { select: { products: true } },
+      },
+    }),
+  ]);
+
+  return {
+    stations,
+    products: products.map((p) => ({
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      categoryName: p.category.name,
+      pricingMode: p.pricingMode,
+      minQuantity: p.minQuantity,
+      baseGroupSize: p.baseGroupSize,
+      components: p.kitchenComponents,
+    })),
+    modifierGroups: modifierGroups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      stationId: g.stationId,
+      productCount: g._count.products,
+    })),
   };
 }

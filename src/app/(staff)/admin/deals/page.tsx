@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getStaffActor } from '@/lib/auth';
 import { getAdminDealsAndCoupons } from '@/modules/admin/queries';
+import { getAdminMealUpsellData } from '@/modules/meal-upsell/queries';
 import { AccessDenied } from '@/components/admin/AccessDenied';
 import { DealsWorkspace } from '@/components/admin/DealsWorkspace';
 
@@ -15,8 +16,9 @@ export default async function AdminDealsPage({
     return <AccessDenied permission="deals.manage" />;
   }
 
-  const [data, sp] = await Promise.all([
+  const [data, mealUpsellData, sp] = await Promise.all([
     getAdminDealsAndCoupons(actor.storeId),
+    getAdminMealUpsellData(actor.storeId),
     searchParams,
   ]);
 
@@ -35,6 +37,7 @@ export default async function AdminDealsPage({
         upsellRules={data.upsellRules}
         categories={data.upsellCategories}
         products={data.upsellProducts}
+        mealUpsellData={mealUpsellData}
         initialTab={sp.tab}
       />
     </div>

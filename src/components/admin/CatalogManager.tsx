@@ -1184,6 +1184,7 @@ export function CatalogManager({
                   description: editingProd.description,
                   imageUrl: editingProd.imageUrl,
                   categoryId: editingProd.categoryId,
+                  stationId: editingProd.stationId ?? null,
                   spicyLevel: editingProd.spicyLevel,
                   isBestSeller: editingProd.isBestSeller,
                   isMultiVariant: editingProd.isMultiVariant,
@@ -1264,6 +1265,28 @@ export function CatalogManager({
                 <option value={1}>Mild Heat (1)</option>
                 <option value={2}>Medium Heat (2)</option>
                 <option value={3}>Hot (3)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-smoke mb-1">
+                Kitchen Station Override
+              </label>
+              <select
+                value={editingProd.stationId ?? ''}
+                onChange={(e) =>
+                  setEditingProd({
+                    ...editingProd,
+                    stationId: e.target.value || null,
+                  })
+                }
+                className="w-full rounded-xl border border-border-warm bg-white px-3 py-2 text-sm text-char"
+              >
+                <option value="">Inherit from category</option>
+                {data.stations.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="flex flex-wrap gap-4 text-xs font-bold text-char">

@@ -26,7 +26,7 @@ export const placeWebOrderSchema = z
       .array(
         z.object({
           variantId: z.string().min(1),
-          quantity: z.number().int().min(1).max(50),
+          quantity: z.coerce.number().int().min(1).max(200),
           modifierOptionIds: z.array(z.string()).default([]),
           notes: z.string().max(300).optional(),
         })

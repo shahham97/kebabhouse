@@ -1,3 +1,5 @@
+export const MAX_BANQUET_GUESTS = 200;
+
 export interface ScaledModifierLimitsInput {
   minSelect: number;
   maxSelect: number;
@@ -11,6 +13,24 @@ export interface ScaledModifierLimits {
   multiplier: number;
   effectiveMin: number;
   effectiveMax: number;
+}
+
+/**
+ * Sanitizes arbitrary user input for a banquet guest count.
+ * Strips all non-digit characters, parses base-10 integer, and clamps to [minGuests, MAX_BANQUET_GUESTS].
+ * Never accepts floats, negatives, strings, or SQL-injection payloads.
+ */
+export function sanitizeGuestCountInput(raw: string, minGuests: number): number {
+  const safeMin = Math.max(
+    1,
+    Math.min(MAX_BANQUET_GUESTS, Math.floor(Number.isFinite(minGuests) ? minGuests : 1))
+  );
+  const digitsOnly = String(raw ?? '').replace(/\D+/g, '');
+  if (!digitsOnly) return safeMin;
+  const parsed = Number.parseInt(digitsOnly, 10);
+  if (!Number.isFinite(parsed) || parsed < safeMin) return safeMin;
+  if (parsed > MAX_BANQUET_GUESTS) return MAX_BANQUET_GUESTS;
+  return parsed;
 }
 
 /**
