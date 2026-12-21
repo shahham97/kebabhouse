@@ -86,15 +86,16 @@ export async function middleware(req: NextRequest) {
   // 1. Dedicated Admin subdomain (e.g., admin.starkebabhouse.com.au or admin.localhost:3000)
   if (isAdminHost) {
     let res: NextResponse;
+    const rewriteBase = isLocalDevHost(host) ? req.url : 'http://127.0.0.1:3000';
 
     if (pathname === '/' || pathname === '') {
       const hasAdminCookie = Boolean(req.cookies.get(ADMIN_COOKIE)?.value);
       const target = hasAdminCookie ? '/admin' : '/admin/login';
-      res = NextResponse.rewrite(new URL(`${target}${search}`, req.url));
+      res = NextResponse.rewrite(new URL(`${target}${search}`, rewriteBase));
     } else if (pathname === '/login') {
-      res = NextResponse.rewrite(new URL(`/admin/login${search}`, req.url));
+      res = NextResponse.rewrite(new URL(`/admin/login${search}`, rewriteBase));
     } else if (ADMIN_SUBPATHS.has(pathname)) {
-      res = NextResponse.rewrite(new URL(`/admin${pathname}${search}`, req.url));
+      res = NextResponse.rewrite(new URL(`/admin${pathname}${search}`, rewriteBase));
     } else {
       res = NextResponse.next();
     }
