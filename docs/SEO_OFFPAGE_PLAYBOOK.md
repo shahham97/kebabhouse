@@ -13,7 +13,7 @@ Keep this **100% identical** across Google Business Profile, Apple Business Conn
 - **Canonical Website:** `https://www.starkebabhouse.com.au`
 - **Direct Order Menu Link:** `https://www.starkebabhouse.com.au/menu`
 - **Catering Link:** `https://www.starkebabhouse.com.au/catering`
-- **Email:** `info@starkebabhouse.au`
+- **Email:** `support@starkebabhouse.com.au`
 
 ---
 

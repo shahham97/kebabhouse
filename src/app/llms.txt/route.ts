@@ -1,5 +1,13 @@
 import { NextResponse } from 'next/server';
-import { CANBERRA_GUIDES, DELIVERY_SUBURBS, SITE_URL } from '@/lib/seo';
+import {
+  CANBERRA_GUIDES,
+  DEFAULT_FACEBOOK_URL,
+  DEFAULT_GOOGLE_MAPS_URL,
+  DEFAULT_INSTAGRAM_URL,
+  DEFAULT_TIKTOK_URL,
+  DELIVERY_SUBURBS,
+  SITE_URL,
+} from '@/lib/seo';
 import {
   getApprovedReviews,
   getPublicMenu,
@@ -42,6 +50,12 @@ export async function GET() {
 
     const suburbList = DELIVERY_SUBURBS.map((s) => `${s.name} (${s.postcode})`).join(', ');
 
+    const rawEmail = ctx.featureConfig.mailConfig.supportEmail || ctx.store.email;
+    const publicEmail =
+      !rawEmail || rawEmail.trim().toLowerCase() === 'info@starkebabhouse.au'
+        ? 'support@starkebabhouse.com.au'
+        : rawEmail;
+
     const body = [
       `# ${ctx.store.name || 'Star Kebab House Gungahlin'} — Pizza & Grill`,
       '',
@@ -51,8 +65,12 @@ export async function GET() {
       `- **Name:** ${ctx.store.name || 'Star Kebab House'} (Star Kebab House Gungahlin)`,
       `- **Address:** ${ctx.store.address || 'Shop 9, 33 Hibberson Street, Gungahlin ACT 2912, Australia'} (near Marketplace Gungahlin & Gungahlin Place Light Rail)`,
       `- **Phone:** ${ctx.store.phone || '(02) 5136 1143'}`,
-      `- **Email:** ${ctx.featureConfig.mailConfig.supportEmail || ctx.store.email || 'info@starkebabhouse.au'}`,
+      `- **Email:** ${publicEmail}`,
       `- **Canonical Website:** ${SITE_URL}`,
+      `- **Google Maps:** ${process.env.NEXT_PUBLIC_GBP_URL?.trim() || DEFAULT_GOOGLE_MAPS_URL}`,
+      `- **Facebook:** ${process.env.NEXT_PUBLIC_FACEBOOK_URL?.trim() || DEFAULT_FACEBOOK_URL}`,
+      `- **Instagram:** ${process.env.NEXT_PUBLIC_INSTAGRAM_URL?.trim() || DEFAULT_INSTAGRAM_URL}`,
+      `- **TikTok:** ${process.env.NEXT_PUBLIC_TIKTOK_URL?.trim() || DEFAULT_TIKTOK_URL}`,
       `- **Full Menu & Live Catalog for LLMs:** ${SITE_URL}/llms-full.txt`,
       `- **Halal Status:** 100% Australian Halal Certified meat; zero pork and zero alcohol on premises.`,
       `- **Customer Rating:** ${avgRating}`,

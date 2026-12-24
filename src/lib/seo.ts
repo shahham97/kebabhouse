@@ -36,20 +36,27 @@ export const SITE_URL = resolveSiteUrl();
 
 /**
  * External entity profile links for Knowledge Graph & GEO sameAs reconciliation.
- * Set via environment variables in production so only verified live URLs are emitted.
+ * Defaults to the verified live profiles and allows environment variable overrides.
  */
+export const DEFAULT_GOOGLE_MAPS_URL = 'https://www.google.com/maps?cid=10992996445507251162';
+export const DEFAULT_FACEBOOK_URL = 'https://www.facebook.com/p/Star-Kebab-House-61577253317073/';
+export const DEFAULT_INSTAGRAM_URL = 'https://www.instagram.com/starkebabhousegungahlin/';
+export const DEFAULT_TIKTOK_URL = 'https://www.tiktok.com/@starkebabhouse';
+
 export function getSameAsUrls(): string[] {
   const candidates = [
-    process.env.NEXT_PUBLIC_GBP_URL,
-    process.env.NEXT_PUBLIC_INSTAGRAM_URL,
-    process.env.NEXT_PUBLIC_FACEBOOK_URL,
+    process.env.NEXT_PUBLIC_GBP_URL || DEFAULT_GOOGLE_MAPS_URL,
+    process.env.NEXT_PUBLIC_FACEBOOK_URL || DEFAULT_FACEBOOK_URL,
+    process.env.NEXT_PUBLIC_INSTAGRAM_URL || DEFAULT_INSTAGRAM_URL,
+    process.env.NEXT_PUBLIC_TIKTOK_URL || DEFAULT_TIKTOK_URL,
     process.env.NEXT_PUBLIC_UBEREATS_URL,
     process.env.NEXT_PUBLIC_DOORDASH_URL,
     process.env.NEXT_PUBLIC_TRIPADVISOR_URL,
   ];
-  return candidates
+  const valid = candidates
     .map((u) => u?.trim())
     .filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u)));
+  return Array.from(new Set(valid));
 }
 
 const SCHEMA_DAYS = [
@@ -182,7 +189,10 @@ export function buildRestaurantJsonLd(
     description:
       'Authentic 100% Halal Turkish kebabs, Halal Snack Packs (HSP), stone-baked Turkish pide, gourmet pizzas, handmade gozleme, grilled skewers, banquets, and baklava at Shop 9, 33 Hibberson Street, Gungahlin ACT 2912. Open late Fri–Sat until 2am. Order direct online for fast pickup or North Canberra delivery.',
     telephone: store.phone || '+61 2 5136 1143',
-    email: store.email || 'info@starkebabhouse.au',
+    email:
+      !store.email || store.email.trim().toLowerCase() === 'info@starkebabhouse.au'
+        ? 'support@starkebabhouse.com.au'
+        : store.email,
     priceRange: '$$',
     currenciesAccepted: 'AUD',
     paymentAccepted: 'Cash, Credit Card, Debit Card, EFTPOS, Apple Pay, Google Pay, PayPal',
@@ -229,8 +239,7 @@ export function buildRestaurantJsonLd(
       latitude: -35.1857,
       longitude: 149.1344,
     },
-    hasMap:
-      'https://www.google.com/maps/search/?api=1&query=Star+Kebab+House+Shop+9+33+Hibberson+Street+Gungahlin+ACT+2912',
+    hasMap: DEFAULT_GOOGLE_MAPS_URL,
     areaServed: [
       { '@type': 'City', name: 'Canberra, ACT' },
       ...DELIVERY_SUBURBS.map((suburb) => ({
