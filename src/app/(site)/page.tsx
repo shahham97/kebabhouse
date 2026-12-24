@@ -28,8 +28,10 @@ import {
 } from '@/modules/storefront/queries';
 import { BestSellerGrid } from '@/components/storefront/MenuBrowser';
 import { FeaturedCarouselSection } from '@/components/storefront/FeaturedCarouselSection';
+import { HeroFloatingShowcase } from '@/components/storefront/HeroFloatingShowcase';
 import { RevealOnScroll } from '@/components/storefront/MotionPrimitives';
 import { ReviewsCarousel } from '@/components/storefront/ReviewsCarousel';
+import { buildHeroShowcaseSlides } from '@/lib/hero-slides';
 import {
   buildRestaurantJsonLd,
   buildWebSiteJsonLd,
@@ -93,54 +95,13 @@ export default async function HomePage() {
   const websiteJsonLd = buildWebSiteJsonLd();
   const restaurantJsonLd = buildRestaurantJsonLd(ctx.store, ctx.openingHours, approvedReviews);
 
-  const heroCardImage = heroSpotlight?.imageUrl || ctx.store.heroImageUrl || '/images/hero-grill.jpg';
-  const heroCardEyebrow = heroSpotlight?.badgeText || 'Fresh Off The Spit';
-  const heroCardTitle = heroSpotlight?.title || 'Carved To Order Daily';
-  const heroCardBadge =
-    heroSpotlight?.priceCents != null ? formatAUD(heroSpotlight.priceCents) : '100% Halal';
-
-  const renderHeroFloatingCard = (isPriority: boolean) => {
-    const inner = (
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-3xl border border-saffron/35 bg-char-soft shadow-2xl shadow-black/60">
-        <Image
-          src={heroCardImage}
-          alt={heroSpotlight ? heroSpotlight.title : 'Star Kebab signature grill spread'}
-          fill
-          priority={isPriority}
-          quality={75}
-          unoptimized={heroCardImage.startsWith('/api/uploads/')}
-          className="object-cover object-center transition duration-500 group-hover:scale-105"
-          sizes="(max-width: 1024px) 92vw, 42vw"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-char/75 via-transparent to-transparent" />
-        <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-2 rounded-2xl border border-cream/15 bg-char/90 px-4 py-2.5">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-saffron">
-              {heroCardEyebrow}
-            </p>
-            <p className="font-display text-lg font-extrabold uppercase tracking-wide text-cream leading-tight truncate">
-              {heroCardTitle}
-            </p>
-          </div>
-          <span className="shrink-0 rounded-full bg-ember px-3 py-1 font-mono text-xs font-bold text-cream">
-            {heroCardBadge}
-          </span>
-        </div>
-      </div>
-    );
-
-    return (
-      <div className="hero-card-float relative mx-auto max-w-md lg:max-w-none">
-        {heroSpotlight ? (
-          <Link href={heroSpotlight.href} className="group block">
-            {inner}
-          </Link>
-        ) : (
-          inner
-        )}
-      </div>
-    );
-  };
+  const heroSlides = buildHeroShowcaseSlides({
+    heroSpotlight,
+    storeHeroImageUrl: ctx.store.heroImageUrl,
+    deals,
+    featuredProducts,
+    formatPrice: formatAUD,
+  });
 
   return (
     <div className="bg-cream text-char">
@@ -179,7 +140,9 @@ export default async function HomePage() {
               </div>
 
               {/* Smaller screens: floating showcase card right below eyebrow */}
-              <div className="lg:hidden pt-1">{renderHeroFloatingCard(false)}</div>
+              <div className="lg:hidden pt-1">
+                <HeroFloatingShowcase slides={heroSlides} priority={false} />
+              </div>
 
               <h1 className="font-display text-4xl sm:text-6xl lg:text-7xl font-extrabold uppercase leading-[0.95] tracking-tight text-cream drop-shadow-lg">
                 CARVED FRESH{' '}
@@ -260,7 +223,9 @@ export default async function HomePage() {
             </div>
 
             {/* Subtle Slowly Floating Hero Visual Showcase (desktop lg+) */}
-            <div className="hidden lg:block lg:col-span-5">{renderHeroFloatingCard(true)}</div>
+            <div className="hidden lg:block lg:col-span-5">
+              <HeroFloatingShowcase slides={heroSlides} priority={true} />
+            </div>
           </div>
         </div>
       </section>
