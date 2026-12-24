@@ -11,14 +11,14 @@ test.describe('Advance Payment Enforcement & 6-Digit Order Number Verification',
 
     // 2. Add an item from /menu
     await page.goto('/menu');
-    const addBtn = page.getByRole('button', { name: /Add|Customise|Customize/i }).first();
-    await expect(addBtn).toBeVisible({ timeout: 20000 });
-    await addBtn.click();
+    const card = page.locator('article').first();
+    await expect(card).toBeVisible({ timeout: 20000 });
+    await card.click();
 
-    // If modal opened, click Add to Basket inside modal
-    const modalAdd = page.getByRole('button', { name: /Add to Basket|Add to Cart|Add .* \$/i }).first();
-    if (await modalAdd.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await modalAdd.click();
+    await page.getByRole('button', { name: /Add to Order/i }).click();
+    const mealDismiss = page.getByRole('button', { name: /No Thanks/i });
+    if (await mealDismiss.isVisible({ timeout: 2500 }).catch(() => false)) {
+      await mealDismiss.click();
     }
 
     // 3. Go to /checkout
@@ -29,19 +29,15 @@ test.describe('Advance Payment Enforcement & 6-Digit Order Number Verification',
     }
 
     // Fill details for Pickup
-    const pickupBtn = page.getByRole('button', { name: /Pickup/i }).first();
-    await expect(pickupBtn).toBeVisible({ timeout: 15000 });
-    await pickupBtn.click();
-
-    await page.getByPlaceholder(/full name|Charlotte Taylor/i).first().fill('E2E Advance Pay Check');
-    await page.getByPlaceholder(/0412 345 678/i).first().fill('0412 345 678');
-    await page.getByPlaceholder(/example\.com\.au/i).first().fill('e2e-check@starkebab.com.au');
+    await page.getByRole('button', { name: /Pickup \(Free\)/i }).click();
+    await page.getByPlaceholder('Your full name').fill('E2E Advance Pay Check');
+    await page.getByPlaceholder('0412 345 678').fill('0412345678');
+    await page.getByPlaceholder('you@example.com.au').fill('e2e-check@starkebab.com.au');
 
     // Advance to Step 2 (Payment)
     const proceedBtn = page.getByRole('button', { name: /Proceed to Payment|Continue to Payment/i }).first();
-    if (await proceedBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await proceedBtn.click();
-    }
+    await expect(proceedBtn).toBeVisible({ timeout: 10000 });
+    await proceedBtn.click();
 
     // Verify Card & Afterpay are present, and Pay on Pickup is completely gone
     await expect(page.getByRole('radio', { name: /Card/i }).first()).toBeVisible({ timeout: 15000 });
@@ -60,5 +56,11 @@ test.describe('Advance Payment Enforcement & 6-Digit Order Number Verification',
     const input = page.locator('#track-number');
     await expect(input).toBeVisible({ timeout: 15000 });
     await expect(input).toHaveAttribute('placeholder', /^\d{6}$/);
+
+    // Verify legacy order #SK-0001 (Bradley Farmer) is still trackable
+    await input.fill('SK-0001');
+    await page.getByRole('button', { name: /Track Order/i }).click();
+    await expect(page).toHaveURL(/\/order\/ord_/, { timeout: 20000 });
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('#SK-0001');
   });
 });
