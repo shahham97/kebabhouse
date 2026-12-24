@@ -129,6 +129,22 @@ export async function middleware(req: NextRequest) {
   }
 
   const res = NextResponse.next();
+
+  // Prevent search engines from indexing internal staff/POS/KDS/TV routes
+  // without advertising those paths in public robots.txt.
+  if (
+    pathname === '/staff' ||
+    pathname.startsWith('/staff/') ||
+    pathname === '/staff-login' ||
+    pathname === '/till' ||
+    pathname.startsWith('/till/') ||
+    pathname === '/station' ||
+    pathname.startsWith('/station/') ||
+    pathname.startsWith('/tv/')
+  ) {
+    res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+
   return ensureDeviceCookie(req, res);
 }
 

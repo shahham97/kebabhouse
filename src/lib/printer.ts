@@ -323,8 +323,15 @@ function escapeHtml(input: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export function printSlipViaBrowserPrinter(payload: PrintableSlipPayload): void {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+const PUBLIC_STOREFRONT_LOGO_URL = 'https://starkebabhouse.com.au/images/logo-transparent.png';
+
+/**
+ * Builds self-contained 80mm (or 58mm) thermal-ready HTML for browser printing.
+ * - Uses empty <title> and explicit @page margin-box suppression so browsers never
+ *   print headers, footers, or internal portal URLs.
+ * - Never embeds window.location.origin (always uses public storefront logo URL).
+ */
+export function buildPrintableSlipHtml(payload: PrintableSlipPayload): string {
   const { store, template, design, order, slipKind } = payload;
   const widthMm = design.paperWidthMm === '58' ? '58mm' : '80mm';
   const baseFontPx =
@@ -372,23 +379,43 @@ export function printSlipViaBrowserPrinter(payload: PrintableSlipPayload): void 
         </div>`
       : '';
 
-  const html = `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8" />
-<title>Order ${escapeHtml(order.number)}</title>
+<title></title>
 <style>
-  @page { size: ${widthMm} auto; margin: 0; }
+  @page {
+    size: ${widthMm} auto;
+    margin: 0 !important;
+    @top-left { content: none !important; }
+    @top-center { content: none !important; }
+    @top-right { content: none !important; }
+    @bottom-left { content: none !important; }
+    @bottom-center { content: none !important; }
+    @bottom-right { content: none !important; }
+  }
   * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    padding: 4mm 3mm;
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
     width: ${widthMm};
+    max-width: ${widthMm};
+    background: #fff;
+    color: #000;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .slip {
+    width: ${widthMm};
+    max-width: ${widthMm};
+    padding: 3mm 3mm 6mm 3mm;
     font-family: 'Courier New', Courier, monospace;
     font-size: ${baseFontPx};
     line-height: 1.35;
     color: #000;
     background: #fff;
+    overflow-wrap: anywhere;
   }
   .center { text-align: center; }
   .bold { font-weight: 700; }
@@ -404,82 +431,97 @@ export function printSlipViaBrowserPrinter(payload: PrintableSlipPayload): void 
 </style>
 </head>
 <body>
-  <div class="section center">
-    ${design.showLogo && slipKind === 'CUSTOMER' ? `<img src="${window.location.origin}/images/logo-transparent.png" alt="" class="logo" />` : ''}
-    <div class="title">${escapeHtml(slipKind === 'KITCHEN' ? 'KITCHEN ORDER SLIP' : template.headerText || 'TAX INVOICE')}</div>
-    <div class="bold">${escapeHtml(store.name)}</div>
-    ${slipKind === 'CUSTOMER' && design.customSubheader ? `<div>${escapeHtml(design.customSubheader)}</div>` : ''}
-    ${slipKind === 'CUSTOMER' ? `<div>${escapeHtml(store.address)}</div><div>${escapeHtml(store.phone)}</div>` : ''}
-    ${slipKind === 'CUSTOMER' && template.showAbn && store.abn ? `<div class="bold">ABN: ${escapeHtml(store.abn)}</div>` : ''}
-  </div>
-
-  <div class="section">
-    <div class="row bold">
-      <span>Order ${escapeHtml(order.number)}</span>
-      <span>${escapeHtml(order.fulfilment.replaceAll('_', ' '))}${order.tableNumber ? ` · T${escapeHtml(order.tableNumber)}` : ''}</span>
+  <div class="slip">
+    <div class="section center">
+      ${design.showLogo && slipKind === 'CUSTOMER' ? `<img src="${PUBLIC_STOREFRONT_LOGO_URL}" alt="" class="logo" />` : ''}
+      <div class="title">${escapeHtml(slipKind === 'KITCHEN' ? 'KITCHEN ORDER SLIP' : template.headerText || 'TAX INVOICE')}</div>
+      <div class="bold">${escapeHtml(store.name)}</div>
+      ${slipKind === 'CUSTOMER' && design.customSubheader ? `<div>${escapeHtml(design.customSubheader)}</div>` : ''}
+      ${slipKind === 'CUSTOMER' ? `<div>${escapeHtml(store.address)}</div><div>${escapeHtml(store.phone)}</div>` : ''}
+      ${slipKind === 'CUSTOMER' && template.showAbn && store.abn ? `<div class="bold">ABN: ${escapeHtml(store.abn)}</div>` : ''}
     </div>
-    <div>${escapeHtml(order.createdAtLabel)}</div>
+
+    <div class="section">
+      <div class="row bold">
+        <span>Order ${escapeHtml(order.number)}</span>
+        <span>${escapeHtml(order.fulfilment.replaceAll('_', ' '))}${order.tableNumber ? ` · T${escapeHtml(order.tableNumber)}` : ''}</span>
+      </div>
+      <div>${escapeHtml(order.createdAtLabel)}</div>
+      ${
+        design.showCustomerDetails && order.customerName
+          ? `<div>Customer: ${escapeHtml(order.customerName)}</div>
+             ${order.customerPhone ? `<div>Phone: ${escapeHtml(order.customerPhone)}</div>` : ''}
+             ${order.deliveryAddress ? `<div>Addr: ${escapeHtml(order.deliveryAddress)}</div>` : ''}`
+          : ''
+      }
+    </div>
+
+    <div class="section">
+      ${itemsHtml}
+      ${design.showOrderNotes && order.notes?.trim() ? `<div class="bold" style="margin-top:6px;">ORDER NOTE: ${escapeHtml(order.notes.trim())}</div>` : ''}
+    </div>
+
     ${
-      design.showCustomerDetails && order.customerName
-        ? `<div>Customer: ${escapeHtml(order.customerName)}</div>
-           ${order.customerPhone ? `<div>Phone: ${escapeHtml(order.customerPhone)}</div>` : ''}
-           ${order.deliveryAddress ? `<div>Addr: ${escapeHtml(order.deliveryAddress)}</div>` : ''}`
+      slipKind === 'CUSTOMER'
+        ? `<div class="section">
+            <div class="row"><span>Subtotal</span><span class="num">${escapeHtml(formatAUD(order.subtotalCents))}</span></div>
+            ${order.discountCents > 0 ? `<div class="row"><span>Discount</span><span class="num">-${escapeHtml(formatAUD(order.discountCents))}</span></div>` : ''}
+            ${order.deliveryFeeCents > 0 ? `<div class="row"><span>Delivery</span><span class="num">${escapeHtml(formatAUD(order.deliveryFeeCents))}</span></div>` : ''}
+            ${order.surchargeCents > 0 ? `<div class="row"><span>Card Surcharge</span><span class="num">${escapeHtml(formatAUD(order.surchargeCents))}</span></div>` : ''}
+            <div class="row total"><span>TOTAL (AUD)</span><span class="num">${escapeHtml(formatAUD(order.totalCents))}</span></div>
+            ${template.showGstLine ? `<div class="row sub"><span>Includes GST (${store.gstRatePct ?? 10}%)</span><span class="num">${escapeHtml(formatAUD(order.gstCents))}</span></div>` : ''}
+          </div>
+          ${paymentsHtml}
+          ${template.footerText ? `<div class="center" style="padding-top:8px;">${escapeHtml(template.footerText)}</div>` : ''}`
         : ''
     }
   </div>
-
-  <div class="section">
-    ${itemsHtml}
-    ${design.showOrderNotes && order.notes?.trim() ? `<div class="bold" style="margin-top:6px;">ORDER NOTE: ${escapeHtml(order.notes.trim())}</div>` : ''}
-  </div>
-
-  ${
-    slipKind === 'CUSTOMER'
-      ? `<div class="section">
-          <div class="row"><span>Subtotal</span><span class="num">${escapeHtml(formatAUD(order.subtotalCents))}</span></div>
-          ${order.discountCents > 0 ? `<div class="row"><span>Discount</span><span class="num">-${escapeHtml(formatAUD(order.discountCents))}</span></div>` : ''}
-          ${order.deliveryFeeCents > 0 ? `<div class="row"><span>Delivery</span><span class="num">${escapeHtml(formatAUD(order.deliveryFeeCents))}</span></div>` : ''}
-          ${order.surchargeCents > 0 ? `<div class="row"><span>Card Surcharge</span><span class="num">${escapeHtml(formatAUD(order.surchargeCents))}</span></div>` : ''}
-          <div class="row total"><span>TOTAL (AUD)</span><span class="num">${escapeHtml(formatAUD(order.totalCents))}</span></div>
-          ${template.showGstLine ? `<div class="row sub"><span>Includes GST (${store.gstRatePct ?? 10}%)</span><span class="num">${escapeHtml(formatAUD(order.gstCents))}</span></div>` : ''}
-        </div>
-        ${paymentsHtml}
-        ${template.footerText ? `<div class="center" style="padding-top:8px;">${escapeHtml(template.footerText)}</div>` : ''}`
-      : ''
-  }
 </body>
 </html>`;
+}
+
+export function printSlipViaBrowserPrinter(payload: PrintableSlipPayload): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const html = buildPrintableSlipHtml(payload);
 
   const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
   iframe.style.bottom = '0';
   iframe.style.width = '0';
   iframe.style.height = '0';
   iframe.style.border = '0';
-  document.body.appendChild(iframe);
+  iframe.style.visibility = 'hidden';
 
-  const doc = iframe.contentDocument || iframe.contentWindow?.document;
-  if (!doc || !iframe.contentWindow) {
-    document.body.removeChild(iframe);
-    window.print();
-    return;
-  }
+  let printed = false;
+  const cleanup = () => {
+    window.setTimeout(() => {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }, 1500);
+  };
 
-  doc.open();
-  doc.write(html);
-  doc.close();
-
-  const trigger = () => {
+  const triggerPrint = () => {
+    if (printed) return;
+    printed = true;
     try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
+      const win = iframe.contentWindow;
+      if (!win) return;
+      win.focus();
+      win.print();
     } finally {
-      window.setTimeout(() => {
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      }, 1500);
+      cleanup();
     }
   };
 
-  window.setTimeout(trigger, 180);
+  // Use srcdoc (URL = about:srcdoc) instead of doc.open()/doc.write() so the
+  // iframe NEVER inherits the parent admin/till URL in browser print footers.
+  iframe.onload = () => {
+    window.setTimeout(triggerPrint, 120);
+  };
+  iframe.srcdoc = html;
+  document.body.appendChild(iframe);
+
+  // Safety fallback if onload doesn't fire in an unusual browser environment
+  window.setTimeout(triggerPrint, 600);
 }

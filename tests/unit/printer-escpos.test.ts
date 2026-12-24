@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildEscPosReceiptBytes } from '@/lib/printer';
+import { buildEscPosReceiptBytes, buildPrintableSlipHtml } from '@/lib/printer';
 import { DEFAULT_SLIP_DESIGN } from '@/lib/store-config';
 
 describe('Thermal Printer ESC/POS Slip Engine', () => {
@@ -75,5 +75,17 @@ describe('Thermal Printer ESC/POS Slip Engine', () => {
     expect(text).toContain('Lamb Doner Kebab');
     expect(text).not.toContain('TOTAL (AUD)');
     expect(bytes.slice(-4)).not.toEqual(new Uint8Array([0x1d, 0x56, 0x42, 0x00]));
+  });
+
+  it('builds 80mm thermal print HTML with suppressed browser headers/footers and zero internal portal URLs', () => {
+    const html = buildPrintableSlipHtml(samplePayload);
+    expect(html).toContain('size: 80mm auto;');
+    expect(html).toContain('margin: 0 !important;');
+    expect(html).toContain('@bottom-left { content: none !important; }');
+    expect(html).toContain('@bottom-right { content: none !important; }');
+    expect(html).toContain('<title></title>');
+    expect(html).toContain('width: 80mm;');
+    expect(html).not.toMatch(/admin\.starkebabhouse\.com\.au/i);
+    expect(html).not.toMatch(/\/till\b|\/admin\b|\/staff\b|\/station\b/i);
   });
 });

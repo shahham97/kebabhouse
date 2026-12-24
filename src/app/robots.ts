@@ -3,12 +3,6 @@ import { SITE_URL } from '@/lib/seo';
 
 export default function robots(): MetadataRoute.Robots {
   const disallowed = [
-    '/staff',
-    '/staff/',
-    '/staff-login',
-    '/till',
-    '/station',
-    '/station/',
     '/api/',
     '/checkout',
     '/order/',
