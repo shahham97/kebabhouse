@@ -79,6 +79,8 @@ export function StoreFooter({ store, openingHours, footerNav, supportEmail }: St
   }
   const requiredLinks: FooterNavItem[] = [
     { id: 'f-catering', label: 'Catering', href: '/catering' },
+    { id: 'f-delivery', label: 'Delivery Suburbs', href: '/delivery' },
+    { id: 'f-guides', label: 'Canberra Guides', href: '/guides' },
     { id: 'f-reviews', label: 'Reviews', href: '/reviews' },
     { id: 'f-about', label: 'About', href: '/about' },
     { id: 'f-contact', label: 'Contact & Hours', href: '/contact' },

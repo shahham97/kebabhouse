@@ -8,7 +8,7 @@ import {
   getActiveDeals,
   getStorefrontContext,
 } from '@/modules/storefront/queries';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildDealsJsonLd } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,12 +35,20 @@ export default async function DealsPage() {
     { name: 'Deals & Coupons', path: '/deals' },
   ]);
 
+  const dealsJsonLd = deals.length > 0 ? buildDealsJsonLd(deals) : null;
+
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10 sm:py-14 space-y-14">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
       />
+      {dealsJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(dealsJsonLd) }}
+        />
+      )}
       {/* Header */}
       <div className="rounded-3xl bg-char px-6 py-10 sm:px-10 text-cream relative overflow-hidden">
         <div

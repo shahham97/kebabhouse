@@ -3,10 +3,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Flame, ShieldCheck, Clock, Award, ArrowRight } from 'lucide-react';
 import { getStorefrontContext } from '@/modules/storefront/queries';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, SITE_URL } from '@/lib/seo';
 
 export const metadata = {
-  title: 'About Star Kebab House Gungahlin — 100% Halal Turkish Grill & Pide',
+  title: 'About Us — 100% Halal Turkish Grill & Stone-Baked Pide',
   description:
     'Learn the story behind Star Kebab House in Gungahlin, Canberra ACT: 100% Halal-certified meats grilled fresh to order, 24-hour fermented Turkish pide dough, handmade gozleme, and house-made dips & sauces prepared fresh daily.',
   alternates: { canonical: '/about' },
@@ -25,11 +25,23 @@ export default async function AboutPage() {
     { name: 'About Us', path: '/about' },
   ]);
 
+  const aboutPageJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'AboutPage',
+    url: `${SITE_URL}/about`,
+    name: 'About Star Kebab House Gungahlin',
+    mainEntity: { '@id': `${SITE_URL}/#restaurant` },
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 sm:py-16 space-y-14">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutPageJsonLd) }}
       />
       <section className="grid grid-cols-1 gap-10 lg:grid-cols-2 items-center">
         <div className="space-y-5">
@@ -85,8 +97,8 @@ export default async function AboutPage() {
           <Clock className="h-7 w-7 text-ember" />
           <h2 className="font-display text-2xl font-bold uppercase text-char">Heart of Gungahlin</h2>
           <p className="text-sm text-smoke">
-            Open 7 days a week from 11am, staying fired up until 2:00am every Friday and Saturday
-            night.
+            Open 7 days a week from 10:00am to 9:00pm (Sun–Thu), staying fired up until 2:00am every
+            Friday and Saturday night.
           </p>
         </div>
         <div className="rounded-2xl border border-border-warm bg-white p-6 space-y-2">

@@ -9,19 +9,32 @@ export default function robots(): MetadataRoute.Robots {
     '/account',
     '/account/',
     '/login',
+    '/review/',
+  ];
+
+  const aiAndSearchAgents = [
+    '*',
+    'Googlebot',
+    'Bingbot',
+    'Applebot',
+    'DuckDuckBot',
+    'Google-Extended',
+    'OAI-SearchBot',
+    'ChatGPT-User',
+    'GPTBot',
+    'PerplexityBot',
+    'Perplexity-User',
+    'ClaudeBot',
+    'Claude-SearchBot',
+    'Applebot-Extended',
   ];
 
   return {
-    rules: [
-      { userAgent: '*', allow: '/', disallow: disallowed },
-      { userAgent: 'Googlebot', allow: '/', disallow: disallowed },
-      { userAgent: 'Google-Extended', allow: '/', disallow: disallowed },
-      { userAgent: 'OAI-SearchBot', allow: '/', disallow: disallowed },
-      { userAgent: 'GPTBot', allow: '/', disallow: disallowed },
-      { userAgent: 'PerplexityBot', allow: '/', disallow: disallowed },
-      { userAgent: 'ClaudeBot', allow: '/', disallow: disallowed },
-      { userAgent: 'Applebot-Extended', allow: '/', disallow: disallowed },
-    ],
+    rules: aiAndSearchAgents.map((userAgent) => ({
+      userAgent,
+      allow: '/',
+      disallow: disallowed,
+    })),
     sitemap: `${SITE_URL}/sitemap.xml`,
     host: SITE_URL,
   };

@@ -33,6 +33,8 @@ import { ReviewsCarousel } from '@/components/storefront/ReviewsCarousel';
 import {
   buildRestaurantJsonLd,
   buildWebSiteJsonLd,
+  CANBERRA_GUIDES,
+  DELIVERY_SUBURBS,
 } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -89,7 +91,7 @@ export default async function HomePage() {
   ]);
 
   const websiteJsonLd = buildWebSiteJsonLd();
-  const restaurantJsonLd = buildRestaurantJsonLd(ctx.store, ctx.openingHours);
+  const restaurantJsonLd = buildRestaurantJsonLd(ctx.store, ctx.openingHours, approvedReviews);
 
   const heroCardImage = heroSpotlight?.imageUrl || ctx.store.heroImageUrl || '/images/hero-grill.jpg';
   const heroCardEyebrow = heroSpotlight?.badgeText || 'Fresh Off The Spit';
@@ -182,6 +184,10 @@ export default async function HomePage() {
               <h1 className="font-display text-4xl sm:text-6xl lg:text-7xl font-extrabold uppercase leading-[0.95] tracking-tight text-cream drop-shadow-lg">
                 CARVED FRESH{' '}
                 <span className="text-saffron">OFF THE</span> SPIT
+                <span className="sr-only">
+                  {' '}
+                  — 100% Halal Kebabs, HSP &amp; Turkish Pide in Gungahlin, Canberra
+                </span>
               </h1>
 
               <p className="max-w-xl text-sm sm:text-base lg:text-lg leading-relaxed text-cream/85">
@@ -688,6 +694,62 @@ export default async function HomePage() {
                 Directions &amp; Contact
               </Link>
             </div>
+          </div>
+        </div>
+      </section>
+      {/* LOCAL DELIVERY SUBURBS & CANBERRA FOOD GUIDES HUB (Internal Link Architecture) */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 pb-16">
+        <div className="rounded-3xl border border-border-warm bg-white p-6 sm:p-8 space-y-6 shadow-xs">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-ember">
+                Direct North Canberra Delivery · Postcodes 2911–2914
+              </p>
+              <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-wide text-char">
+                Suburbs We Deliver To
+              </h2>
+            </div>
+            <Link
+              href="/delivery"
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-ember hover:text-ember-dark"
+            >
+              All Delivery Areas <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {DELIVERY_SUBURBS.map((suburb) => (
+              <Link
+                key={suburb.slug}
+                href={`/delivery/${suburb.slug}`}
+                className="rounded-full border border-border-warm bg-cream px-3.5 py-1.5 text-xs font-bold text-char hover:border-ember hover:bg-ember/5 hover:text-ember transition"
+              >
+                {suburb.name} {suburb.postcode}
+              </Link>
+            ))}
+          </div>
+
+          <div className="border-t border-border-warm pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold uppercase tracking-wider text-smoke mr-1">
+                Canberra Guides:
+              </span>
+              {CANBERRA_GUIDES.map((guide) => (
+                <Link
+                  key={guide.slug}
+                  href={`/guides/${guide.slug}`}
+                  className="font-semibold text-char underline decoration-border-warm underline-offset-4 hover:text-ember hover:decoration-ember transition"
+                >
+                  {guide.eyebrow}
+                </Link>
+              ))}
+            </div>
+            <Link
+              href="/faq"
+              className="shrink-0 text-xs font-bold text-ember hover:underline"
+            >
+              Read 18 FAQs →
+            </Link>
           </div>
         </div>
       </section>

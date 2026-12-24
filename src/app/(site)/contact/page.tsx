@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { MapPin, Phone, Mail, Clock, Truck, ArrowRight } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import { getStorefrontContext } from '@/modules/storefront/queries';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, SITE_URL } from '@/lib/seo';
 import { ContactInquiryForm } from '@/components/storefront/ContactInquiryForm';
 
 export const dynamic = 'force-dynamic';
@@ -30,11 +30,23 @@ export default async function ContactPage() {
     { name: 'Contact', path: '/contact' },
   ]);
 
+  const contactPageJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'ContactPage',
+    url: `${SITE_URL}/contact`,
+    name: 'Contact Star Kebab House Gungahlin',
+    mainEntity: { '@id': `${SITE_URL}/#restaurant` },
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 sm:py-16 space-y-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(contactPageJsonLd) }}
       />
       <div className="max-w-2xl space-y-2">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-ember">Get In Touch</p>
@@ -145,7 +157,7 @@ export default async function ContactPage() {
               Skip the queue — order online
             </p>
             <p className="mt-1 text-xs text-cream/70">
-              Order ahead for pickup or Inner West delivery and track your grill order live.
+              Order ahead for pickup or Gungahlin &amp; North Canberra delivery and track your grill order live.
             </p>
             <Link
               href="/menu"

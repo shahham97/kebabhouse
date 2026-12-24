@@ -64,6 +64,15 @@ export const metadata: Metadata = {
     languages: {
       'en-AU': '/',
     },
+    types: {
+      'text/plain': '/llms.txt',
+    },
+  },
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+    other: process.env.BING_SITE_VERIFICATION
+      ? { 'msvalidate.01': process.env.BING_SITE_VERIFICATION }
+      : undefined,
   },
   icons: {
     icon: [

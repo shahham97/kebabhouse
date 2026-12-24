@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { getPublicMenu, getStorefrontContext } from '@/modules/storefront/queries';
 import { formatAUD } from '@/lib/money';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildCateringServiceJsonLd } from '@/lib/seo';
 import { ContactInquiryForm } from '@/components/storefront/ContactInquiryForm';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +24,13 @@ export const metadata = {
   description:
     '100% Halal Turkish catering, corporate lunch platters, family feasts, and group banquets in Gungahlin and Canberra. Transparent per-person packages freshly grilled to order.',
   alternates: { canonical: '/catering' },
+  openGraph: {
+    title: '100% Halal Turkish Catering & Banquets — Canberra & Gungahlin',
+    description:
+      'Corporate lunch platters from $22/pp, Turkish group banquets from $28/pp, and full event feasts for 6–250+ guests with ABN GST invoices.',
+    url: '/catering',
+    images: [{ url: '/images/grill-plate.jpg', width: 1200, height: 630, alt: 'Star Kebab House Halal Turkish catering platters' }],
+  },
 };
 
 const CATERING_PACKAGES = [
@@ -115,11 +122,17 @@ export default async function CateringPage() {
     { name: 'Catering & Banquets', path: '/catering' },
   ]);
 
+  const cateringServiceJsonLd = buildCateringServiceJsonLd(CATERING_PACKAGES);
+
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10 sm:py-14 space-y-14">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(cateringServiceJsonLd) }}
       />
 
       {/* Hero Section */}
@@ -340,7 +353,7 @@ export default async function CateringPage() {
                       {firstVar && (
                         <span className="font-mono text-sm font-extrabold text-ember shrink-0">
                           {formatAUD(firstVar.priceCents)}
-                          {p.pricingMode === 'PER_PERSON' ? '/pp' : ''}
+                          {p.pricingMode === 'PER_PERSON' ? ' per person' : ''}
                         </span>
                       )}
                     </div>

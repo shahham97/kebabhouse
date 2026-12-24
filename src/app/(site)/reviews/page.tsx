@@ -2,15 +2,21 @@ import React from 'react';
 import Link from 'next/link';
 import { Star, CheckCircle2, MessageSquareQuote, ArrowRight } from 'lucide-react';
 import { getApprovedReviews } from '@/modules/storefront/queries';
-import { buildBreadcrumbJsonLd } from '@/lib/seo';
+import { buildBreadcrumbJsonLd, buildReviewsPageJsonLd } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Customer Reviews — Star Kebab House Gungahlin',
+  title: 'Verified Customer Reviews & Ratings',
   description:
     'Read verified customer reviews and ratings for Star Kebab House Gungahlin — 100% Halal kebabs, loaded HSPs, Turkish pide, and catering in Canberra ACT.',
   alternates: { canonical: '/reviews' },
+  openGraph: {
+    title: 'Verified Customer Reviews — Star Kebab House Gungahlin',
+    description:
+      'Real reviews from verified Star Kebab House orders in Gungahlin, Canberra ACT.',
+    url: '/reviews',
+  },
 };
 
 export default async function ReviewsPage() {
@@ -19,6 +25,8 @@ export default async function ReviewsPage() {
     { name: 'Home', path: '/' },
     { name: 'Customer Reviews', path: '/reviews' },
   ]);
+
+  const reviewsJsonLd = buildReviewsPageJsonLd(reviews);
 
   const avgRating =
     reviews.length > 0
@@ -36,6 +44,10 @@ export default async function ReviewsPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(reviewsJsonLd) }}
       />
 
       {/* Hero Header */}

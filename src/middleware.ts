@@ -153,6 +153,6 @@ export const config = {
     /*
      * Match all request paths except static files and Next.js internals.
      */
-    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|images/|sounds/|manifest.webmanifest|robots.txt|sitemap.xml).*)',
+    '/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|images/|sounds/|manifest.webmanifest|robots.txt|sitemap.xml|llms.txt|llms-full.txt|indexnow-key.txt).*)',
   ],
 };
