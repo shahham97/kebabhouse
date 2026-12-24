@@ -9,7 +9,6 @@ import {
   Truck,
   Clock,
   CreditCard,
-  Banknote,
   Tag,
   CheckCircle2,
   AlertCircle,
@@ -59,7 +58,7 @@ const CheckoutPromoModal = dynamic(
 );
 
 type CheckoutStep = 'DETAILS' | 'PAYMENT';
-type PaymentMethodChoice = 'CARD' | 'AFTERPAY' | 'WALLET' | 'PAY_ON_PICKUP';
+type PaymentMethodChoice = 'CARD' | 'AFTERPAY' | 'WALLET';
 
 export interface DeliveryZoneOption {
   id: string;
@@ -112,7 +111,6 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethodChoice, string> = {
   CARD: 'Credit / Debit Card',
   AFTERPAY: 'Afterpay',
   WALLET: 'Google Pay / Apple Pay',
-  PAY_ON_PICKUP: 'Pay on Pickup',
 };
 
 export function CheckoutForm({
@@ -242,14 +240,6 @@ export function CheckoutForm({
       idempotencyKeyRef.current = generateIdempotencyKey();
     }
   }, []);
-
-  // Enforce Pay on Pickup is ONLY valid for PICKUP (never DELIVERY)
-  useEffect(() => {
-    if (fulfilment === 'DELIVERY' && selectedMethod === 'PAY_ON_PICKUP') {
-      setSelectedMethod('CARD');
-      setMethodLocked(false);
-    }
-  }, [fulfilment, selectedMethod]);
 
   // Sync postcode dropdown with allowed postcodes once hydrated
   useEffect(() => {
@@ -449,8 +439,7 @@ export function CheckoutForm({
     couponDiscountCents + autoPromoDiscountCents + loyaltyDiscountCents
   );
   const preSurcharge = Math.max(0, subtotalCents - discountCents + deliveryFeeCents);
-  const surchargeCents =
-    selectedMethod === 'PAY_ON_PICKUP' ? 0 : applyBps(preSurcharge, store.cardSurchargeBps);
+  const surchargeCents = applyBps(preSurcharge, store.cardSurchargeBps);
   const totalCents = preSurcharge + surchargeCents;
   const gstCents = store.gstRegistered ? calcInclusiveGst(totalCents, store.gstRatePct) : 0;
 
@@ -574,10 +563,6 @@ export function CheckoutForm({
 
   function handleSelectMethod(next: PaymentMethodChoice, lockImmediately: boolean) {
     if (submitting || submittingRef.current) return;
-    if (next === 'PAY_ON_PICKUP' && fulfilment !== 'PICKUP') {
-      setPaymentError('Pay on Pickup is only available for pickup orders.');
-      return;
-    }
     setPaymentError(null);
     if (next !== selectedMethod) {
       idempotencyKeyRef.current = generateIdempotencyKey();
@@ -609,14 +594,10 @@ export function CheckoutForm({
     [clearCart, router]
   );
 
-  async function createWebOrder(mode: 'CASH_ON_DELIVERY' | 'STRIPE' | 'TEST_CARD') {
+  async function createWebOrder(mode: 'STRIPE' | 'TEST_CARD') {
     const err = validateCheckoutFields();
     if (err) {
       setPaymentError(err);
-      return null;
-    }
-    if (mode === 'CASH_ON_DELIVERY' && fulfilment !== 'PICKUP') {
-      setPaymentError('Pay on Pickup is only available for pickup orders.');
       return null;
     }
 
@@ -729,7 +710,7 @@ export function CheckoutForm({
     }
   }
 
-  async function handleConfirmNonStripeOrder(mode: 'CASH_ON_DELIVERY' | 'TEST_CARD') {
+  async function handleConfirmNonStripeOrder(mode: 'TEST_CARD') {
     if (submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
@@ -1579,7 +1560,7 @@ export function CheckoutForm({
               <div className="relative flex items-center py-1">
                 <div className="flex-1 border-t border-border-warm" />
                 <span className="px-3 text-[11px] font-bold uppercase tracking-widest text-smoke">
-                  Or pay with Card, Afterpay{fulfilment === 'PICKUP' ? ' or Pickup Cash' : ''}
+                  Or pay with Card or Afterpay
                 </span>
                 <div className="flex-1 border-t border-border-warm" />
               </div>
@@ -1637,45 +1618,14 @@ export function CheckoutForm({
                   </button>
                 </div>
 
-                {/* Pay on Pickup — STRICTLY Pickup Only */}
-                {fulfilment === 'PICKUP' ? (
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={selectedMethod === 'PAY_ON_PICKUP'}
-                    onClick={() => handleSelectMethod('PAY_ON_PICKUP', true)}
-                    className={cn(
-                      'flex w-full items-center justify-between gap-3 rounded-2xl border-2 p-3.5 text-left transition cursor-pointer',
-                      selectedMethod === 'PAY_ON_PICKUP'
-                        ? 'border-herb bg-herb/5 shadow-xs'
-                        : 'border-border-warm bg-white hover:border-char/30'
-                    )}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Banknote className="h-5 w-5 text-herb shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-char">
-                          Pay on Pickup
-                        </p>
-                        <p className="text-[11px] text-smoke">
-                          Pay at the counter when collecting your order
-                        </p>
-                      </div>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-herb/15 px-2.5 py-0.5 text-[10px] font-extrabold text-herb">
-                      $0 Surcharge
-                    </span>
-                  </button>
-                ) : (
-                  <p className="rounded-xl border border-border-warm bg-cream/60 px-3.5 py-2 text-[11px] font-medium text-smoke">
-                    Pay on Pickup is only available for Pickup orders. Online payment is required for Delivery.
-                  </p>
-                )}
+                <p className="rounded-xl border border-border-warm bg-cream/60 px-3.5 py-2 text-[11px] font-medium text-smoke">
+                  Advance online payment is required for both Pickup and Delivery orders.
+                </p>
               </div>
             )}
 
             {/* 3. ACTIVE ISOLATED PAYMENT PANEL */}
-            {/* Card Panel — completely unmounts when Afterpay / Pay on Pickup / Wallet is selected */}
+            {/* Card Panel — completely unmounts when Afterpay / Wallet is selected */}
             {selectedMethod === 'CARD' && (
               <div className="space-y-4">
                 {hasLiveStripe ? (
@@ -1770,47 +1720,6 @@ export function CheckoutForm({
                     </button>
                   </div>
                 )}
-              </div>
-            )}
-
-            {/* Pay on Pickup Panel — Strictly Pickup Only */}
-            {selectedMethod === 'PAY_ON_PICKUP' && fulfilment === 'PICKUP' && (
-              <div className="space-y-4">
-                <div className="rounded-2xl border-2 border-herb/35 bg-herb/5 p-4 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2 font-bold text-char text-sm">
-                      <Banknote className="h-4 w-4 text-herb shrink-0" />
-                      Pay on Pickup at the Counter
-                    </span>
-                    <span className="rounded-full bg-herb/15 px-2.5 py-0.5 text-[11px] font-extrabold text-herb">
-                      $0 Surcharge
-                    </span>
-                  </div>
-                  <p className="text-xs text-smoke">
-                    No card surcharge applies. Your order goes straight to the kitchen and you pay{' '}
-                    <span className="font-mono font-bold text-char">{formatAUD(totalCents)}</span>{' '}
-                    when you pick up at {store.name}.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleConfirmNonStripeOrder('CASH_ON_DELIVERY')}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-herb px-4 py-3.5 sm:py-4 text-center font-display text-base sm:text-xl font-extrabold uppercase tracking-wide text-cream leading-tight shadow-xl shadow-herb/25 transition hover:opacity-95 disabled:opacity-50 cursor-pointer"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="h-5 w-5 shrink-0 animate-spin" />
-                      <span>Sending To Kitchen...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Banknote className="h-5 w-5 shrink-0" />
-                      <span>Place Order · Pay {formatAUD(totalCents)} on Pickup</span>
-                    </>
-                  )}
-                </button>
               </div>
             )}
 

@@ -1,12 +1,12 @@
 import 'server-only';
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
-import { db, type Tx } from '@/lib/db';
-import { getStoreDateKey } from '@/lib/time';
+import { db } from '@/lib/db';
 import { signTrackingToken } from '@/lib/auth';
 import { calcInclusiveGst } from '@/lib/money';
 import { publishRealtime } from '@/lib/realtime';
 import { decryptSecret } from '@/lib/secrets';
+import { nextOrderNumber } from '@/modules/orders/order-number';
 import { createRoundTickets } from '@/modules/orders/service';
 import { resolveStationId } from '@/modules/orders/state';
 import type { IntegrationProvider, NormalizedExternalOrder } from './types';
@@ -19,16 +19,6 @@ export interface IngestExternalOrderResult {
   externalDisplayId: string;
   deduplicated: boolean;
   unmappedCount: number;
-}
-
-async function nextExternalOrderNumber(tx: Tx, storeId: string, tz: string): Promise<string> {
-  const dateKey = getStoreDateKey(new Date(), tz);
-  const counter = await tx.orderCounter.upsert({
-    where: { storeId_dateKey: { storeId, dateKey } },
-    update: { seq: { increment: 1 } },
-    create: { storeId, dateKey, seq: 1 },
-  });
-  return `#SK-${String(counter.seq).padStart(4, '0')}`;
 }
 
 function normalizeNameKey(name: string): string {
@@ -327,7 +317,7 @@ export async function ingestExternalOrder(args: {
           : new Date(now.getTime() + (maxPrepMinutes + 10) * 60_000);
 
       const publicId = `ord_${crypto.randomBytes(8).toString('hex')}`;
-      const number = await nextExternalOrderNumber(tx, store.id, store.timezone);
+      const number = await nextOrderNumber(tx, store.id, store.timezone);
       const trackingToken = signTrackingToken(publicId);
       const idempotencyKey = `ext_${normalized.channel}_${normalized.externalOrderId}`;
 

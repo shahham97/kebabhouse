@@ -101,10 +101,8 @@ test.describe('Phase 2: Banquet pp Pricing, Safe Guest Input & Multi-Station KDS
       if (await proceedBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
         await proceedBtn.click();
       }
-      const payOnPickupBtn = page.getByRole('radio', { name: /Pay on Pickup/i }).first();
-      await expect(payOnPickupBtn).toBeVisible({ timeout: 15000 });
-      await payOnPickupBtn.click();
-      await page.getByRole('button', { name: /Place Order/i }).click();
+      await expect(page.getByRole('radio', { name: /Pay on Pickup/i })).toHaveCount(0);
+      await page.getByRole('button', { name: /Pay .* & Place Order|Place Order/i }).click();
       await expect(page).toHaveURL(/\/order\/ord_/, { timeout: 45000 });
 
       const match = page.url().match(/\/order\/(ord_[a-zA-Z0-9]+)/);

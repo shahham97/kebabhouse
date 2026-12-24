@@ -90,14 +90,14 @@ test.describe('Star Kebab — End-to-End Platform, Role Auth & Responsive Journe
 
     await expect(page).toHaveURL(/\/order\/ord_/, { timeout: 45000 });
     await expect(page.getByText('Live Order Tracker', { exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/#SK-\d+/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/\b\d{6,}\b/);
     await expect(page.getByText(/Order Received/i).first()).toBeVisible();
     await expect(page.getByText(/Tax Invoice Summary/i)).toBeVisible();
 
     // Verify Track Order page (/track) shows the newly placed order
     await page.goto('/track');
     await expect(page.getByText(/Your Recent Orders/i)).toBeVisible();
-    await expect(page.getByText(/#SK-\d+/).first()).toBeVisible();
+    await expect(page.getByText(/\b\d{6,}\b/).first()).toBeVisible();
   });
 
   test('Test 3: Admin Login (Usama) -> Till Dine-In -> Kebab KDS -> Serve -> Cash Payment -> Auto-Complete + RBAC', async ({
@@ -142,7 +142,7 @@ test.describe('Star Kebab — End-to-End Platform, Role Auth & Responsive Journe
     const kdsTicket = page.locator('article', { hasText: uniqueGuest }).first();
     await expect(kdsTicket).toBeVisible({ timeout: 30000 });
     const kdsText = (await kdsTicket.textContent()) ?? '';
-    const match = kdsText.match(/#SK-\d+/);
+    const match = kdsText.match(/\b\d{6,}\b/);
     expect(match).not.toBeNull();
     const orderNumber = match![0];
 

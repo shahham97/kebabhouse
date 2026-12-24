@@ -129,7 +129,7 @@ export function TrackOrderClient() {
                   type="text"
                   value={orderNumber}
                   onChange={(e) => setOrderNumber(e.target.value)}
-                  placeholder="SK-0001"
+                  placeholder="635801"
                   className="w-full rounded-xl border border-border-warm bg-cream/40 py-3 pl-9 pr-3.5 font-mono text-sm text-char placeholder:text-smoke/50 focus:outline-none focus:ring-2 focus:ring-ember"
                 />
               </div>

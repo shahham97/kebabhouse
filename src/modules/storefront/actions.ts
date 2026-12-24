@@ -503,13 +503,12 @@ export const lookupOrderForTrackingAction = defineAction({
     }
 
     if (cleanNumber) {
-      const normalizedNum = cleanNumber.startsWith('#')
-        ? cleanNumber.toUpperCase()
-        : `#${cleanNumber.toUpperCase()}`;
+      const bareNum = cleanNumber.replace(/^#/, '').toUpperCase();
+      const withHashNum = `#${bareNum}`;
 
       const order = await db.order.findFirst({
         where: {
-          OR: [{ number: normalizedNum }, { publicId: cleanNumber }],
+          OR: [{ number: bareNum }, { number: withHashNum }, { publicId: cleanNumber }],
         },
         orderBy: { createdAt: 'desc' },
         select: {

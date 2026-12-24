@@ -2,12 +2,12 @@ import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { db, type Tx } from '@/lib/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
-import { getStoreDateKey } from '@/lib/time';
 import { signTrackingToken } from '@/lib/auth';
 import { publishRealtime } from '@/lib/realtime';
 import { notifyOrder } from '@/lib/notify';
 import { scheduleReviewInviteForOrder } from '@/modules/reviews/service';
 import { calculateOrderPricing, type PricingLineInput } from './pricing';
+import { nextOrderNumber } from './order-number';
 import { getCashCollectionLabel, type WebPaymentMode } from './payment-helpers';
 import {
   assertValidTransition,
@@ -60,16 +60,6 @@ export interface CreateOrderInput {
   createdById?: string | null;
   createdByName?: string;
   items: CreateOrderItemInput[];
-}
-
-async function nextOrderNumber(tx: Tx, storeId: string, tz: string): Promise<string> {
-  const dateKey = getStoreDateKey(new Date(), tz);
-  const counter = await tx.orderCounter.upsert({
-    where: { storeId_dateKey: { storeId, dateKey } },
-    update: { seq: { increment: 1 } },
-    create: { storeId, dateKey, seq: 1 },
-  });
-  return `#SK-${String(counter.seq).padStart(4, '0')}`;
 }
 
 async function resolveAndPriceItems(
@@ -261,13 +251,9 @@ export async function createOrder(input: CreateOrderInput) {
     throw new ValidationError('Table number is required for dine-in orders');
   }
 
-  if (
-    input.channel === 'WEB' &&
-    input.paymentMode === 'CASH_ON_DELIVERY' &&
-    input.fulfilment !== 'PICKUP'
-  ) {
+  if (input.channel === 'WEB' && input.paymentMode === 'CASH_ON_DELIVERY') {
     throw new ValidationError(
-      'Pay on Pickup is only available for pickup orders. Please pay online for delivery.'
+      'Advance online payment is required for both pickup and delivery orders.'
     );
   }
 

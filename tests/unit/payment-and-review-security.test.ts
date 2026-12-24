@@ -80,9 +80,10 @@ describe('Stripe Payment Security Verification', () => {
     expect(constantTimeEqual('', '')).toBe(false);
   });
 
-  it('excludes PAYPAL from accepted web payment modes', () => {
+  it('enforces advance online payment modes only (excludes PAYPAL and CASH_ON_DELIVERY)', () => {
     expect(webPaymentModeSchema.safeParse('STRIPE').success).toBe(true);
-    expect(webPaymentModeSchema.safeParse('CASH_ON_DELIVERY').success).toBe(true);
+    expect(webPaymentModeSchema.safeParse('TEST_CARD').success).toBe(true);
+    expect(webPaymentModeSchema.safeParse('CASH_ON_DELIVERY').success).toBe(false);
     expect(webPaymentModeSchema.safeParse('PAYPAL').success).toBe(false);
   });
 });

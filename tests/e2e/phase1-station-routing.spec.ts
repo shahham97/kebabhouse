@@ -115,15 +115,13 @@ test.describe('Phase 1: Station Routing Fix + Lunch Boxes Tab + Visible Homemade
       await page.getByPlaceholder('0412 345 678').fill('0412 345 678');
       await page.getByPlaceholder('you@example.com.au').fill('phase1-test@starkebab.com.au');
 
-      // Advance to Step 2 (Payment), select Pay on Pickup, then submit
+      // Advance to Step 2 (Payment) — Pay on Pickup is removed; advance online payment is required
       const continueBtn = page.getByRole('button', { name: /Proceed to Payment|Continue to Payment/i });
       if (await continueBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
         await continueBtn.click();
       }
-      const payOnPickupBtn = page.getByRole('radio', { name: /Pay on Pickup/i }).first();
-      await expect(payOnPickupBtn).toBeVisible({ timeout: 15000 });
-      await payOnPickupBtn.click();
-      await page.getByRole('button', { name: /Place Order/i }).click();
+      await expect(page.getByRole('radio', { name: /Pay on Pickup/i })).toHaveCount(0);
+      await page.getByRole('button', { name: /Pay .* & Place Order|Place Order/i }).click();
       await expect(page).toHaveURL(/\/order\/ord_/, { timeout: 45000 });
 
       const match = page.url().match(/\/order\/(ord_[a-zA-Z0-9]+)/);

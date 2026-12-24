@@ -166,8 +166,7 @@ export async function POST(req: NextRequest) {
     console.error('[stripe-intent] Failed to create PaymentIntent:', err);
     return NextResponse.json(
       {
-        error:
-          'Unable to initialize online payment right now. Please try again or choose Pay on Pickup.',
+        error: 'Unable to initialize online payment right now. Please try again.',
       },
       { status: 502 }
     );

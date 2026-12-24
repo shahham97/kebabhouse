@@ -155,7 +155,7 @@ test.describe('Audit Trail (Admin-Only), Cart/Order Sounds & Live Staff Order No
       const popup = staffPage.getByTestId('incoming-order-popup').first();
       await expect(popup).toBeVisible({ timeout: 20000 });
       await expect(popup).toContainText(/New Order Incoming/i);
-      await expect(popup).toContainText(/#SK-\d+/);
+      await expect(popup).toContainText(/\b\d{6,}\b/);
 
       const staffCallsAfterOrder = await staffPage.evaluate(
         () => (window as unknown as { __skAudioCalls?: number }).__skAudioCalls ?? 0

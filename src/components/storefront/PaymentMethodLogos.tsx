@@ -1,9 +1,8 @@
 import React from 'react';
-import { Banknote } from 'lucide-react';
 
 /**
- * Clean, transparent-background payment method badges for supported methods:
- * Visa, Mastercard, Apple Pay, Google Pay (latest multi-color G mark), Afterpay, and Pay on Pickup.
+ * Clean, transparent-background payment method badges for supported advance online methods:
+ * Visa, Mastercard, Apple Pay, Google Pay (latest multi-color G mark), and Afterpay.
  */
 export function PaymentMethodLogos({ variant = 'dark' }: { variant?: 'dark' | 'light' }) {
   const pillClass =
@@ -14,7 +13,7 @@ export function PaymentMethodLogos({ variant = 'dark' }: { variant?: 'dark' | 'l
   return (
     <div
       className="flex flex-wrap items-center gap-2"
-      aria-label="Accepted payment methods: Visa, Mastercard, Apple Pay, Google Pay, Afterpay, and Pay on Pickup"
+      aria-label="Accepted payment methods: Visa, Mastercard, Apple Pay, Google Pay, and Afterpay"
     >
       {/* Visa */}
       <span className={pillClass} title="Visa">
@@ -128,11 +127,6 @@ export function PaymentMethodLogos({ variant = 'dark' }: { variant?: 'dark' | 'l
         </svg>
       </span>
 
-      {/* Pay on Pickup */}
-      <span className={pillClass} title="Pay on Pickup">
-        <Banknote className="mr-1 h-3.5 w-3.5 text-saffron" />
-        <span className="text-[11px] font-bold tracking-tight">Pay on Pickup</span>
-      </span>
     </div>
   );
 }
