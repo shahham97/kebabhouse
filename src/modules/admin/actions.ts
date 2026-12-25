@@ -1750,6 +1750,73 @@ export const createDeliveryZoneAction = defineAction({
   },
 });
 
+const openingHourRowSchema = z.object({
+  dayOfWeek: z.number().int().min(0).max(6),
+  openTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM 24-hour format'),
+  closeTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM 24-hour format'),
+  isClosed: z.boolean(),
+});
+
+const updateOpeningHoursSchema = z.object({
+  hours: z
+    .array(openingHourRowSchema)
+    .length(7, 'All 7 days of the week must be provided')
+    .refine(
+      (rows) => new Set(rows.map((r) => r.dayOfWeek)).size === 7,
+      'Each day of the week (0–6) must appear exactly once'
+    ),
+});
+
+export const updateOpeningHoursAction = defineAction({
+  name: 'admin.settings.updateOpeningHours',
+  permission: 'settings.manage',
+  schema: updateOpeningHoursSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+
+    const saved = [];
+    for (const row of input.hours) {
+      const upserted = await db.openingHours.upsert({
+        where: {
+          storeId_dayOfWeek: {
+            storeId: staff.storeId,
+            dayOfWeek: row.dayOfWeek,
+          },
+        },
+        create: {
+          storeId: staff.storeId,
+          dayOfWeek: row.dayOfWeek,
+          openTime: row.openTime,
+          closeTime: row.closeTime,
+          isClosed: row.isClosed,
+        },
+        update: {
+          openTime: row.openTime,
+          closeTime: row.closeTime,
+          isClosed: row.isClosed,
+        },
+      });
+      saved.push({
+        dayOfWeek: upserted.dayOfWeek,
+        openTime: upserted.openTime,
+        closeTime: upserted.closeTime,
+        isClosed: upserted.isClosed,
+      });
+    }
+    saved.sort((a, b) => a.dayOfWeek - b.dayOfWeek);
+
+    safeRevalidateTag(CACHE_TAGS.settings);
+    safeRevalidateTag(CACHE_TAGS.cms);
+    revalidatePath('/admin/settings');
+    revalidatePath('/');
+    revalidatePath('/contact');
+    revalidatePath('/menu');
+    revalidatePath('/checkout');
+
+    return { saved: true, openingHours: saved };
+  },
+});
+
 // ============================================================
 // FULL EDIT ACTIONS (CATEGORIES, PRODUCTS, VARIANTS, INGREDIENTS,
 // CMS HEADER/FOOTER NAV, HERO IMAGE, STAFF CREDENTIALS, BILLING)

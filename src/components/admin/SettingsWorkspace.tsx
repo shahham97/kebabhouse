@@ -18,10 +18,9 @@ import type { StoreFeatureConfig } from '@/lib/store-config';
 import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 import { AdvancedSettingsPanels } from './AdvancedSettingsPanels';
 import { FreeDeliverySettingsCard } from './FreeDeliverySettingsCard';
+import { OpeningHoursEditor } from './OpeningHoursEditor';
 import { SettingsManager } from './SettingsManager';
 import { formatAUD } from '@/lib/money';
-
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 const SETTINGS_TAB_KEYS = [
   'general',
@@ -157,7 +156,7 @@ export function SettingsWorkspace({
     {
       key: 'schedules',
       label: 'Hours, Slots & Receipts',
-      description: 'Review trading hours, pickup/delivery slot capacities, and active receipt versions.',
+      description: 'Edit daily trading hours, review pickup/delivery slot capacities, and inspect receipt versions.',
       icon: Clock,
     },
   ];
@@ -217,34 +216,16 @@ export function SettingsWorkspace({
       )}
 
       {activeTab === 'schedules' && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          {/* Opening Hours */}
-          <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-ember" />
-              <h2 className="font-display text-base font-bold text-char">Opening Hours</h2>
-            </div>
-            {data.openingHours.length === 0 ? (
-              <p className="mt-3 text-sm text-smoke">No opening hours configured.</p>
-            ) : (
-              <ul className="mt-3 space-y-1.5 text-xs">
-                {data.openingHours.map((h) => (
-                  <li
-                    key={h.id}
-                    className="flex items-center justify-between rounded-lg bg-cream px-3 py-1.5"
-                  >
-                    <span className="font-semibold text-char">
-                      {DAY_NAMES[h.dayOfWeek] ?? `Day ${h.dayOfWeek}`}
-                    </span>
-                    <span className="font-mono text-smoke">
-                      {h.isClosed ? 'Closed' : `${h.openTime} – ${h.closeTime}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+        <div className="grid gap-6 lg:grid-cols-3 items-start">
+          {/* Editable Opening Hours */}
+          <div className="lg:col-span-2">
+            <OpeningHoursEditor
+              initialHours={data.openingHours}
+              timezone={data.store.timezone}
+            />
           </div>
 
+          <div className="space-y-6">
           {/* Time Slot Rules */}
           <div className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs">
             <div className="flex items-center gap-2">
@@ -309,6 +290,7 @@ export function SettingsWorkspace({
                 </ul>
               )}
             </div>
+          </div>
           </div>
         </div>
       )}
