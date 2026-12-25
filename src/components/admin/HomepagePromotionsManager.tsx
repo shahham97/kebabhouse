@@ -4,13 +4,13 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
+  BadgePercent,
   CheckCircle2,
   Clock,
   Pencil,
   Plus,
   Power,
   Save,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -296,7 +296,7 @@ export function HomepagePromotionsManager({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-ember" />
+              <BadgePercent className="h-5 w-5 text-ember" />
               <h2 className="font-display text-xl font-bold text-char">
                 {editingId ? 'Edit Homepage Promotion' : 'Create Timed Homepage Promotion'}
               </h2>

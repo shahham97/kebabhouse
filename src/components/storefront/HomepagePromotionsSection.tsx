@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { Clock, Flame, ShoppingBag, Sparkles, Tag } from 'lucide-react';
+import { BadgePercent, Clock, Flame, ShoppingBag, Tag } from 'lucide-react';
 import {
   formatCountdownDuration,
   resolvePromotionStatus,
@@ -80,7 +80,7 @@ export function HomepagePromotionsSection({
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-ember">
-            <Sparkles className="h-3.5 w-3.5" /> Limited-Time Drop
+            <BadgePercent className="h-3.5 w-3.5" /> Limited-Time Drop
           </p>
           <h2 className="font-display text-2xl sm:text-4xl font-extrabold uppercase tracking-wide text-char">
             Special Promotions
