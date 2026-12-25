@@ -157,9 +157,15 @@ test.describe.serial('Storefront Enhancements E2E (Coin-Flip Logo, Free Delivery
     await page.goto(adminUrl('deals?tab=promotions'));
 
     // First verify +5h -> +10h window shows "Coming Soon" on homepage
+    // Delete any stale test promo from a previous interrupted run
+    while ((await page.getByTestId('promo-delete-btn').count()) > 0) {
+      await page.getByTestId('promo-delete-btn').first().click();
+      await expect(page.getByText(/Promotion removed/i)).toBeVisible({ timeout: 15000 });
+    }
+
     await page.getByTestId('promo-title-input').fill('E2E Future Flash Promo');
     await page.getByTestId('promo-subtitle-input').fill('Starts in 5 hours!');
-    await page.getByTestId('promo-price-input').fill('9.99');
+    await page.getByTestId('promo-price-input').fill('1.50');
     await page.getByRole('button', { name: '+5h → +10h' }).click();
     await page.getByTestId('promo-save-btn').click();
     await expect(page.getByText(/Created promotion "E2E Future Flash Promo"/i)).toBeVisible({
@@ -173,6 +179,48 @@ test.describe.serial('Storefront Enhancements E2E (Coin-Flip Logo, Free Delivery
     await expect(promoSection).toContainText('Coming Soon');
     await expect(promoSection.getByTestId('promo-coming-soon-btn')).toBeDisabled();
     await expect(promoSection.getByTestId('promo-countdown')).toContainText(/Starts in/i);
+
+    // Verify animated PromoKebabMascot + dynamic waving SAVE tag on desktop (1280x800)
+    const mascot = promoSection.getByTestId('promo-kebab-mascot');
+    const saveTag = promoSection.getByTestId('promo-waving-save-tag');
+    await expect(mascot).toBeVisible();
+    await expect(saveTag).toBeVisible();
+
+    const saveTagText = (await saveTag.textContent()) ?? '';
+    expect(saveTagText).toMatch(/SAVE/);
+    const cardPrices = await promoSection
+      .locator('.font-mono')
+      .allTextContents();
+    const regularPriceMatch = cardPrices
+      .map((t) => t.match(/^\$(\d+\.\d{2})$/))
+      .find((m) => m && m[1] !== '1.50');
+    expect(regularPriceMatch).toBeTruthy();
+    const regCents = Math.round(Number(regularPriceMatch![1]) * 100);
+    const savingsCents = Math.max(0, regCents - 150);
+    expect(savingsCents).toBeGreaterThan(0);
+    const expectedSaveLabel =
+      savingsCents % 100 === 0
+        ? `$${savingsCents / 100}`
+        : `$${(savingsCents / 100).toFixed(2)}`;
+    expect(saveTagText).toContain(expectedSaveLabel);
+
+    const waveAnimName = await saveTag.evaluate((el) => getComputedStyle(el).animationName);
+    expect(waveAnimName).toBe('skPromoTagWave');
+
+    await promoSection.scrollIntoViewIfNeeded();
+    await promoSection.screenshot({ path: 'test-results/mascot-desktop.png' });
+
+    // Verify mascot + waving SAVE tag fit cleanly inside mobile viewport (390x844)
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(mascot).toBeVisible();
+    await expect(saveTag).toBeVisible();
+    const mobileBox = await mascot.boundingBox();
+    expect(mobileBox).not.toBeNull();
+    expect(mobileBox!.x).toBeGreaterThanOrEqual(0);
+    expect(mobileBox!.x + mobileBox!.width).toBeLessThanOrEqual(390);
+    await promoSection.scrollIntoViewIfNeeded();
+    await promoSection.screenshot({ path: 'test-results/mascot-mobile.png' });
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // Verify DOM placement: promoSection is strictly BELOW Hero and strictly ABOVE Featured
     const orderCheck = await page.evaluate(() => {
@@ -234,11 +282,11 @@ test.describe.serial('Storefront Enhancements E2E (Coin-Flip Logo, Free Delivery
     await addBtn.click();
     await dismissMealModal(page);
 
-    // Go to Checkout and confirm item added at promotional price $9.99
+    // Go to Checkout and confirm item added at promotional price $1.50
     await page.goto('/checkout');
     await dismissPromoModal(page);
     await expect(page.locator('aside').first()).toContainText('E2E Future Flash Promo');
-    await expect(page.locator('aside').first()).toContainText('$9.99');
+    await expect(page.locator('aside').first()).toContainText('$1.50');
 
     // Clean up promotion and verify section disappears from homepage
     await page.goto(adminUrl('deals?tab=promotions'));

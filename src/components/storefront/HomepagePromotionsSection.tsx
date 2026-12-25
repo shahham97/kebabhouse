@@ -11,6 +11,7 @@ import { formatAUD } from '@/lib/money';
 import { formatStoreDateTime } from '@/lib/time';
 import type { PublicHomepagePromotion } from '@/modules/storefront/queries';
 import { useCart } from './CartProvider';
+import { PromoKebabMascot } from './PromoKebabMascot';
 
 interface HomepagePromotionsSectionProps {
   promotions: PublicHomepagePromotion[];
@@ -77,7 +78,7 @@ export function HomepagePromotionsSection({
       aria-label="Limited-time promotions"
       className="mx-auto max-w-7xl px-4 sm:px-6 pt-8 pb-2"
     >
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+      <div className="mb-2 sm:mb-0 flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.18em] text-ember">
             <BadgePercent className="h-3.5 w-3.5" /> Limited-Time Drop
@@ -112,11 +113,13 @@ export function HomepagePromotionsSection({
             countdownTargetMs !== null ? Math.max(0, countdownTargetMs - nowMs) : null;
 
           return (
-            <div
-              key={promo.id}
-              data-testid={`homepage-promo-card-${promo.id}`}
-              className="group relative overflow-hidden rounded-3xl border-2 border-saffron/60 bg-char text-cream shadow-xl"
-            >
+            <div key={promo.id} className="relative pt-[104px] sm:pt-[96px]">
+              <div className="relative">
+                <PromoKebabMascot savingsCents={savingsCents} />
+                <div
+                  data-testid={`homepage-promo-card-${promo.id}`}
+                  className="group relative overflow-hidden rounded-3xl border-2 border-saffron/60 bg-char text-cream shadow-xl"
+                >
               <div className="grid grid-cols-1 sm:grid-cols-12 items-stretch">
                 {/* Photo */}
                 <div className="relative aspect-[16/10] sm:aspect-auto sm:col-span-5 min-h-[200px] overflow-hidden bg-char-soft">
@@ -158,7 +161,7 @@ export function HomepagePromotionsSection({
 
                 {/* Details + Countdown + CTA */}
                 <div className="sm:col-span-7 flex flex-col justify-between p-5 sm:p-7 space-y-4">
-                  <div className="space-y-2.5">
+                  <div className="space-y-2.5 sm:pr-20">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full border border-saffron/40 bg-saffron/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-saffron">
                         <Tag className="h-3 w-3" />
@@ -237,6 +240,8 @@ export function HomepagePromotionsSection({
                 </div>
               </div>
             </div>
+          </div>
+          </div>
           );
         })}
       </div>
