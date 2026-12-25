@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { Save, MapPin, Plus, ShieldAlert } from 'lucide-react';
 import {
   updateStoreSettingsAction,
@@ -310,6 +311,14 @@ export function SettingsManager({
             />
           </div>
         )}
+
+        <p className="text-xs text-smoke">
+          Need granular control over Delivery, Pickup, ASAP, Pre-Order, scheduled auto-resume, or
+          pre-order lower limits (without showing banners on the menu)? Manage them in{' '}
+          <Link href="/admin/online-ordering" className="font-semibold text-ember hover:underline">
+            Operations → Online Ordering →
+          </Link>
+        </p>
 
         <div className="flex justify-end">
           <button

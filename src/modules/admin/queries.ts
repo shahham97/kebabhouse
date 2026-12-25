@@ -1557,6 +1557,36 @@ export async function getAdminAuditLogs(options?: {
   return rows;
 }
 
+export async function getOnlineOrderingControlData(storeId: string) {
+  const store = await db.store.findUniqueOrThrow({
+    where: { id: storeId },
+    select: {
+      id: true,
+      name: true,
+      timezone: true,
+      onlinePaused: true,
+      pauseMessage: true,
+      pauseResumeAt: true,
+      brandingJson: true,
+    },
+  });
+
+  const featureConfig = parseStoreFeatureConfig(store.brandingJson);
+
+  return {
+    store: {
+      id: store.id,
+      name: store.name,
+      timezone: store.timezone,
+      onlinePaused: store.onlinePaused,
+      pauseMessage: store.pauseMessage ?? null,
+      pauseResumeAt: store.pauseResumeAt ? store.pauseResumeAt.toISOString() : null,
+    },
+    control: featureConfig.onlineOrderingControl,
+    serverNowIso: new Date().toISOString(),
+  };
+}
+
 export async function getAdminSettings(storeId: string) {
   const [store, openingHours, deliveryZones, timeSlotRules, receiptTemplates, paymentSettings] =
     await Promise.all([

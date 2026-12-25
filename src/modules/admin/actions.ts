@@ -30,6 +30,8 @@ import {
   upsertPaymentSecret,
 } from '@/lib/secrets';
 import { mergeStoreFeatureConfig } from '@/lib/store-config';
+import { publishRealtime } from '@/lib/realtime';
+import type { OnlineOrderingControlConfig } from '@/lib/online-ordering';
 import { receivePurchaseOrderGoods } from '@/modules/inventory/service';
 import { normalizeVariantFlags } from '@/modules/catalog/availability';
 
@@ -1427,6 +1429,108 @@ export const updateFeatureConfigAction = defineAction({
     revalidatePath('/checkout');
 
     return { saved: true };
+  },
+});
+
+const optionalIsoStringSchema = z
+  .string()
+  .trim()
+  .nullable()
+  .optional()
+  .transform((val) => (val && val.length > 0 ? val : null))
+  .refine((val) => val === null || !Number.isNaN(new Date(val).getTime()), {
+    message: 'Invalid date/time value',
+  })
+  .transform((val) => (val ? new Date(val).toISOString() : null));
+
+const orderingToggleRuleSchema = z.object({
+  disabled: z.boolean(),
+  resumeAt: optionalIsoStringSchema,
+  message: z.string().trim().max(500).optional().default(''),
+});
+
+const preOrderLowerLimitSchema = z.object({
+  enabled: z.boolean(),
+  minDateTime: optionalIsoStringSchema,
+  autoDisableAt: optionalIsoStringSchema,
+  message: z.string().trim().max(500).optional().default(''),
+});
+
+const updateOnlineOrderingControlSchema = z.object({
+  allOnline: orderingToggleRuleSchema,
+  delivery: orderingToggleRuleSchema,
+  pickup: orderingToggleRuleSchema,
+  asap: orderingToggleRuleSchema,
+  preOrder: orderingToggleRuleSchema,
+  preOrderMinLimit: preOrderLowerLimitSchema,
+  clearLegacyTillPause: z.boolean().optional().default(false),
+});
+
+export const updateOnlineOrderingControlAction = defineAction({
+  name: 'admin.settings.updateOnlineOrderingControl',
+  permission: 'settings.manage',
+  schema: updateOnlineOrderingControlSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+
+    if (input.preOrderMinLimit.enabled && !input.preOrderMinLimit.minDateTime) {
+      throw new ValidationError('Please choose the earliest pre-order date and time.');
+    }
+
+    const store = await db.store.findUniqueOrThrow({
+      where: { id: staff.storeId },
+      select: { id: true, brandingJson: true },
+    });
+
+    const normalizeRule = (rule: { disabled: boolean; resumeAt: string | null; message: string }) => ({
+      disabled: rule.disabled,
+      resumeAt: rule.disabled ? rule.resumeAt : null,
+      message: rule.message,
+    });
+
+    const nextControl: OnlineOrderingControlConfig = {
+      allOnline: normalizeRule(input.allOnline),
+      delivery: normalizeRule(input.delivery),
+      pickup: normalizeRule(input.pickup),
+      asap: normalizeRule(input.asap),
+      preOrder: normalizeRule(input.preOrder),
+      preOrderMinLimit: {
+        enabled: input.preOrderMinLimit.enabled,
+        minDateTime: input.preOrderMinLimit.minDateTime,
+        autoDisableAt: input.preOrderMinLimit.enabled
+          ? input.preOrderMinLimit.autoDisableAt
+          : null,
+        message: input.preOrderMinLimit.message,
+      },
+      updatedAt: new Date().toISOString(),
+      updatedBy: staff.name,
+    };
+
+    const nextBranding = mergeStoreFeatureConfig(store.brandingJson, {
+      onlineOrderingControl: nextControl,
+    });
+
+    await db.store.update({
+      where: { id: staff.storeId },
+      data: {
+        brandingJson: nextBranding as unknown as Prisma.InputJsonValue,
+        ...(input.clearLegacyTillPause
+          ? { onlinePaused: false, pauseMessage: null, pauseResumeAt: null }
+          : {}),
+      },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.settings);
+    revalidatePath('/admin/online-ordering');
+    revalidatePath('/admin/settings');
+    revalidatePath('/checkout');
+    revalidatePath('/till');
+
+    if (input.clearLegacyTillPause) {
+      await publishRealtime(`store:${staff.storeId}:till`, 'store.updated', {});
+    }
+
+    return { saved: true, control: nextControl };
   },
 });
 

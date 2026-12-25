@@ -36,6 +36,13 @@ import {
 import { calcCartItemUnitCents, useCart } from './CartProvider';
 import { setActiveSessionOrder } from './FloatingOrderTracker';
 import {
+  DEFAULT_ONLINE_ORDERING_CONTROL,
+  resolveOnlineOrderingState,
+  validateWebOrderAgainstOrderingState,
+  type OnlineOrderingControlConfig,
+} from '@/lib/online-ordering';
+import { formatDateTimeLocalBrowser, formatStoreDateTime } from '@/lib/time';
+import {
   getActiveRuntimeAutoPromo,
   type CheckoutPromoPopupConfig,
 } from '@/lib/store-config';
@@ -92,12 +99,17 @@ interface CheckoutFormProps {
   store: {
     name: string;
     address: string;
+    phone?: string;
+    timezone?: string;
     gstRatePct: number;
     gstRegistered: boolean;
     cardSurchargeBps: number;
     onlinePaused: boolean;
     pauseMessage: string | null;
+    pauseResumeAt?: string | null;
   };
+  onlineOrderingControl?: OnlineOrderingControlConfig;
+  serverNowIso?: string;
   initialCouponCode?: string;
   hasLiveStripe: boolean;
   stripePublishableKey?: string;
@@ -115,6 +127,8 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethodChoice, string> = {
 
 export function CheckoutForm({
   store,
+  onlineOrderingControl,
+  serverNowIso,
   initialCouponCode = '',
   hasLiveStripe,
   stripePublishableKey = '',
@@ -383,12 +397,85 @@ export function CheckoutForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, initialCouponCode, subtotalCents]);
 
-  // If online ASAP is paused, default to SCHEDULED
+  // Dynamic online ordering clock (seeded from SSR timestamp to avoid hydration mismatch)
+  const storeTz = store.timezone || 'Australia/Sydney';
+  const [clockTickMs, setClockTickMs] = useState<number>(() =>
+    serverNowIso ? new Date(serverNowIso).getTime() : 0
+  );
+  const orderingState = useMemo(
+    () =>
+      resolveOnlineOrderingState(
+        onlineOrderingControl ?? DEFAULT_ONLINE_ORDERING_CONTROL,
+        {
+          onlinePaused: store.onlinePaused,
+          pauseMessage: store.pauseMessage,
+          pauseResumeAt: store.pauseResumeAt ?? null,
+        },
+        new Date(clockTickMs || (serverNowIso ? new Date(serverNowIso).getTime() : Date.now()))
+      ),
+    [
+      onlineOrderingControl,
+      store.onlinePaused,
+      store.pauseMessage,
+      store.pauseResumeAt,
+      clockTickMs,
+      serverNowIso,
+    ]
+  );
+
+  // Schedule exact live transition wakeup when any rule/limit auto-resumes
   useEffect(() => {
-    if (store.onlinePaused && timing === 'ASAP') {
-      setTiming('SCHEDULED');
+    const syncClock = () => setClockTickMs(Date.now());
+    let transitionTimer: number | undefined;
+
+    if (orderingState.nextTransitionAt) {
+      const targetMs = new Date(orderingState.nextTransitionAt).getTime();
+      const delayMs = targetMs - Date.now() + 250;
+      if (delayMs > 0 && delayMs <= 2_147_000_000) {
+        transitionTimer = window.setTimeout(syncClock, delayMs);
+      } else if (delayMs <= 0) {
+        transitionTimer = window.setTimeout(syncClock, 50);
+      }
     }
-  }, [store.onlinePaused, timing, setTiming]);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncClock();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      if (transitionTimer !== undefined) window.clearTimeout(transitionTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [orderingState.nextTransitionAt]);
+
+  // If online ASAP is paused (or Pre-Order is disabled), auto-switch to the available timing
+  useEffect(() => {
+    if (orderingState.allOnlineDisabled) return;
+    if (orderingState.asapDisabled && !orderingState.preOrderDisabled && timing === 'ASAP') {
+      setTiming('SCHEDULED');
+    } else if (
+      orderingState.preOrderDisabled &&
+      !orderingState.asapDisabled &&
+      timing === 'SCHEDULED'
+    ) {
+      setTiming('ASAP');
+    }
+  }, [orderingState.allOnlineDisabled, orderingState.asapDisabled, orderingState.preOrderDisabled, timing, setTiming]);
+
+  // If selected fulfilment is disabled, auto-switch to the available fulfilment
+  useEffect(() => {
+    if (orderingState.allOnlineDisabled) return;
+    if (orderingState.deliveryDisabled && !orderingState.pickupDisabled && fulfilment === 'DELIVERY') {
+      setFulfilment('PICKUP');
+    } else if (
+      orderingState.pickupDisabled &&
+      !orderingState.deliveryDisabled &&
+      fulfilment === 'PICKUP'
+    ) {
+      setFulfilment('DELIVERY');
+    }
+  }, [orderingState.allOnlineDisabled, orderingState.deliveryDisabled, orderingState.pickupDisabled, fulfilment, setFulfilment]);
 
   async function handleApplyCoupon(overrideCode?: string) {
     const code = (overrideCode ?? couponInput).trim();
@@ -527,6 +614,34 @@ export function CheckoutForm({
 
     if (timing === 'SCHEDULED' && !scheduledFor) {
       nextErrors.scheduledFor = 'Please choose a date and time for your scheduled order.';
+    }
+
+    const liveState = resolveOnlineOrderingState(
+      onlineOrderingControl ?? DEFAULT_ONLINE_ORDERING_CONTROL,
+      {
+        onlinePaused: store.onlinePaused,
+        pauseMessage: store.pauseMessage,
+        pauseResumeAt: store.pauseResumeAt ?? null,
+      },
+      new Date()
+    );
+    const parsedScheduled =
+      timing === 'SCHEDULED' && scheduledFor ? new Date(scheduledFor) : null;
+    const orderingCheck = validateWebOrderAgainstOrderingState(
+      liveState,
+      {
+        fulfilment,
+        timing,
+        scheduledFor: parsedScheduled,
+      },
+      storeTz
+    );
+    if (!orderingCheck.ok) {
+      if (orderingCheck.code === 'PREORDER_BEFORE_MIN') {
+        nextErrors.scheduledFor = orderingCheck.message;
+      } else {
+        nextErrors._form = orderingCheck.message;
+      }
     }
 
     setFieldErrors(nextErrors);
@@ -736,6 +851,76 @@ export function CheckoutForm({
     );
   }
 
+  if (orderingState.allOnlineDisabled) {
+    return (
+      <div
+        data-testid="checkout-ordering-disabled"
+        className="mx-auto max-w-2xl rounded-3xl border-2 border-saffron/60 bg-white p-8 sm:p-12 text-center shadow-sm space-y-5"
+      >
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-saffron/20 text-ember">
+          <Clock className="h-8 w-8" />
+        </div>
+        <div className="space-y-2">
+          <p className="font-mono text-xs font-bold uppercase tracking-widest text-ember">
+            Online Checkout Paused
+          </p>
+          <h2 className="font-display text-3xl sm:text-4xl font-extrabold uppercase tracking-wide text-char">
+            Online Ordering Temporarily Unavailable
+          </h2>
+        </div>
+        <p className="mx-auto max-w-lg text-sm sm:text-base text-char/85 leading-relaxed">
+          {orderingState.overallBannerMessage}
+        </p>
+
+        {orderingState.overallResumeAt && (
+          <div className="mx-auto inline-flex items-center gap-2 rounded-2xl border border-ember/25 bg-ember/5 px-4 py-2.5 text-xs sm:text-sm font-bold text-char">
+            <Clock className="h-4 w-4 text-ember shrink-0" />
+            <span>
+              Expected back online:{' '}
+              <span className="font-mono text-ember">
+                {formatStoreDateTime(orderingState.overallResumeAt, storeTz)}
+              </span>
+            </span>
+          </div>
+        )}
+
+        {items.length > 0 && (
+          <p className="text-xs font-semibold text-smoke">
+            Your basket ({items.reduce((sum, i) => sum + i.quantity, 0)}{' '}
+            {items.reduce((sum, i) => sum + i.quantity, 0) === 1 ? 'item' : 'items'}) is saved for
+            when online ordering resumes.
+          </p>
+        )}
+
+        <div className="rounded-2xl border border-border-warm bg-cream/60 p-4 text-xs sm:text-sm text-smoke space-y-1">
+          <p className="font-bold text-char">{store.name}</p>
+          {store.address && <p>{store.address}</p>}
+          {store.phone && (
+            <p>
+              Call us directly:{' '}
+              <a
+                href={`tel:${store.phone.replace(/\s+/g, '')}`}
+                className="font-mono font-bold text-ember hover:underline"
+              >
+                {store.phone}
+              </a>
+            </p>
+          )}
+        </div>
+
+        <div className="pt-1">
+          <Link
+            href="/menu"
+            className="inline-flex items-center gap-2 rounded-full bg-ember px-6 py-3 text-sm font-bold text-cream hover:bg-ember-dark transition"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Return to Menu
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (items.length === 0) {
     return (
       <div className="rounded-3xl border border-border-warm bg-white p-10 sm:p-12 text-center space-y-4">
@@ -853,32 +1038,56 @@ export function CheckoutForm({
                 1. Fulfilment &amp; Timing
               </h2>
 
+              {(orderingState.pickupDisabled || orderingState.deliveryDisabled) && (
+                <p
+                  data-testid="checkout-fulfilment-notice"
+                  className="rounded-xl border border-saffron/50 bg-saffron/15 px-3.5 py-2.5 text-xs font-semibold text-char"
+                >
+                  {orderingState.deliveryDisabled
+                    ? orderingState.rules.delivery.message ||
+                      'Delivery online ordering is temporarily unavailable. Pickup is available.'
+                    : orderingState.rules.pickup.message ||
+                      'Pickup online ordering is temporarily unavailable. Delivery is available.'}
+                  {orderingState.deliveryDisabled && orderingState.rules.delivery.resumeAt
+                    ? ` Expected back: ${formatStoreDateTime(orderingState.rules.delivery.resumeAt, storeTz)}.`
+                    : orderingState.pickupDisabled && orderingState.rules.pickup.resumeAt
+                      ? ` Expected back: ${formatStoreDateTime(orderingState.rules.pickup.resumeAt, storeTz)}.`
+                      : ''}
+                </p>
+              )}
+
               <div className="grid grid-cols-2 gap-2 sm:gap-3 rounded-2xl bg-cream-deep p-1.5">
                 <button
                   type="button"
+                  disabled={orderingState.pickupDisabled}
                   onClick={() => setFulfilment('PICKUP')}
                   className={cn(
-                    'flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer',
+                    'flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                     fulfilment === 'PICKUP'
                       ? 'bg-char text-saffron shadow-sm'
                       : 'text-smoke hover:text-char'
                   )}
                 >
                   <Store className="h-4 w-4 shrink-0" />
-                  <span className="whitespace-nowrap">Pickup (Free)</span>
+                  <span className="whitespace-nowrap">
+                    Pickup {orderingState.pickupDisabled ? '(Unavailable)' : '(Free)'}
+                  </span>
                 </button>
                 <button
                   type="button"
+                  disabled={orderingState.deliveryDisabled}
                   onClick={() => setFulfilment('DELIVERY')}
                   className={cn(
-                    'flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer',
+                    'flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                     fulfilment === 'DELIVERY'
                       ? 'bg-char text-saffron shadow-sm'
                       : 'text-smoke hover:text-char'
                   )}
                 >
                   <Truck className="h-4 w-4 shrink-0" />
-                  <span className="whitespace-nowrap">Delivery</span>
+                  <span className="whitespace-nowrap">
+                    Delivery {orderingState.deliveryDisabled ? '(Unavailable)' : ''}
+                  </span>
                 </button>
               </div>
 
@@ -1000,16 +1209,40 @@ export function CheckoutForm({
                 <label className="block text-xs font-bold uppercase tracking-wider text-smoke">
                   Timing
                 </label>
-                {store.onlinePaused && (
-                  <p className="rounded-xl bg-saffron/20 px-3 py-2 text-xs font-semibold text-char">
-                    {store.pauseMessage ||
+                {orderingState.asapDisabled && (
+                  <p
+                    data-testid="checkout-asap-notice"
+                    className="rounded-xl border border-saffron/50 bg-saffron/20 px-3 py-2 text-xs font-semibold text-char"
+                  >
+                    {orderingState.rules.asap.message ||
+                      orderingState.legacyTillPauseMessage ||
                       'ASAP orders are temporarily paused — please schedule a time slot below.'}
+                    {(() => {
+                      const resumeAt = orderingState.rules.asap.disabled
+                        ? orderingState.rules.asap.resumeAt
+                        : orderingState.legacyTillPauseResumeAt;
+                      return resumeAt
+                        ? ` Expected back: ${formatStoreDateTime(resumeAt, storeTz)}.`
+                        : '';
+                    })()}
+                  </p>
+                )}
+                {orderingState.preOrderDisabled && (
+                  <p
+                    data-testid="checkout-preorder-notice"
+                    className="rounded-xl border border-saffron/50 bg-saffron/20 px-3 py-2 text-xs font-semibold text-char"
+                  >
+                    {orderingState.rules.preOrder.message ||
+                      'Scheduled pre-orders are temporarily unavailable. Please choose ASAP.'}
+                    {orderingState.rules.preOrder.resumeAt
+                      ? ` Expected back: ${formatStoreDateTime(orderingState.rules.preOrder.resumeAt, storeTz)}.`
+                      : ''}
                   </p>
                 )}
                 <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 gap-2.5 sm:gap-3">
                   <button
                     type="button"
-                    disabled={store.onlinePaused}
+                    disabled={orderingState.asapDisabled}
                     onClick={() => setTiming('ASAP')}
                     className={cn(
                       'flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
@@ -1019,30 +1252,104 @@ export function CheckoutForm({
                     )}
                   >
                     <Clock className="h-4 w-4 shrink-0" />
-                    <span className="whitespace-nowrap">ASAP (~20 mins)</span>
+                    <span className="whitespace-nowrap">
+                      {orderingState.asapDisabled ? 'ASAP (Unavailable)' : 'ASAP (~20 mins)'}
+                    </span>
                   </button>
                   <button
                     type="button"
+                    disabled={orderingState.preOrderDisabled}
                     onClick={() => setTiming('SCHEDULED')}
                     className={cn(
-                      'flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer',
+                      'flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                       timing === 'SCHEDULED'
                         ? 'border-ember bg-ember/10 text-ember'
                         : 'border-border-warm bg-white text-smoke hover:text-char'
                     )}
                   >
                     <Clock className="h-4 w-4 shrink-0" />
-                    <span className="whitespace-nowrap">Schedule Pre-Order</span>
+                    <span className="whitespace-nowrap">
+                      {orderingState.preOrderDisabled
+                        ? 'Pre-Order (Unavailable)'
+                        : 'Schedule Pre-Order'}
+                    </span>
                   </button>
                 </div>
-                {timing === 'SCHEDULED' && (
-                  <input
-                    type="datetime-local"
-                    required
-                    value={scheduledFor}
-                    onChange={(e) => setScheduledFor(e.target.value)}
-                    className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
-                  />
+                {timing === 'SCHEDULED' && !orderingState.preOrderDisabled && (
+                  <div className="space-y-2">
+                    {orderingState.preOrderMinLimit.active &&
+                      orderingState.preOrderMinLimit.minDateTime && (
+                        <div
+                          data-testid="checkout-preorder-min-notice"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ember/25 bg-ember/5 px-3 py-2 text-xs text-char"
+                        >
+                          <div className="space-y-0.5">
+                            <p className="font-bold">
+                              Earliest pre-order:{' '}
+                              <span className="font-mono text-ember">
+                                {formatStoreDateTime(
+                                  orderingState.preOrderMinLimit.minDateTime,
+                                  storeTz
+                                )}
+                              </span>
+                            </p>
+                            {orderingState.preOrderMinLimit.message && (
+                              <p className="text-smoke">{orderingState.preOrderMinLimit.message}</p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const minLocal = formatDateTimeLocalBrowser(
+                                orderingState.preOrderMinLimit.minDateTime!
+                              );
+                              setScheduledFor(minLocal);
+                              setFieldErrors((prev) => {
+                                if (!prev.scheduledFor) return prev;
+                                const next = { ...prev };
+                                delete next.scheduledFor;
+                                return next;
+                              });
+                            }}
+                            className="shrink-0 rounded-lg bg-char px-2.5 py-1 text-[11px] font-bold text-saffron hover:bg-ember hover:text-cream transition cursor-pointer"
+                          >
+                            Use earliest available
+                          </button>
+                        </div>
+                      )}
+                    <input
+                      data-testid="checkout-scheduled-input"
+                      type="datetime-local"
+                      required
+                      min={formatDateTimeLocalBrowser(
+                        orderingState.preOrderMinLimit.active &&
+                          orderingState.preOrderMinLimit.minDateTime
+                          ? orderingState.preOrderMinLimit.minDateTime
+                          : new Date((clockTickMs || Date.now()) + 60_000)
+                      )}
+                      value={scheduledFor}
+                      onChange={(e) => {
+                        setScheduledFor(e.target.value);
+                        setFieldErrors((prev) => {
+                          if (!prev.scheduledFor) return prev;
+                          const next = { ...prev };
+                          delete next.scheduledFor;
+                          return next;
+                        });
+                      }}
+                      aria-invalid={Boolean(fieldErrors.scheduledFor)}
+                      className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-char focus:border-ember focus:outline-none"
+                    />
+                    {fieldErrors.scheduledFor && (
+                      <p
+                        data-testid="checkout-scheduled-error"
+                        className="flex items-center gap-1.5 text-xs font-semibold text-chilli"
+                      >
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        {fieldErrors.scheduledFor}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             </section>

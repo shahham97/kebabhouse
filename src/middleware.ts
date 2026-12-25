@@ -9,6 +9,7 @@ const ADMIN_COOKIE = 'sk_admin_session';
 
 const ADMIN_SUBPATHS = new Set([
   '/orders',
+  '/online-ordering',
   '/stations',
   '/catalog',
   '/inventory',

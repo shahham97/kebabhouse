@@ -62,3 +62,100 @@ export function minutesSince(date: Date | string): number {
   const d = typeof date === 'string' ? new Date(date) : date;
   return Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
 }
+
+function getTzParts(date: Date, tz: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+
+  const rawHour = parts.find((p) => p.type === 'hour')?.value ?? '00';
+  return {
+    year: parts.find((p) => p.type === 'year')?.value ?? '2026',
+    month: parts.find((p) => p.type === 'month')?.value ?? '01',
+    day: parts.find((p) => p.type === 'day')?.value ?? '01',
+    hour: rawHour === '24' ? '00' : rawHour,
+    minute: parts.find((p) => p.type === 'minute')?.value ?? '00',
+    second: parts.find((p) => p.type === 'second')?.value ?? '00',
+  };
+}
+
+function getTzOffsetMs(utcMs: number, tz: string): number {
+  const p = getTzParts(new Date(utcMs), tz);
+  const asUtcMs = Date.UTC(
+    Number(p.year),
+    Number(p.month) - 1,
+    Number(p.day),
+    Number(p.hour),
+    Number(p.minute),
+    Number(p.second)
+  );
+  // Truncate input ms to whole seconds so millisecond drift doesn't skew the offset
+  return asUtcMs - Math.floor(utcMs / 1000) * 1000;
+}
+
+/**
+ * Formats a Date or ISO string into "YYYY-MM-DDTHH:mm" in the specified IANA timezone
+ * for use in HTML5 `<input type="datetime-local">` controls.
+ */
+export function formatDateTimeLocalInTz(date: Date | string, tz = DEFAULT_TZ): string {
+  const d = typeof date === 'string' ? new Date(date) : date;
+  if (Number.isNaN(d.getTime())) return '';
+  const p = getTzParts(d, tz);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+/**
+ * Parses a "YYYY-MM-DDTHH:mm" (or ":ss") string interpreted as wall-clock time
+ * in the specified IANA timezone into a UTC Date. Uses two-pass offset refinement
+ * so DST transitions resolve accurately without external dependencies.
+ */
+export function parseDateTimeLocalInTz(value: string, tz = DEFAULT_TZ): Date | null {
+  const trimmed = value.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+
+  // Reject impossible calendar dates like 2026-02-30
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (
+    calendarCheck.getUTCFullYear() !== year ||
+    calendarCheck.getUTCMonth() !== month - 1 ||
+    calendarCheck.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const targetUtcMs = calendarCheck.getTime();
+  const guess1 = targetUtcMs - getTzOffsetMs(targetUtcMs, tz);
+  const guess2 = targetUtcMs - getTzOffsetMs(guess1, tz);
+  const result = new Date(guess2);
+  return Number.isNaN(result.getTime()) ? null : result;
+}
+
+/**
+ * Formats a Date or ISO string into "YYYY-MM-DDTHH:mm" in the browser's local timezone
+ * so HTML5 `<input type="datetime-local">` `min` / value attributes match `new Date(val)`.
+ */
+export function formatDateTimeLocalBrowser(date: Date | string): string {
+  const d = typeof date === 'string' ? new Date(date) : date;
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}

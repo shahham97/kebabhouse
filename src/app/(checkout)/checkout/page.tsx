@@ -41,12 +41,19 @@ export default async function CheckoutPage({
         store={{
           name: ctx.store.name,
           address: ctx.store.address,
+          phone: ctx.store.phone,
+          timezone: ctx.store.timezone,
           gstRatePct: ctx.store.gstRatePct,
           gstRegistered: ctx.store.gstRegistered,
           cardSurchargeBps: ctx.store.cardSurchargeBps,
           onlinePaused: ctx.store.onlinePaused,
           pauseMessage: ctx.store.pauseMessage,
+          pauseResumeAt: ctx.store.pauseResumeAt
+            ? new Date(ctx.store.pauseResumeAt).toISOString()
+            : null,
         }}
+        onlineOrderingControl={ctx.featureConfig.onlineOrderingControl}
+        serverNowIso={new Date().toISOString()}
         initialCouponCode={params.coupon ?? ''}
         hasLiveStripe={Boolean(
           paymentSecrets.stripeSecretKey && paymentSecrets.stripePublishableKey

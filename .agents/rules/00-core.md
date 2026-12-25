@@ -13,3 +13,4 @@ description: Core working rules for this repository
 6. Do not invent business rules. Unknowns go into `docs/OPEN_QUESTIONS.md` and are surfaced to the user.
 7. Never generate fake data to make a screen "look done". Seed data must be clearly labelled and removable.
 8. Australian context: AUD, `en-AU` formatting, store timezone (default `Australia/Sydney`, DST-aware), GST-inclusive prices, ABN on tax invoices.
+9. Environment: Both the Next.js application (persistent single-instance Node.js via PM2 + Nginx at `/var/www/aus_kebab`, deployed via `deploy/deploy.sh`) and the MySQL/MariaDB database run on a **dedicated VPS** (**NOT Vercel**, **NOT TiDB Cloud**). Ignore legacy `vercel.json` and `isrgrootx1.pem` files, and plan all code, DB migration, caching, realtime, backup, and ops updates for the dedicated VPS.

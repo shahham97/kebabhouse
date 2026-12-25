@@ -12,6 +12,7 @@ export interface ModuleDef {
 export const ADMIN_MODULES = [
   { key: 'dashboard', label: 'Dashboard', href: '/admin', icon: 'LayoutDashboard', permission: 'dashboard.view', group: 'Operations' },
   { key: 'orders', label: 'Live Orders', href: '/admin/orders', icon: 'Receipt', permission: 'orders.view', group: 'Operations' },
+  { key: 'online-ordering', label: 'Online Ordering', href: '/admin/online-ordering', icon: 'Power', permission: 'settings.manage', group: 'Operations' },
   { key: 'till', label: 'Open Till / POS', href: '/till', icon: 'MonitorSmartphone', permission: 'till.use', group: 'Operations' },
   { key: 'stations', label: 'Kitchen Stations', href: '/admin/stations', icon: 'Flame', permission: 'kitchen.configure', group: 'Operations' },
   { key: 'catalog', label: 'Catalogue & Menu', href: '/admin/catalog', icon: 'UtensilsCrossed', permission: 'catalog.manage', group: 'Catalogue & Stock' },

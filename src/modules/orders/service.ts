@@ -25,6 +25,10 @@ import {
   parseStoreFeatureConfig,
   type MealUpsellPopupConfig,
 } from '@/lib/store-config';
+import {
+  resolveOnlineOrderingState,
+  validateWebOrderAgainstOrderingState,
+} from '@/lib/online-ordering';
 import { resolveMealUpsellPriceOverrides } from '@/modules/meal-upsell/pricing';
 import type { Permission } from '@/config/permissions';
 
@@ -259,9 +263,38 @@ export async function createOrder(input: CreateOrderInput) {
 
   const created = await db.$transaction(async (tx) => {
     const store = await tx.store.findUniqueOrThrow({ where: { id: input.storeId } });
+    const featureConfig = parseStoreFeatureConfig(store.brandingJson);
 
-    if (input.channel === 'WEB' && store.onlinePaused && input.timing === 'ASAP') {
-      throw new ConflictError(store.pauseMessage || 'Online ASAP ordering is temporarily paused. Please schedule a pre-order.');
+    if (input.channel === 'WEB') {
+      const orderingNow = new Date();
+      const orderingState = resolveOnlineOrderingState(
+        featureConfig.onlineOrderingControl,
+        {
+          onlinePaused: store.onlinePaused,
+          pauseMessage: store.pauseMessage,
+          pauseResumeAt: store.pauseResumeAt,
+        },
+        orderingNow
+      );
+      const parsedScheduled =
+        input.timing === 'SCHEDULED' && input.scheduledFor
+          ? new Date(input.scheduledFor)
+          : null;
+      const orderingCheck = validateWebOrderAgainstOrderingState(
+        orderingState,
+        {
+          fulfilment: input.fulfilment,
+          timing: input.timing,
+          scheduledFor: parsedScheduled,
+        },
+        store.timezone
+      );
+      if (!orderingCheck.ok) {
+        if (orderingCheck.code === 'PREORDER_BEFORE_MIN') {
+          throw new ValidationError(orderingCheck.message);
+        }
+        throw new ConflictError(orderingCheck.message);
+      }
     }
 
     // Delivery zone check
@@ -284,7 +317,6 @@ export async function createOrder(input: CreateOrderInput) {
       travelMinutes = matched.travelMinutes;
     }
 
-    const featureConfig = parseStoreFeatureConfig(store.brandingJson);
     const inventoryTrackingEnabled = featureConfig.inventoryTrackingEnabled;
     const runtimeAutoPromo =
       input.channel === 'WEB'

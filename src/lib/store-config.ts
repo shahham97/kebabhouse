@@ -1,3 +1,9 @@
+import {
+  DEFAULT_ONLINE_ORDERING_CONTROL,
+  parseOnlineOrderingControl,
+  type OnlineOrderingControlConfig,
+} from './online-ordering';
+
 export interface CheckoutPromoPopupConfig {
   enabled: boolean;
   badgeText: string;
@@ -76,6 +82,7 @@ export interface StoreFeatureConfig {
   mailConfig: MailConfig;
   popularCategories: PopularCategoryCardConfig[];
   slipDesign: ReceiptSlipDesignConfig;
+  onlineOrderingControl: OnlineOrderingControlConfig;
 }
 
 export const DEFAULT_POPULAR_CATEGORIES: PopularCategoryCardConfig[] = [
@@ -165,6 +172,15 @@ export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
   mailConfig: { ...DEFAULT_MAIL_CONFIG },
   popularCategories: DEFAULT_POPULAR_CATEGORIES.map((c) => ({ ...c })),
   slipDesign: { ...DEFAULT_SLIP_DESIGN },
+  onlineOrderingControl: {
+    ...DEFAULT_ONLINE_ORDERING_CONTROL,
+    allOnline: { ...DEFAULT_ONLINE_ORDERING_CONTROL.allOnline },
+    delivery: { ...DEFAULT_ONLINE_ORDERING_CONTROL.delivery },
+    pickup: { ...DEFAULT_ONLINE_ORDERING_CONTROL.pickup },
+    asap: { ...DEFAULT_ONLINE_ORDERING_CONTROL.asap },
+    preOrder: { ...DEFAULT_ONLINE_ORDERING_CONTROL.preOrder },
+    preOrderMinLimit: { ...DEFAULT_ONLINE_ORDERING_CONTROL.preOrderMinLimit },
+  },
 };
 
 function isRecord(val: unknown): val is Record<string, unknown> {
@@ -375,6 +391,7 @@ export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConf
           ? rawSlip.autoCutEscPos
           : DEFAULT_SLIP_DESIGN.autoCutEscPos,
     },
+    onlineOrderingControl: parseOnlineOrderingControl(root.onlineOrderingControl),
   };
 }
 
@@ -397,6 +414,7 @@ export function mergeStoreFeatureConfig(
     mailConfig: patch.mailConfig ?? current.mailConfig,
     popularCategories: patch.popularCategories ?? current.popularCategories,
     slipDesign: patch.slipDesign ?? current.slipDesign,
+    onlineOrderingControl: patch.onlineOrderingControl ?? current.onlineOrderingControl,
   };
 }
 
