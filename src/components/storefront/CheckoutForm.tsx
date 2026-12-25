@@ -41,6 +41,10 @@ import {
   validateWebOrderAgainstOrderingState,
   type OnlineOrderingControlConfig,
 } from '@/lib/online-ordering';
+import {
+  resolveEffectiveDeliveryFeeCents,
+  type FreeDeliveryConfig,
+} from '@/lib/free-delivery';
 import { formatDateTimeLocalBrowser, formatStoreDateTime } from '@/lib/time';
 import {
   getActiveRuntimeAutoPromo,
@@ -116,6 +120,7 @@ interface CheckoutFormProps {
   checkoutPromoPopup?: CheckoutPromoPopupConfig;
   upsellOffers?: CheckoutUpsellOfferDto[];
   showGstNote?: boolean;
+  freeDeliveryConfig?: FreeDeliveryConfig;
   deliveryZones?: DeliveryZoneOption[];
 }
 
@@ -135,6 +140,7 @@ export function CheckoutForm({
   checkoutPromoPopup,
   upsellOffers = [],
   showGstNote = true,
+  freeDeliveryConfig,
   deliveryZones = [],
 }: CheckoutFormProps) {
   const router = useRouter();
@@ -501,7 +507,13 @@ export function CheckoutForm({
     });
   }
 
-  const deliveryFeeCents = fulfilment === 'DELIVERY' && deliveryZone ? deliveryZone.feeCents : 0;
+  const baseDeliveryFeeCents = fulfilment === 'DELIVERY' && deliveryZone ? deliveryZone.feeCents : 0;
+  const deliveryFeeCents =
+    fulfilment === 'DELIVERY' && deliveryZone
+      ? resolveEffectiveDeliveryFeeCents(baseDeliveryFeeCents, subtotalCents, freeDeliveryConfig)
+      : 0;
+  const freeDeliveryUnlocked =
+    fulfilment === 'DELIVERY' && Boolean(deliveryZone) && deliveryFeeCents === 0 && baseDeliveryFeeCents > 0;
   const couponDiscountCents = appliedCoupon ? Math.min(subtotalCents, appliedCoupon.discountCents) : 0;
   const runtimeAutoPromo = checkoutPromoPopup
     ? getActiveRuntimeAutoPromo(checkoutPromoPopup)
@@ -1714,8 +1726,22 @@ export function CheckoutForm({
                 {fulfilment === 'DELIVERY' && (
                   <div className="flex justify-between text-smoke">
                     <span>Delivery Fee</span>
-                    <span className="font-mono font-semibold text-char tabular-nums">
-                      {deliveryZone ? formatAUD(deliveryFeeCents) : 'Check postcode'}
+                    <span
+                      data-testid="checkout-delivery-fee"
+                      className="font-mono font-semibold text-char tabular-nums"
+                    >
+                      {!deliveryZone ? (
+                        'Check postcode'
+                      ) : freeDeliveryUnlocked ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="line-through text-smoke/70">
+                            {formatAUD(baseDeliveryFeeCents)}
+                          </span>
+                          <span className="font-extrabold text-herb">FREE</span>
+                        </span>
+                      ) : (
+                        formatAUD(deliveryFeeCents)
+                      )}
                     </span>
                   </div>
                 )}

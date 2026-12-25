@@ -25,7 +25,7 @@ const TIERS = [
   {
     name: 'Gold Star',
     range: '500+ pts',
-    perks: ['Everything in Silver', 'VIP member-only late-night drops', 'Complimentary surprise treats on milestones'],
+    perks: ['Everything in Silver', 'VIP member-only weekend drops', 'Complimentary surprise treats on milestones'],
   },
 ];
 

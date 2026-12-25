@@ -7,7 +7,7 @@ import { buildBreadcrumbJsonLd, buildFaqJsonLd, STAR_KEBAB_FAQS } from '@/lib/se
 export const metadata = {
   title: 'Frequently Asked Questions — Halal, Delivery, HSP & Catering',
   description:
-    'Answers to 18 common questions about 100% Halal certification, late-night Fri–Sat 2am hours, Gungahlin & Canberra delivery zones, HSP prices, catering, and Star Rewards at Star Kebab House.',
+    'Answers to 18 common questions about 100% Halal certification, 7-day 10am–9pm hours, Gungahlin & Canberra delivery zones, HSP prices, catering, and Star Rewards at Star Kebab House.',
   alternates: { canonical: '/faq' },
   openGraph: {
     title: 'FAQ — Star Kebab House Gungahlin (Halal, Hours, Delivery & Catering)',
@@ -51,7 +51,7 @@ export default function FaqPage() {
           Frequently Asked <span className="text-saffron">Questions</span>
         </h1>
         <p className="text-sm text-cream/80 max-w-xl">
-          Direct answers about our 100% Halal kitchen on Hibberson Street, late-night Fri–Sat 2am
+          Direct answers about our 100% Halal kitchen on Hibberson Street, 7-day 10am–9pm
           trading, Gungahlin &amp; North Canberra delivery, group catering, and direct online
           ordering.
         </p>

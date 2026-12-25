@@ -24,6 +24,7 @@ export interface PricingLineInput {
 
 export interface PricingContext {
   deliveryFeeCents: number;
+  freeDeliveryThresholdCents?: number;
   coupon?: { kind: 'PERCENT' | 'FIXED'; value: number; minSpendCents: number } | null;
   autoPromo?: { kind: 'PERCENT' | 'FIXED'; value: number; minSpendCents: number; label?: string } | null;
   manualDiscountPct?: number;
@@ -99,7 +100,12 @@ export function calculateOrderPricing(
 
   discountCents = Math.min(discountCents, subtotalCents);
 
-  const deliveryFeeCents = Math.max(0, ctx.deliveryFeeCents || 0);
+  const deliveryFeeCents =
+    ctx.freeDeliveryThresholdCents &&
+    ctx.freeDeliveryThresholdCents > 0 &&
+    subtotalCents >= ctx.freeDeliveryThresholdCents
+      ? 0
+      : Math.max(0, ctx.deliveryFeeCents || 0);
   const preSurcharge = Math.max(0, subtotalCents - discountCents + deliveryFeeCents);
 
   const effectiveCardSurchargeBps =

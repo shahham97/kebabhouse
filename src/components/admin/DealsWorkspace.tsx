@@ -1,17 +1,23 @@
 'use client';
 
 import React from 'react';
-import { Award, Sparkles, Tag, Ticket, Utensils } from 'lucide-react';
+import { Award, Flame, Sparkles, Tag, Ticket, Utensils } from 'lucide-react';
 import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 import { DealsManager } from './DealsManager';
+import { HomepagePromotionsManager } from './HomepagePromotionsManager';
 import { MealUpsellManager } from './MealUpsellManager';
 import { UpsellRulesManager } from './UpsellRulesManager';
+import type { HomepagePromotionItem } from '@/lib/homepage-promotions';
 import type { AdminMealUpsellData } from '@/modules/meal-upsell/types';
 
-const DEALS_TAB_KEYS = ['upsells', 'meal-popup', 'deals', 'coupons', 'loyalty'] as const;
+const DEALS_TAB_KEYS = ['upsells', 'promotions', 'meal-popup', 'deals', 'coupons', 'loyalty'] as const;
 type DealsTabKey = (typeof DEALS_TAB_KEYS)[number];
 
-type DealsData = Parameters<typeof DealsManager>[0]['data'];
+type DealsData = Parameters<typeof DealsManager>[0]['data'] & {
+  homepagePromotions?: HomepagePromotionItem[];
+  storeTimezone?: string;
+  serverNowIso?: string;
+};
 type UpsellProps = Parameters<typeof UpsellRulesManager>[0];
 
 export function DealsWorkspace({
@@ -42,6 +48,14 @@ export function DealsWorkspace({
       description: 'Configure add-on upsell prompts shown inside product customisation modals.',
       icon: Sparkles,
       badge: upsellRules.length,
+    },
+    {
+      key: 'promotions',
+      label: 'Homepage Promotions',
+      description: 'Timed flash promo stamps displayed below the Hero with Coming Soon countdown & 1-click Add to Cart.',
+      icon: Flame,
+      badge: (data.homepagePromotions ?? []).filter((p) => p.enabled).length || undefined,
+      badgeTone: (data.homepagePromotions ?? []).some((p) => p.enabled) ? 'ok' : 'default',
     },
     {
       key: 'meal-popup',
@@ -93,6 +107,15 @@ export function DealsWorkspace({
       )}
 
       {activeTab === 'meal-popup' && <MealUpsellManager data={mealUpsellData} />}
+
+      {activeTab === 'promotions' && (
+        <HomepagePromotionsManager
+          initialPromotions={data.homepagePromotions ?? []}
+          products={products}
+          storeTimezone={data.storeTimezone ?? 'Australia/Sydney'}
+          serverNowIso={data.serverNowIso ?? new Date().toISOString()}
+        />
+      )}
 
       {activeTab === 'deals' && <DealsManager data={data} view="deals" />}
       {activeTab === 'coupons' && <DealsManager data={data} view="coupons" />}

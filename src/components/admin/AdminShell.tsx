@@ -118,7 +118,7 @@ export function AdminShell({
             height={58}
             sizes="88px"
             priority
-            className="h-12 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] transition-transform duration-300 group-hover:scale-105 shrink-0"
+            className="h-12 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] shrink-0 logo-coin-flip"
           />
           <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-saffron">
             Admin Portal
@@ -268,7 +268,7 @@ export function AdminShell({
               width={72}
               height={47}
               sizes="72px"
-              className="h-9 w-auto object-contain"
+              className="h-9 w-auto object-contain logo-coin-flip"
             />
             <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-ember">
               Admin

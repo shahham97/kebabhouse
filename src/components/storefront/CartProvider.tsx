@@ -17,6 +17,10 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
+import {
+  resolveEffectiveDeliveryFeeCents,
+  type FreeDeliveryConfig,
+} from '@/lib/free-delivery';
 import { playAddToCartSound, primeAudioContext } from '@/lib/sound-engine';
 import { cn } from '@/lib/utils';
 import { shouldTriggerMealUpsellPopup } from '@/modules/meal-upsell/eligibility';
@@ -206,9 +210,11 @@ interface FlightLaunchPayload {
 export function CartProvider({
   children,
   mealUpsellData,
+  freeDeliveryConfig,
 }: {
   children: React.ReactNode;
   mealUpsellData?: PublicMealUpsellData;
+  freeDeliveryConfig?: FreeDeliveryConfig;
 }) {
   const pathname = usePathname();
   const [state, setState] = useState<PersistedCart>(DEFAULT_CART);
@@ -612,6 +618,7 @@ export function CartProvider({
       {/* Slide-over Basket Drawer */}
       {drawerOpen && (
         <BasketDrawer
+          freeDeliveryConfig={freeDeliveryConfig}
           onClose={() => setDrawerOpen(false)}
           onOpenFulfilment={() => {
             setDrawerOpen(false);
@@ -814,9 +821,11 @@ function FloatingCartOverlay({
 }
 
 function BasketDrawer({
+  freeDeliveryConfig,
   onClose,
   onOpenFulfilment,
 }: {
+  freeDeliveryConfig?: FreeDeliveryConfig;
   onClose: () => void;
   onOpenFulfilment: () => void;
 }) {
@@ -1043,14 +1052,31 @@ function BasketDrawer({
                   {formatAUD(subtotalCents)}
                 </span>
               </div>
-              {fulfilment === 'DELIVERY' && deliveryZone && (
-                <div className="flex justify-between text-smoke">
-                  <span>Delivery ({deliveryZone.name})</span>
-                  <span className="font-mono font-semibold text-char tabular-nums">
-                    {formatAUD(deliveryZone.feeCents)}
-                  </span>
-                </div>
-              )}
+              {fulfilment === 'DELIVERY' && deliveryZone && (() => {
+                const effFee = resolveEffectiveDeliveryFeeCents(
+                  deliveryZone.feeCents,
+                  subtotalCents,
+                  freeDeliveryConfig
+                );
+                const isFree = effFee === 0 && deliveryZone.feeCents > 0;
+                return (
+                  <div className="flex justify-between text-smoke">
+                    <span>Delivery ({deliveryZone.name})</span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {isFree ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="line-through text-smoke/70">
+                            {formatAUD(deliveryZone.feeCents)}
+                          </span>
+                          <span className="font-extrabold text-herb">FREE</span>
+                        </span>
+                      ) : (
+                        <span className="text-char">{formatAUD(effFee)}</span>
+                      )}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
 
             <Link
@@ -1061,7 +1087,14 @@ function BasketDrawer({
               <span className="font-display text-lg uppercase tracking-wide">Proceed to Checkout</span>
               <span className="flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums">
                 {formatAUD(
-                  subtotalCents + (fulfilment === 'DELIVERY' && deliveryZone ? deliveryZone.feeCents : 0)
+                  subtotalCents +
+                    (fulfilment === 'DELIVERY' && deliveryZone
+                      ? resolveEffectiveDeliveryFeeCents(
+                          deliveryZone.feeCents,
+                          subtotalCents,
+                          freeDeliveryConfig
+                        )
+                      : 0)
                 )}
                 <ArrowRight className="h-4 w-4" />
               </span>

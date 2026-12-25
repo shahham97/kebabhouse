@@ -6,14 +6,14 @@ import { BookOpen, ArrowRight, Clock } from 'lucide-react';
 import { buildBreadcrumbJsonLd, CANBERRA_GUIDES } from '@/lib/seo';
 
 export const metadata: Metadata = {
-  title: 'Canberra & Gungahlin Halal Food Guides — HSP, Turkish Pide, Late-Night & Catering',
+  title: 'Canberra & Gungahlin Halal Food Guides — HSP, Turkish Pide, Halal Takeaway & Catering',
   description:
-    'Local guides from Star Kebab House Gungahlin covering the best Halal Snack Packs (HSP), late-night halal eats open till 2am, stone-baked Turkish pide, and Halal catering in Canberra.',
+    'Local guides from Star Kebab House Gungahlin covering the best Halal Snack Packs (HSP), 7-day halal lunch & dinner takeaway (10am–9pm), stone-baked Turkish pide, and Halal catering in Canberra.',
   alternates: { canonical: '/guides' },
   openGraph: {
     title: 'Canberra & Gungahlin Halal Food Guides | Star Kebab House',
     description:
-      'Authoritative local guides to HSPs, stone-baked Turkish pide, late-night dining, and 100% Halal catering in Canberra ACT.',
+      'Authoritative local guides to HSPs, stone-baked Turkish pide, 7-day halal takeaway (10am–9pm), and 100% Halal catering in Canberra ACT.',
     url: '/guides',
   },
 };
@@ -40,7 +40,7 @@ export default function GuidesIndexPage() {
         </h1>
         <p className="max-w-2xl text-sm sm:text-base text-cream/80">
           Inside our 100% Halal Turkish kitchen on Hibberson Street — guides to ordering the best
-          HSP, finding late-night food till 2am, stone-baked pide craft, and group catering across
+          HSP, 7-day halal lunch &amp; dinner takeaway (10am–9pm), stone-baked pide craft, and group catering across
           Canberra ACT.
         </p>
       </section>

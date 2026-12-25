@@ -133,22 +133,17 @@ export default async function ContactPage() {
               <Clock className="h-6 w-6" /> Opening Hours
             </h2>
             <ul className="mt-6 space-y-3 text-sm">
-              {ctx.openingHours.map((row) => {
-                const isLate = row.dayOfWeek === 5 || row.dayOfWeek === 6;
-                return (
-                  <li
-                    key={row.dayOfWeek}
-                    className="flex items-center justify-between border-b border-cream/10 pb-2.5"
-                  >
-                    <span className={isLate ? 'font-bold text-saffron' : 'text-cream/85'}>
-                      {DAY_NAMES[row.dayOfWeek]}
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      {row.isClosed ? 'Closed' : `${row.openTime} – ${row.closeTime}`}
-                    </span>
-                  </li>
-                );
-              })}
+              {ctx.openingHours.map((row) => (
+                <li
+                  key={row.dayOfWeek}
+                  className="flex items-center justify-between border-b border-cream/10 pb-2.5"
+                >
+                  <span className="text-cream/85">{DAY_NAMES[row.dayOfWeek]}</span>
+                  <span className="font-mono tabular-nums">
+                    {row.isClosed ? 'Closed' : `${row.openTime} – ${row.closeTime}`}
+                  </span>
+                </li>
+              ))}
             </ul>
           </div>
 

@@ -187,7 +187,7 @@ export function StationKdsBoard({ data, staff }: StationKdsBoardProps) {
               height={58}
               sizes="88px"
               priority
-              className="h-11 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] shrink-0"
+              className="h-11 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] shrink-0 logo-coin-flip"
             />
             <div>
               <div className="flex items-center gap-2">

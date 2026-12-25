@@ -29,6 +29,10 @@ import {
   resolveOnlineOrderingState,
   validateWebOrderAgainstOrderingState,
 } from '@/lib/online-ordering';
+import {
+  resolveLivePromoPriceCents,
+  type HomepagePromotionItem,
+} from '@/lib/homepage-promotions';
 import { resolveMealUpsellPriceOverrides } from '@/modules/meal-upsell/pricing';
 import type { Permission } from '@/config/permissions';
 
@@ -72,7 +76,9 @@ async function resolveAndPriceItems(
   defaultStationId: string | null,
   rawItems: CreateOrderItemInput[],
   inventoryTrackingEnabled = true,
-  mealUpsellConfig?: MealUpsellPopupConfig
+  mealUpsellConfig?: MealUpsellPopupConfig,
+  liveHomepagePromotions?: HomepagePromotionItem[],
+  now: Date = new Date()
 ): Promise<{
   pricedInputs: PricingLineInput[];
   maxPrepMinutes: number;
@@ -210,6 +216,13 @@ async function resolveAndPriceItems(
       effectiveBasePriceCents = Math.min(effectiveBasePriceCents, mealOverride);
     }
 
+    if (liveHomepagePromotions && liveHomepagePromotions.length > 0) {
+      const promoOverride = resolveLivePromoPriceCents(liveHomepagePromotions, v.id, now);
+      if (promoOverride !== null) {
+        effectiveBasePriceCents = Math.min(effectiveBasePriceCents, promoOverride);
+      }
+    }
+
     pricedInputs.push({
       productId: v.productId,
       productName: v.product.name,
@@ -324,13 +337,16 @@ export async function createOrder(input: CreateOrderInput) {
         : null;
 
     // Resolve items & server-side pricing
+    const pricingNow = new Date();
     const { pricedInputs, maxPrepMinutes, stockItems } = await resolveAndPriceItems(
       tx,
       store.id,
       store.defaultStationId,
       input.items,
       inventoryTrackingEnabled,
-      featureConfig.mealUpsellPopup
+      featureConfig.mealUpsellPopup,
+      input.channel === 'WEB' ? featureConfig.homepagePromotions : undefined,
+      pricingNow
     );
 
     // Coupon check
@@ -403,6 +419,12 @@ export async function createOrder(input: CreateOrderInput) {
 
     const pricing = calculateOrderPricing(pricedInputs, {
       deliveryFeeCents,
+      freeDeliveryThresholdCents:
+        input.channel === 'WEB' &&
+        input.fulfilment === 'DELIVERY' &&
+        featureConfig.freeDelivery.enabled
+          ? featureConfig.freeDelivery.thresholdCents
+          : 0,
       coupon: couponRecord
         ? {
             kind: couponRecord.kind as 'PERCENT' | 'FIXED',

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatAUD } from '@/lib/money';
+import { evaluateFreeDelivery, type FreeDeliveryConfig } from '@/lib/free-delivery';
 import { useCart } from './CartProvider';
 
 interface NavLinkItem {
@@ -40,6 +41,7 @@ interface StoreHeaderProps {
   storeName: string;
   announcements: AnnouncementItem[];
   navItems: NavLinkItem[];
+  freeDeliveryConfig?: FreeDeliveryConfig;
 }
 
 const SECONDARY_NAV_ITEMS = [
@@ -64,6 +66,7 @@ export function StoreHeader({
   storeName,
   announcements,
   navItems,
+  freeDeliveryConfig,
 }: StoreHeaderProps) {
   const pathname = usePathname();
   const {
@@ -147,6 +150,11 @@ export function StoreHeader({
         : 'Delivery'
       : 'Pickup';
 
+  const freeDeliveryEval =
+    hydrated && itemCount > 0 && freeDeliveryConfig
+      ? evaluateFreeDelivery(freeDeliveryConfig, subtotalCents)
+      : null;
+
   return (
     <header className="sticky top-0 z-40 w-full">
       {/* Contextual Promo Code Sliding Ticker (slides Left -> Right ONLY when a promo code is active) */}
@@ -201,7 +209,11 @@ export function StoreHeader({
       <div className="border-b border-border-warm bg-cream/98 shadow-xs">
         <div className="mx-auto flex h-16 sm:h-18 max-w-7xl flex-nowrap items-center justify-between gap-2 xl:gap-3 px-4 sm:px-6">
           {/* Brand Logo */}
-          <Link href="/" className="flex items-center group shrink-0" aria-label={storeName}>
+          <Link
+            href="/"
+            className="flex items-center group shrink-0 transition-transform duration-300 hover:scale-105"
+            aria-label={storeName}
+          >
             <Image
               src="/images/logo-transparent.png"
               alt={`${storeName} logo`}
@@ -209,7 +221,7 @@ export function StoreHeader({
               height={63}
               sizes="96px"
               priority
-              className="h-12 sm:h-14 w-auto object-contain drop-shadow-sm transition-transform duration-300 group-hover:scale-105"
+              className="h-12 sm:h-14 w-auto object-contain drop-shadow-sm logo-coin-flip"
             />
           </Link>
 
@@ -327,6 +339,71 @@ export function StoreHeader({
             })}
           </nav>
         </div>
+
+        {/* Dynamic Free Delivery Progress Bar (shown ONLY when enabled AND basket has items) */}
+        {freeDeliveryEval?.active && (
+          <div
+            data-testid="free-delivery-progress-bar"
+            role="status"
+            aria-live="polite"
+            className={cn(
+              'border-t transition-colors duration-300',
+              freeDeliveryEval.qualified
+                ? 'border-herb/30 bg-herb/10'
+                : 'border-saffron/35 bg-white'
+            )}
+          >
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span
+                  className={cn(
+                    'flex items-center gap-1.5 font-bold',
+                    freeDeliveryEval.qualified ? 'text-herb' : 'text-char'
+                  )}
+                >
+                  <Truck
+                    className={cn(
+                      'h-3.5 w-3.5 shrink-0',
+                      freeDeliveryEval.qualified ? 'text-herb' : 'text-ember'
+                    )}
+                  />
+                  <span>{freeDeliveryEval.formattedLine}</span>
+                </span>
+                {freeDeliveryEval.qualified ? (
+                  <span className="rounded-full bg-herb px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider text-cream">
+                    FREE
+                  </span>
+                ) : (
+                  <span className="font-mono text-[11px] font-bold text-smoke tabular-nums">
+                    {formatAUD(subtotalCents)} / {formatAUD(freeDeliveryEval.thresholdCents)}
+                  </span>
+                )}
+              </div>
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={freeDeliveryEval.progressPct}
+                aria-label="Free delivery progress"
+                className={cn(
+                  'h-1.5 w-full overflow-hidden rounded-full',
+                  freeDeliveryEval.qualified ? 'bg-herb/20' : 'bg-cream-deep'
+                )}
+              >
+                <div
+                  data-testid="free-delivery-progress-fill"
+                  className={cn(
+                    'h-full rounded-full transition-all duration-500 ease-out',
+                    freeDeliveryEval.qualified
+                      ? 'bg-herb'
+                      : 'bg-gradient-to-r from-ember to-saffron'
+                  )}
+                  style={{ width: `${freeDeliveryEval.progressPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Mobile Drawer Menu */}
         {mobileOpen && (

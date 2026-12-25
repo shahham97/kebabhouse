@@ -94,8 +94,8 @@ export default async function SuburbDeliveryPage({
         : `Order directly at starkebabhouse.com.au/menu for transparent local delivery fees to ${suburb.name} (${suburb.postcode}) with no third-party app markups.`,
     },
     {
-      question: `Can I order late-night kebabs or HSP in ${suburb.name} on weekends?`,
-      answer: `Yes — Star Kebab House Gungahlin stays open until 2:00am every Friday and Saturday night, serving freshly grilled kebabs, loaded HSPs, and hot Turkish pide for pickup or delivery to ${suburb.name}.`,
+      question: `What are your opening hours for delivery to ${suburb.name}?`,
+      answer: `Star Kebab House Gungahlin is open 7 days a week, Monday to Sunday from 10:00am to 9:00pm, serving freshly grilled kebabs, loaded HSPs, and hot Turkish pide for pickup or delivery to ${suburb.name}.`,
     },
   ];
 
@@ -205,9 +205,9 @@ export default async function SuburbDeliveryPage({
           <p className="text-xs text-smoke">Zero pork or alcohol on premises</p>
         </div>
         <div className="rounded-2xl border border-border-warm bg-white p-5 space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-widest text-ember">Late Night</p>
+          <p className="text-[11px] font-bold uppercase tracking-widest text-ember">Open Daily</p>
           <p className="font-display text-2xl font-extrabold text-char flex items-center gap-1.5">
-            <Clock className="h-5 w-5 text-ember" /> Fri–Sat 2:00am
+            <Clock className="h-5 w-5 text-ember" /> 10am – 9pm
           </p>
           <p className="text-xs text-smoke">Fresh off the spit 7 days a week</p>
         </div>

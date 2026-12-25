@@ -11,7 +11,7 @@ export default async function CheckoutLayout({ children }: { children: React.Rea
   const ctx = await getStorefrontContext();
 
   return (
-    <CartProvider>
+    <CartProvider freeDeliveryConfig={ctx.featureConfig.freeDelivery}>
       <RouteTransitionLoader />
       <div className="min-h-screen flex flex-col bg-cream text-char">
         <StoreHeader
@@ -26,6 +26,7 @@ export default async function CheckoutLayout({ children }: { children: React.Rea
             label: n.label,
             href: n.href,
           }))}
+          freeDeliveryConfig={ctx.featureConfig.freeDelivery}
         />
         <main className="flex-1">{children}</main>
         <StoreFooter

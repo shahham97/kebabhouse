@@ -24,10 +24,12 @@ import {
   getFeaturedCategories,
   getFeaturedSectionProducts,
   getHeroFeaturedSpotlight,
+  getHomepagePromotionsForStorefront,
   getStorefrontContext,
 } from '@/modules/storefront/queries';
 import { BestSellerGrid } from '@/components/storefront/MenuBrowser';
 import { FeaturedCarouselSection } from '@/components/storefront/FeaturedCarouselSection';
+import { HomepagePromotionsSection } from '@/components/storefront/HomepagePromotionsSection';
 import { HeroFloatingShowcase } from '@/components/storefront/HeroFloatingShowcase';
 import { RevealOnScroll } from '@/components/storefront/MotionPrimitives';
 import { ReviewsCarousel } from '@/components/storefront/ReviewsCarousel';
@@ -81,6 +83,7 @@ export default async function HomePage() {
     heroSpotlight,
     approvedReviews,
     featuredProducts,
+    homepagePromotions,
   ] = await Promise.all([
     getStorefrontContext(),
     getActiveDeals(),
@@ -90,6 +93,7 @@ export default async function HomePage() {
     getHeroFeaturedSpotlight(),
     getApprovedReviews(),
     getFeaturedSectionProducts(),
+    getHomepagePromotionsForStorefront(),
   ]);
 
   const websiteJsonLd = buildWebSiteJsonLd();
@@ -181,7 +185,7 @@ export default async function HomePage() {
                   <ShieldCheck className="h-4 w-4 text-saffron" /> 100% Halal Certified
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Clock className="h-4 w-4 text-saffron" /> Open Fri–Sat till 2am
+                  <Clock className="h-4 w-4 text-saffron" /> Open 7 Days 10am–9pm
                 </span>
                 <span className="flex items-center gap-1.5">
                   <MapPin className="h-4 w-4 text-saffron" /> Shop 9, 33 Hibberson St, Gungahlin ACT
@@ -229,6 +233,13 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* TIMED HOMEPAGE PROMOTIONS — BELOW HERO, ABOVE FEATURED */}
+      <HomepagePromotionsSection
+        promotions={homepagePromotions}
+        storeTimezone={ctx.store.timezone}
+        serverNowIso={new Date().toISOString()}
+      />
 
       {/* FEATURED SECTION — AUTO-SLIDING CAROUSEL DIRECTLY BELOW HERO */}
       {featuredProducts.length > 0 && (
@@ -415,7 +426,7 @@ export default async function HomePage() {
               </h2>
               <p className="text-sm sm:text-base text-cream/80">
                 Earn 1 Star Point for every $1 spent online. Hit 100 points and unlock $5 off your
-                next grill feast — plus exclusive late-night member drops.
+                next grill feast — plus exclusive member-only drops.
               </p>
             </div>
 
@@ -473,11 +484,11 @@ export default async function HomePage() {
                 <Clock className="h-6 w-6" />
               </span>
               <h3 className="font-display text-2xl font-extrabold uppercase tracking-wide text-char">
-                Open Late Fri–Sat 2am
+                Open 7 Days · 10am–9pm
               </h3>
               <p className="text-sm leading-relaxed text-smoke">
-                Craving a loaded HSP or fresh Turkish pide in Gungahlin? Our grill stays fired up
-                late every Friday and Saturday night.
+                Craving a loaded HSP or fresh Turkish pide in Gungahlin? Our grill is fired up for
+                fresh lunch and dinner every day, Monday to Sunday from 10am to 9pm.
               </p>
             </div>
           </div>
@@ -626,22 +637,17 @@ export default async function HomePage() {
                 Fresh Off The Fire Daily
               </h2>
               <ul className="mt-6 space-y-2.5 text-sm">
-                {ctx.openingHours.map((h) => {
-                  const late = h.dayOfWeek === 5 || h.dayOfWeek === 6;
-                  return (
-                    <li
-                      key={h.dayOfWeek}
-                      className="flex items-center justify-between border-b border-cream/10 pb-2"
-                    >
-                      <span className={late ? 'font-bold text-saffron' : 'text-cream/80'}>
-                        {DAY_NAMES[h.dayOfWeek]}
-                      </span>
-                      <span className="font-mono text-xs sm:text-sm tabular-nums">
-                        {h.isClosed ? 'Closed' : `${h.openTime} – ${h.closeTime}`}
-                      </span>
-                    </li>
-                  );
-                })}
+                {ctx.openingHours.map((h) => (
+                  <li
+                    key={h.dayOfWeek}
+                    className="flex items-center justify-between border-b border-cream/10 pb-2"
+                  >
+                    <span className="text-cream/80">{DAY_NAMES[h.dayOfWeek]}</span>
+                    <span className="font-mono text-xs sm:text-sm tabular-nums">
+                      {h.isClosed ? 'Closed' : `${h.openTime} – ${h.closeTime}`}
+                    </span>
+                  </li>
+                ))}
               </ul>
             </div>
 

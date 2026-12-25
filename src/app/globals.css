@@ -442,6 +442,25 @@ body {
   will-change: opacity;
 }
 
+/* Star Kebab logo 360-degree coin-toss flip every 2 seconds (0.75s flip + 2.0s front hold) */
+@keyframes logoCoinFlip {
+  0% {
+    transform: perspective(600px) rotateY(0deg) scale(1);
+  }
+  13.6% {
+    transform: perspective(600px) rotateY(180deg) scale(1.06);
+  }
+  27.3%, 100% {
+    transform: perspective(600px) rotateY(360deg) scale(1);
+  }
+}
+
+.logo-coin-flip {
+  animation: logoCoinFlip 2.75s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

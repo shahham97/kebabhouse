@@ -187,7 +187,7 @@ export function buildRestaurantJsonLd(
       `${SITE_URL}/images/grill-plate.jpg`,
     ],
     description:
-      'Authentic 100% Halal Turkish kebabs, Halal Snack Packs (HSP), stone-baked Turkish pide, gourmet pizzas, handmade gozleme, grilled skewers, banquets, and baklava at Shop 9, 33 Hibberson Street, Gungahlin ACT 2912. Open late Fri–Sat until 2am. Order direct online for fast pickup or North Canberra delivery.',
+      'Authentic 100% Halal Turkish kebabs, Halal Snack Packs (HSP), stone-baked Turkish pide, gourmet pizzas, handmade gozleme, grilled skewers, banquets, and baklava at Shop 9, 33 Hibberson Street, Gungahlin ACT 2912. Open 7 days a week, 10:00am – 9:00pm. Order direct online for fast pickup or North Canberra delivery.',
     telephone: store.phone || '+61 2 5136 1143',
     email:
       !store.email || store.email.trim().toLowerCase() === 'info@starkebabhouse.au'
@@ -215,7 +215,7 @@ export function buildRestaurantJsonLd(
       'Handmade Gozleme',
       'Charcoal Lamb & Chicken Skewers',
       'Halal Catering Canberra',
-      'Late-Night Food Gungahlin',
+      'Halal Takeaway & Dinner Gungahlin',
     ],
     amenityFeature: [
       { '@type': 'LocationFeatureSpecification', name: '100% Halal Certified', value: true },
@@ -223,7 +223,7 @@ export function buildRestaurantJsonLd(
       { '@type': 'LocationFeatureSpecification', name: 'Takeaway Pickup', value: true },
       { '@type': 'LocationFeatureSpecification', name: 'Local Delivery', value: true },
       { '@type': 'LocationFeatureSpecification', name: 'Dine-In Seating', value: true },
-      { '@type': 'LocationFeatureSpecification', name: 'Late-Night Fri-Sat Open Till 2am', value: true },
+      { '@type': 'LocationFeatureSpecification', name: 'Open 7 Days 10am–9pm', value: true },
       { '@type': 'LocationFeatureSpecification', name: 'Group Banquet Catering', value: true },
     ],
     address: {

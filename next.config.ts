@@ -68,6 +68,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: '/pp', destination: '/catering', permanent: true },
+      {
+        source: '/guides/late-night-halal-food-gungahlin-canberra',
+        destination: '/guides/best-halal-takeaway-dinner-gungahlin-canberra',
+        permanent: true,
+      },
       { source: '/order-now', destination: '/menu', permanent: true },
       { source: '/about-us', destination: '/about', permanent: true },
       { source: '/contact-us', destination: '/contact', permanent: true },

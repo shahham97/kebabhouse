@@ -17,13 +17,13 @@ const FALLBACK_STORE = {
 };
 
 const FALLBACK_HOURS = [
-  { dayOfWeek: 0, openTime: '11:00', closeTime: '22:00', isClosed: false },
-  { dayOfWeek: 1, openTime: '11:00', closeTime: '22:00', isClosed: false },
-  { dayOfWeek: 2, openTime: '11:00', closeTime: '22:00', isClosed: false },
-  { dayOfWeek: 3, openTime: '11:00', closeTime: '22:00', isClosed: false },
-  { dayOfWeek: 4, openTime: '11:00', closeTime: '22:00', isClosed: false },
-  { dayOfWeek: 5, openTime: '11:00', closeTime: '02:00', isClosed: false },
-  { dayOfWeek: 6, openTime: '11:00', closeTime: '02:00', isClosed: false },
+  { dayOfWeek: 0, openTime: '10:00', closeTime: '21:00', isClosed: false },
+  { dayOfWeek: 1, openTime: '10:00', closeTime: '21:00', isClosed: false },
+  { dayOfWeek: 2, openTime: '10:00', closeTime: '21:00', isClosed: false },
+  { dayOfWeek: 3, openTime: '10:00', closeTime: '21:00', isClosed: false },
+  { dayOfWeek: 4, openTime: '10:00', closeTime: '21:00', isClosed: false },
+  { dayOfWeek: 5, openTime: '10:00', closeTime: '21:00', isClosed: false },
+  { dayOfWeek: 6, openTime: '10:00', closeTime: '21:00', isClosed: false },
 ];
 
 export default async function NotFound() {
@@ -34,6 +34,7 @@ export default async function NotFound() {
   let footerNav: Array<{ id: string; label: string; href: string }> = [];
   let supportEmail = FALLBACK_STORE.email;
   let mealUpsellData: Awaited<ReturnType<typeof getPublicMealUpsellData>> | undefined;
+  let freeDeliveryConfig: import('@/lib/free-delivery').FreeDeliveryConfig | undefined;
 
   try {
     const ctx = await getStorefrontContext();
@@ -55,18 +56,20 @@ export default async function NotFound() {
       href: n.href,
     }));
     supportEmail = ctx.featureConfig.mailConfig.supportEmail || ctx.store.email;
+    freeDeliveryConfig = ctx.featureConfig.freeDelivery;
     mealUpsellData = await getPublicMealUpsellData(ctx.store.id);
   } catch {
     // Graceful static fallback during build or transient DB outage
   }
 
   return (
-    <CartProvider mealUpsellData={mealUpsellData}>
+    <CartProvider mealUpsellData={mealUpsellData} freeDeliveryConfig={freeDeliveryConfig}>
       <div className="flex min-h-screen flex-col bg-cream text-char">
         <StoreHeader
           storeName={store.name}
           announcements={announcements}
           navItems={headerNav}
+          freeDeliveryConfig={freeDeliveryConfig}
         />
 
         <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-12 sm:py-20">

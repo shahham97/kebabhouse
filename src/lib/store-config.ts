@@ -3,6 +3,15 @@ import {
   parseOnlineOrderingControl,
   type OnlineOrderingControlConfig,
 } from './online-ordering';
+import {
+  DEFAULT_FREE_DELIVERY_CONFIG,
+  parseFreeDeliveryConfig,
+  type FreeDeliveryConfig,
+} from './free-delivery';
+import {
+  parseHomepagePromotions,
+  type HomepagePromotionItem,
+} from './homepage-promotions';
 
 export interface CheckoutPromoPopupConfig {
   enabled: boolean;
@@ -83,6 +92,8 @@ export interface StoreFeatureConfig {
   popularCategories: PopularCategoryCardConfig[];
   slipDesign: ReceiptSlipDesignConfig;
   onlineOrderingControl: OnlineOrderingControlConfig;
+  freeDelivery: FreeDeliveryConfig;
+  homepagePromotions: HomepagePromotionItem[];
 }
 
 export const DEFAULT_POPULAR_CATEGORIES: PopularCategoryCardConfig[] = [
@@ -181,6 +192,8 @@ export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
     preOrder: { ...DEFAULT_ONLINE_ORDERING_CONTROL.preOrder },
     preOrderMinLimit: { ...DEFAULT_ONLINE_ORDERING_CONTROL.preOrderMinLimit },
   },
+  freeDelivery: { ...DEFAULT_FREE_DELIVERY_CONFIG },
+  homepagePromotions: [],
 };
 
 function isRecord(val: unknown): val is Record<string, unknown> {
@@ -392,6 +405,8 @@ export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConf
           : DEFAULT_SLIP_DESIGN.autoCutEscPos,
     },
     onlineOrderingControl: parseOnlineOrderingControl(root.onlineOrderingControl),
+    freeDelivery: parseFreeDeliveryConfig(root.freeDelivery),
+    homepagePromotions: parseHomepagePromotions(root.homepagePromotions),
   };
 }
 
@@ -415,6 +430,8 @@ export function mergeStoreFeatureConfig(
     popularCategories: patch.popularCategories ?? current.popularCategories,
     slipDesign: patch.slipDesign ?? current.slipDesign,
     onlineOrderingControl: patch.onlineOrderingControl ?? current.onlineOrderingControl,
+    freeDelivery: patch.freeDelivery ?? current.freeDelivery,
+    homepagePromotions: patch.homepagePromotions ?? current.homepagePromotions,
   };
 }
 

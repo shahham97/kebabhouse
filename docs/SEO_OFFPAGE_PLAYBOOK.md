@@ -38,7 +38,7 @@ Keep this **100% identical** across Google Business Profile, Apple Business Conn
   2. Keep Uber Eats / DoorDash listed below as secondary if desired, never as primary.
 
 ### 3. Business Description (750 chars max — Copy-Paste Ready)
-> Star Kebab House Gungahlin serves 100% Australian Halal-certified Turkish kebabs, loaded Halal Snack Packs (HSP), 24-hour fermented stone-baked Turkish pides, 30+ gourmet Halal pizzas, handmade gozleme, charcoal skewers, Turkish burgers (including Camel Burger), group banquets, and pistachio baklava. Located at Shop 9, 33 Hibberson Street near Marketplace Gungahlin and the Gungahlin Place Light Rail. Open 7 days a week — including late-night trading until 2:00am every Friday and Saturday! Order direct at starkebabhouse.com.au for fast pickup or direct delivery across Gungahlin & North Canberra (2911–2914) with real in-store pricing, live tracking, and Star Rewards points. Corporate & event Halal catering available for 6–250+ guests.
+> Star Kebab House Gungahlin serves 100% Australian Halal-certified Turkish kebabs, loaded Halal Snack Packs (HSP), 24-hour fermented stone-baked Turkish pides, 30+ gourmet Halal pizzas, handmade gozleme, charcoal skewers, Turkish burgers (including Camel Burger), group banquets, and pistachio baklava. Located at Shop 9, 33 Hibberson Street near Marketplace Gungahlin and the Gungahlin Place Light Rail. Open 7 days a week, Monday to Sunday from 10:00am to 9:00pm. Order direct at starkebabhouse.com.au for fast pickup or direct delivery across Gungahlin & North Canberra (2911–2914) with real in-store pricing, live tracking, and Star Rewards points. Corporate & event Halal catering available for 6–250+ guests.
 
 ### 4. Service Areas (Add All 16 Suburbs)
 Add these exact Canberra suburbs under **Edit Profile → Location → Service area**:
@@ -46,14 +46,14 @@ Add these exact Canberra suburbs under **Edit Profile → Location → Service a
 
 ### 5. Attributes & Highlights (Check Every Relevant Box)
 - `Halal food` ✅
-- `Late-night food` ✅
+- `Late-night food` ❌ (set to **No** — open 10am–9pm daily)
 - `Vegetarian options` ✅
 - `Takeaway` ✅ · `Delivery` ✅ · `Dine-in` ✅ · `No-contact delivery` ✅
 - `Catering` ✅ · `Good for kids` ✅ · `Wheelchair-accessible entrance` (if applicable)
 - `Accepts Credit Cards`, `Debit Cards`, `NFC mobile payments (Apple Pay / Google Pay)` ✅
 
 ### 6. Opening Hours (Sync Exactly With Your Website)
-- Verify Mon–Sun hours match your live database hours, especially **Friday & Saturday closing at 2:00 AM** — this triggers Google's **"Open now"** filter after 10pm when most Gungahlin competitors are closed!
+- Verify Mon–Sun hours match your live database hours: **10:00 AM – 9:00 PM every day (Monday to Sunday)** across GBP, Admin Settings, and website copy.
 
 ### 7. GBP Products / Menu Highlights (Add Top 8 Visually)
 Under **Edit Products**, add 6–8 signature items with photos, exact AUD prices, and direct links:
@@ -69,8 +69,8 @@ Under **Edit Products**, add 6–8 signature items with photos, exact AUD prices
 On your live Google Maps listing, ask and answer these 5 high-intent questions as the Owner:
 1. **Q:** *Is all meat at Star Kebab House Gungahlin 100% Halal certified?*
    **A:** *Yes! Every meat item — lamb, chicken, beef skewers, salami, burgers, and HSPs — is 100% Australian Halal certified with zero pork or alcohol on premises.*
-2. **Q:** *Are you open late on Friday and Saturday nights?*
-   **A:** *Yes, we stay open until 2:00am every Friday and Saturday night at Shop 9, 33 Hibberson Street, Gungahlin.*
+2. **Q:** *What are Star Kebab House Gungahlin's opening hours?*
+   **A:** *We are open 7 days a week, Monday to Sunday from 10:00am to 9:00pm, at Shop 9, 33 Hibberson Street, Gungahlin.*
 3. **Q:** *Is ordering direct on your website cheaper than Uber Eats or DoorDash?*
    **A:** *Yes! Ordering direct at starkebabhouse.com.au gives you true in-store prices with zero 25–35% delivery app markups, plus Star Rewards points and live tracking.*
 4. **Q:** *Which Gungahlin suburbs do you deliver to?*
@@ -79,7 +79,7 @@ On your live Google Maps listing, ask and answer these 5 high-intent questions a
    **A:** *Yes! We cater for 6 to 250+ guests with packages from $22/person and provide full ABN GST tax invoices. View packages at starkebabhouse.com.au/catering.*
 
 ### 9. Weekly GBP Post Cadence (1 Post/Week = Freshness Boost)
-- **Week 1:** Late-night Fri–Sat till 2am HSP & Kebab post (CTA: Order Online → `/menu`).
+- **Week 1:** Loaded HSP & Kebab lunch/dinner post — open 7 days 10am–9pm (CTA: Order Online → `/menu`).
 - **Week 2:** Direct ordering saves vs Uber Eats + Star Rewards Club (CTA: Learn More → `/star-rewards`).
 - **Week 3:** 100% Halal Catering & Office Lunch Platters in Canberra (CTA: Book → `/catering`).
 - **Week 4:** 24hr Fermented Stone-Baked Turkish Pide & Handmade Gozleme (CTA: Order Online → `/menu/category/turkish-pides`).
@@ -117,7 +117,7 @@ Go to **URL Inspection** (top search bar) and click **Request Indexing** on thes
 6. `https://starkebabhouse.com.au/delivery/franklin`
 7. `https://starkebabhouse.com.au/delivery/harrison`
 8. `https://starkebabhouse.com.au/guides/best-halal-snack-pack-hsp-canberra-gungahlin`
-9. `https://starkebabhouse.com.au/guides/late-night-halal-food-gungahlin-canberra`
+9. `https://www.starkebabhouse.com.au/guides/best-halal-takeaway-dinner-gungahlin-canberra`
 10. `https://starkebabhouse.com.au/faq`
 
 ### 4. Validate Rich Results (Schema Verification)
@@ -166,7 +166,7 @@ AI engines (Google AI Overviews, ChatGPT, Perplexity) cite **third-party consens
    - Yellow Pages AU, TrueLocal, LocalSearch, Hotfrog AU, Word of Mouth (womo.com.au), TripAdvisor, Restaurant Guru, HalalAdvisor / Zabihah.
 3. **Canberra Local Editorial & Food Creators (Backlinks + GEO Signals)**:
    - Pitch **HerCanberra**, **OutInCanberra**, **EatCanberra**, and **This Is Canberra** on two unique angles:
-     - *"Late-Night Halal Eats in Gungahlin Open Till 2am"*
+     - *"100% Halal Turkish Kebabs, Loaded HSPs & Stone-Baked Pide in Gungahlin (Open 7 Days 10am–9pm)"*
      - *"Where to Try a 100% Halal Camel Burger & 24hr Fermented Turkish Pide in Canberra"*
    - Partner with 3–5 Canberra Instagram/TikTok food creators (invite for a complimentary Mixed Grill Banquet + Large HSP tasting in exchange for Reels tagging `@starkebabhouse` & `Gungahlin`).
 4. **University & Community Catering Backlinks**:

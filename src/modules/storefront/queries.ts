@@ -1113,3 +1113,110 @@ export function getCheckoutUpsellOffers(): Promise<CheckoutUpsellOfferDto[]> {
     getCheckoutUpsellOffersL2
   );
 }
+
+export interface PublicHomepagePromotion {
+  id: string;
+  enabled: boolean;
+  title: string;
+  subtitle: string;
+  badgeText: string;
+  imageUrl: string;
+  variantId: string;
+  productId: string;
+  categoryId: string;
+  productName: string;
+  variantName: string;
+  regularPriceCents: number;
+  promoPriceCents: number;
+  quantity: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  defaultModifiers: Array<{
+    optionId: string;
+    groupId: string;
+    groupName: string;
+    optionName: string;
+    priceDeltaCents: number;
+  }>;
+  availableVariants: Array<{
+    id: string;
+    name: string;
+    priceCents: number;
+  }>;
+}
+
+/**
+ * Hydrates timed homepage promotions from cached store config + cached public menu.
+ * Time-window filtering (COMING_SOON / LIVE / EXPIRED) runs dynamically at render time
+ * and live on the client so promotions never stall behind cache TTLs.
+ */
+export async function getHomepagePromotionsForStorefront(): Promise<PublicHomepagePromotion[]> {
+  const [ctx, menu] = await Promise.all([getStorefrontContext(), getPublicMenu()]);
+  const rawPromos = ctx.featureConfig.homepagePromotions;
+  if (!rawPromos || rawPromos.length === 0) return [];
+
+  const variantLookup = new Map<
+    string,
+    { product: PublicProduct; variant: PublicVariant }
+  >();
+  for (const cat of menu) {
+    for (const product of cat.products) {
+      for (const variant of product.variants) {
+        variantLookup.set(variant.id, { product, variant });
+      }
+    }
+  }
+
+  const out: PublicHomepagePromotion[] = [];
+  for (const promo of rawPromos) {
+    if (!promo.enabled) continue;
+    const hit = variantLookup.get(promo.variantId);
+    if (!hit) continue;
+
+    const defaultModifiers: PublicHomepagePromotion['defaultModifiers'] = [];
+    for (const group of hit.product.modifierGroups) {
+      const defaults = group.options
+        .filter((o) => o.isDefault && !o.soldOut)
+        .slice(0, Math.max(1, group.maxSelect));
+      for (const opt of defaults) {
+        defaultModifiers.push({
+          optionId: opt.id,
+          groupId: group.id,
+          groupName: group.name,
+          optionName: opt.name,
+          priceDeltaCents: opt.priceDeltaCents,
+        });
+      }
+    }
+
+    out.push({
+      id: promo.id,
+      enabled: promo.enabled,
+      title: promo.title,
+      subtitle: promo.subtitle,
+      badgeText: promo.badgeText,
+      imageUrl: promo.imageUrl || hit.product.imageUrl || '/images/hero-grill.jpg',
+      variantId: hit.variant.id,
+      productId: hit.product.id,
+      categoryId: hit.product.categoryId,
+      productName: hit.product.name,
+      variantName: hit.variant.name,
+      regularPriceCents: hit.variant.priceCents,
+      promoPriceCents: promo.promoPriceCents,
+      quantity: promo.quantity,
+      startsAt: promo.startsAt,
+      endsAt: promo.endsAt,
+      defaultModifiers,
+      availableVariants: hit.product.variants
+        .filter((v) => v.isOrderable)
+        .map((v) => ({
+          id: v.id,
+          name: v.name,
+          priceCents:
+            v.id === hit.variant.id ? promo.promoPriceCents : v.priceCents,
+        })),
+    });
+  }
+
+  return out;
+}

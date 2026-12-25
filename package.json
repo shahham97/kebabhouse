@@ -15,6 +15,7 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
+    "db:apply-spice": "tsx prisma/apply-spice-level-modifiers.ts",
     "db:reset-demo": "tsx prisma/reset-demo.ts"
   },
   "dependencies": {

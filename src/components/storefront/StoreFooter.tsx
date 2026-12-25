@@ -96,14 +96,18 @@ export function StoreFooter({ store, openingHours, footerNav, supportEmail }: St
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4 items-start">
           {/* Column 1: Brand Story */}
           <div className="space-y-4">
-            <Link href="/" className="inline-block group" aria-label={store.name}>
+            <Link
+              href="/"
+              className="inline-block group transition-transform duration-300 hover:scale-105"
+              aria-label={store.name}
+            >
               <Image
                 src="/images/logo-transparent.png"
                 alt={`${store.name} logo`}
                 width={124}
                 height={81}
                 sizes="124px"
-                className="h-18 sm:h-20 w-auto object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)] transition-transform duration-300 group-hover:scale-105"
+                className="h-18 sm:h-20 w-auto object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)] logo-coin-flip"
               />
             </Link>
             <p className="text-sm leading-relaxed text-cream/75">
@@ -122,20 +126,14 @@ export function StoreFooter({ store, openingHours, footerNav, supportEmail }: St
               <Clock className="h-4 w-4" /> Opening Hours
             </h3>
             <ul className="space-y-1.5 text-sm text-cream/80">
-              {openingHours.map((row) => {
-                const isLate = row.dayOfWeek === 5 || row.dayOfWeek === 6;
-                return (
-                  <li key={row.dayOfWeek} className="flex justify-between gap-4">
-                    <span className={isLate ? 'font-semibold text-saffron' : 'text-cream/70'}>
-                      {DAY_NAMES[row.dayOfWeek]}
-                    </span>
-                    <span className="font-mono text-xs tabular-nums">
-                      {formatHourRange(row.openTime, row.closeTime, row.isClosed)}
-                      {isLate && !row.isClosed ? ' (Late!)' : ''}
-                    </span>
-                  </li>
-                );
-              })}
+              {openingHours.map((row) => (
+                <li key={row.dayOfWeek} className="flex justify-between gap-4">
+                  <span className="text-cream/70">{DAY_NAMES[row.dayOfWeek]}</span>
+                  <span className="font-mono text-xs tabular-nums">
+                    {formatHourRange(row.openTime, row.closeTime, row.isClosed)}
+                  </span>
+                </li>
+              ))}
             </ul>
           </div>
 

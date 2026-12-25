@@ -1,5 +1,10 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
+import {
+  SPICE_LEVEL_GROUP_NAME,
+  SPICE_LEVEL_OPTIONS,
+  shouldAttachSpiceLevelModifier,
+} from '../src/modules/catalog/spice-level';
 
 const db = new PrismaClient();
 const STORE_SLUG = 'star-kebab';
@@ -478,10 +483,25 @@ async function main() {
     [{ name: 'Add Chips & Can Drink', priceDeltaCents: 500 }]
   );
 
+  const spiceLevelGroup = await ensureModifierGroup(
+    store.id,
+    SPICE_LEVEL_GROUP_NAME,
+    0,
+    1,
+    false,
+    3,
+    SPICE_LEVEL_OPTIONS.map((o) => ({
+      name: o.name,
+      priceDeltaCents: o.priceDeltaCents,
+      isDefault: o.isDefault,
+    }))
+  );
+
   const modGroupMap = new Map<string, string>([
     ['Choice of Sauces (Max 3)', saucesGroup.id],
     ['Choice of Salads', saladsGroup.id],
     ['Make It a Meal', mealGroup.id],
+    [SPICE_LEVEL_GROUP_NAME, spiceLevelGroup.id],
   ]);
 
   const keepCategorySlugs = new Set<string>();
@@ -607,6 +627,29 @@ async function main() {
             });
           })
         );
+      }
+
+      if (
+        shouldAttachSpiceLevelModifier({
+          name: pSeed.name,
+          slug: pSeed.slug,
+          categorySlug: catSeed.slug,
+        })
+      ) {
+        await db.productModifierGroup.upsert({
+          where: {
+            productId_modifierGroupId: {
+              productId: product.id,
+              modifierGroupId: spiceLevelGroup.id,
+            },
+          },
+          create: {
+            productId: product.id,
+            modifierGroupId: spiceLevelGroup.id,
+            sortOrder: (pSeed.modifierGroupNames?.length ?? 0) + 1,
+          },
+          update: {},
+        });
       }
     };
 

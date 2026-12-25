@@ -890,8 +890,12 @@ export async function getAdminPurchasing(storeId: string) {
 }
 
 export async function getAdminDealsAndCoupons(storeId: string) {
-  const [deals, coupons, loyaltyRule, upsellRules, upsellCategories, upsellProducts] =
+  const [storeRow, deals, coupons, loyaltyRule, upsellRules, upsellCategories, upsellProducts] =
     await Promise.all([
+    db.store.findUniqueOrThrow({
+      where: { id: storeId },
+      select: { timezone: true, brandingJson: true },
+    }),
     db.deal.findMany({
       where: { storeId },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
@@ -944,6 +948,7 @@ export async function getAdminDealsAndCoupons(storeId: string) {
         id: true,
         name: true,
         categoryId: true,
+        imageUrl: true,
         variants: {
           where: { active: true },
           orderBy: { sortOrder: 'asc' },
@@ -1013,8 +1018,12 @@ export async function getAdminDealsAndCoupons(storeId: string) {
       id: p.id,
       name: p.name,
       categoryId: p.categoryId,
+      imageUrl: p.imageUrl,
       variants: p.variants,
     })),
+    homepagePromotions: parseStoreFeatureConfig(storeRow.brandingJson).homepagePromotions,
+    storeTimezone: storeRow.timezone,
+    serverNowIso: new Date().toISOString(),
   };
 }
 

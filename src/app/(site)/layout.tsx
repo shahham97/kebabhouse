@@ -24,7 +24,10 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       : '/station/all';
 
   return (
-    <CartProvider mealUpsellData={mealUpsellData}>
+    <CartProvider
+      mealUpsellData={mealUpsellData}
+      freeDeliveryConfig={ctx.featureConfig.freeDelivery}
+    >
       {staff && (
         <StaffOrderNotifier
           storeId={staff.storeId}
@@ -55,6 +58,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             label: n.label,
             href: n.href,
           }))}
+          freeDeliveryConfig={ctx.featureConfig.freeDelivery}
         />
         <main className="flex-1">{children}</main>
         <StoreFooter

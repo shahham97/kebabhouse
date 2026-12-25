@@ -1,4 +1,9 @@
 import { PrismaClient } from '@prisma/client';
+import {
+  SPICE_LEVEL_GROUP_NAME,
+  SPICE_LEVEL_OPTIONS,
+  shouldAttachSpiceLevelModifier,
+} from '../src/modules/catalog/spice-level';
 import bcrypt from 'bcryptjs';
 import { PERMISSIONS } from '../src/config/permissions';
 
@@ -44,15 +49,15 @@ async function main() {
     },
   });
 
-  // 3. Opening Hours (incl. late night Fri/Sat)
+  // 3. Opening Hours (Mon–Sun 10:00–21:00)
   const hours = [
-    { dayOfWeek: 0, openTime: '11:00', closeTime: '23:00' },
-    { dayOfWeek: 1, openTime: '11:00', closeTime: '23:00' },
-    { dayOfWeek: 2, openTime: '11:00', closeTime: '23:00' },
-    { dayOfWeek: 3, openTime: '11:00', closeTime: '23:00' },
-    { dayOfWeek: 4, openTime: '11:00', closeTime: '23:30' },
-    { dayOfWeek: 5, openTime: '11:00', closeTime: '02:00' },
-    { dayOfWeek: 6, openTime: '11:00', closeTime: '02:00' },
+    { dayOfWeek: 0, openTime: '10:00', closeTime: '21:00' },
+    { dayOfWeek: 1, openTime: '10:00', closeTime: '21:00' },
+    { dayOfWeek: 2, openTime: '10:00', closeTime: '21:00' },
+    { dayOfWeek: 3, openTime: '10:00', closeTime: '21:00' },
+    { dayOfWeek: 4, openTime: '10:00', closeTime: '21:00' },
+    { dayOfWeek: 5, openTime: '10:00', closeTime: '21:00' },
+    { dayOfWeek: 6, openTime: '10:00', closeTime: '21:00' },
   ];
   for (const h of hours) {
     await prisma.openingHours.upsert({
@@ -272,6 +277,19 @@ async function main() {
     { name: 'Halloumi Slices', priceDeltaCents: 300 },
   ]);
 
+  const spiceLevelGroup = await ensureModGroup(
+    SPICE_LEVEL_GROUP_NAME,
+    0,
+    1,
+    false,
+    5,
+    SPICE_LEVEL_OPTIONS.map((o) => ({
+      name: o.name,
+      priceDeltaCents: o.priceDeltaCents,
+      isDefault: o.isDefault,
+    }))
+  );
+
   // 10. Products & Variants
   const upsertProduct = async (p: {
     slug: string;
@@ -461,12 +479,41 @@ async function main() {
     allergens: [],
     sortOrder: 1,
     modifierGroupIds: [],
-    variants: [
-      { name: 'Coca-Cola', sku: 'SK-DRK-COK', priceCents: 400, prepMinutes: 1 },
-      { name: 'Coke No Sugar', sku: 'SK-DRK-ZRO', priceCents: 400, prepMinutes: 1 },
-      { name: 'Solo Lemon', sku: 'SK-DRK-SOL', priceCents: 400, prepMinutes: 1 },
-    ],
+      variants: [
+        { name: 'Coca-Cola', sku: 'SK-DRK-COK', priceCents: 400, prepMinutes: 1 },
+        { name: 'Coke No Sugar', sku: 'SK-DRK-ZRO', priceCents: 400, prepMinutes: 1 },
+        { name: 'Solo Lemon', sku: 'SK-DRK-SOL', priceCents: 400, prepMinutes: 1 },
+      ],
+    });
+
+  // Attach Spice Level modifier to all matching Pides, Pizzas, Boneless Chicken, Grilled Veg & Meats
+  const allSeededProducts = await prisma.product.findMany({
+    where: { storeId: store.id, active: true },
+    include: { category: { select: { slug: true } }, modifierGroups: { select: { sortOrder: true } } },
   });
+  for (const prod of allSeededProducts) {
+    if (
+      !shouldAttachSpiceLevelModifier({
+        name: prod.name,
+        slug: prod.slug,
+        categorySlug: prod.category.slug,
+      })
+    ) {
+      continue;
+    }
+    const maxSort = prod.modifierGroups.reduce((m, g) => Math.max(m, g.sortOrder), -1);
+    await prisma.productModifierGroup.upsert({
+      where: {
+        productId_modifierGroupId: { productId: prod.id, modifierGroupId: spiceLevelGroup.id },
+      },
+      update: {},
+      create: {
+        productId: prod.id,
+        modifierGroupId: spiceLevelGroup.id,
+        sortOrder: maxSort + 1,
+      },
+    });
+  }
 
   // 11. Inventory Items, Vendor & Recipes
   const vendor = await prisma.vendor.findFirst({ where: { storeId: store.id, name: 'Sydney Halal Meats & Supplies' } })
@@ -532,7 +579,7 @@ async function main() {
       storeId: store.id,
       slug: 'late-night-hsp-combo',
       name: 'Late-Night HSP & Drink Combo',
-      description: 'Large Holy Trinity HSP + any ice-cold 375ml can. Sydney\'s favourite late-night feed.',
+      description: 'Large Holy Trinity HSP + any ice-cold 375ml can. Gungahlin\'s favourite loaded feed.',
       imageUrl: '/images/hsp-box.jpg',
       priceCents: 2290,
       badgeText: 'SAVE $2.60',
@@ -624,7 +671,7 @@ async function main() {
     await prisma.announcement.create({
       data: {
         storeId: store.id,
-        text: 'Open Late Fri & Sat till 2am • Use code STAR15 for 15% off orders over $20',
+        text: 'Open 7 Days 10am–9pm • Use code STAR15 for 15% off orders over $20',
         linkHref: '/deals',
         active: true,
       },

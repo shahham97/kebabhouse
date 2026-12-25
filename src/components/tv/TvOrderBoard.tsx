@@ -675,7 +675,7 @@ export function TvOrderBoard({
               height={56}
               sizes="86px"
               priority
-              className="h-11 w-auto shrink-0 object-contain drop-shadow"
+              className="h-11 w-auto shrink-0 object-contain drop-shadow logo-coin-flip"
             />
           </div>
           <div>

@@ -55,7 +55,7 @@ export default async function DeliveryIndexPage() {
             Start Delivery Order <ArrowRight className="h-4 w-4" />
           </Link>
           <span className="inline-flex items-center gap-2 rounded-full border border-cream/20 px-4 py-3 text-xs font-semibold text-cream/85">
-            <Clock className="h-4 w-4 text-saffron" /> Open Fri–Sat till 2:00am
+            <Clock className="h-4 w-4 text-saffron" /> Open Daily 10am–9pm
           </span>
           <span className="inline-flex items-center gap-2 rounded-full border border-cream/20 px-4 py-3 text-xs font-semibold text-cream/85">
             <ShieldCheck className="h-4 w-4 text-saffron" /> 100% Halal Certified

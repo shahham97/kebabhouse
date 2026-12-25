@@ -59,7 +59,7 @@ export default async function AdminLoginPage() {
               height={90}
               sizes="138px"
               priority
-              className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)]"
+              className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)] logo-coin-flip"
             />
             <h1 className="text-xs text-saffron font-semibold tracking-wider uppercase">
               <span className="sr-only">Star Kebab — </span>Executive Admin Portal

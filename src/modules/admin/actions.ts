@@ -29,9 +29,10 @@ import {
   PAYMENT_SECRET_KEYS,
   upsertPaymentSecret,
 } from '@/lib/secrets';
-import { mergeStoreFeatureConfig } from '@/lib/store-config';
+import { mergeStoreFeatureConfig, parseStoreFeatureConfig } from '@/lib/store-config';
 import { publishRealtime } from '@/lib/realtime';
 import type { OnlineOrderingControlConfig } from '@/lib/online-ordering';
+import type { HomepagePromotionItem } from '@/lib/homepage-promotions';
 import { receivePurchaseOrderGoods } from '@/modules/inventory/service';
 import { normalizeVariantFlags } from '@/modules/catalog/availability';
 
@@ -1381,6 +1382,14 @@ const updateFeatureConfigSchema = z.object({
       menuLayout: z.enum(['grid', 'compact']),
     })
     .optional(),
+  freeDelivery: z
+    .object({
+      enabled: z.boolean(),
+      thresholdCents: z.number().int().min(0).max(1000000),
+      bannerLine: z.string().trim().min(1).max(240),
+      unlockedLine: z.string().trim().min(1).max(240),
+    })
+    .optional(),
 });
 
 export const updateFeatureConfigAction = defineAction({
@@ -1409,6 +1418,7 @@ export const updateFeatureConfigAction = defineAction({
         : {}),
       ...(input.checkoutPromoPopup ? { checkoutPromoPopup: input.checkoutPromoPopup } : {}),
       ...(input.siteFormat ? { siteFormat: input.siteFormat } : {}),
+      ...(input.freeDelivery ? { freeDelivery: input.freeDelivery } : {}),
     });
 
     await db.store.update({
@@ -1531,6 +1541,179 @@ export const updateOnlineOrderingControlAction = defineAction({
     }
 
     return { saved: true, control: nextControl };
+  },
+});
+
+const upsertHomepagePromotionSchema = z.object({
+  id: z.string().trim().max(80).optional(),
+  enabled: z.boolean().default(true),
+  title: z.string().trim().min(1, 'Promotion title is required').max(140),
+  subtitle: z.string().trim().max(320).optional().default(''),
+  badgeText: z.string().trim().max(40).optional().default('FLASH PROMO'),
+  imageUrl: z.string().trim().max(500).optional().default(''),
+  variantId: z.string().trim().min(1, 'Select a menu item / variant'),
+  promoPriceCents: z.number().int().min(0).max(1000000),
+  quantity: z.number().int().min(1).max(20).default(1),
+  startsAt: optionalIsoStringSchema,
+  endsAt: optionalIsoStringSchema,
+});
+
+export const upsertHomepagePromotionAction = defineAction({
+  name: 'admin.deals.upsertHomepagePromotion',
+  permission: 'deals.manage',
+  schema: upsertHomepagePromotionSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+
+    if (input.startsAt && input.endsAt) {
+      if (new Date(input.endsAt).getTime() <= new Date(input.startsAt).getTime()) {
+        throw new ValidationError('Promotion end date & time must be after the start date & time.');
+      }
+    }
+
+    const variant = await db.variant.findFirst({
+      where: {
+        id: input.variantId,
+        active: true,
+        product: { storeId: staff.storeId, active: true },
+      },
+      include: { product: { select: { name: true, imageUrl: true } } },
+    });
+    if (!variant) {
+      throw new NotFoundError('Selected menu item variant was not found.');
+    }
+
+    const store = await db.store.findUniqueOrThrow({
+      where: { id: staff.storeId },
+      select: { id: true, brandingJson: true },
+    });
+    const current = parseStoreFeatureConfig(store.brandingJson).homepagePromotions;
+    const nowIso = new Date().toISOString();
+
+    let savedItem: HomepagePromotionItem;
+    let nextList: HomepagePromotionItem[];
+
+    if (input.id) {
+      const existing = current.find((p) => p.id === input.id);
+      if (!existing) throw new NotFoundError('Promotion not found.');
+      savedItem = {
+        ...existing,
+        enabled: input.enabled,
+        title: input.title,
+        subtitle: input.subtitle,
+        badgeText: input.badgeText || 'FLASH PROMO',
+        imageUrl: input.imageUrl || variant.product.imageUrl || '/images/hero-grill.jpg',
+        variantId: variant.id,
+        promoPriceCents: input.promoPriceCents,
+        quantity: input.quantity,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        updatedAt: nowIso,
+      };
+      nextList = current.map((p) => (p.id === existing.id ? savedItem : p));
+    } else {
+      savedItem = {
+        id: `promo_${crypto.randomBytes(6).toString('hex')}`,
+        enabled: input.enabled,
+        title: input.title,
+        subtitle: input.subtitle,
+        badgeText: input.badgeText || 'FLASH PROMO',
+        imageUrl: input.imageUrl || variant.product.imageUrl || '/images/hero-grill.jpg',
+        variantId: variant.id,
+        promoPriceCents: input.promoPriceCents,
+        quantity: input.quantity,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        sortOrder: current.length,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      nextList = [...current, savedItem];
+    }
+
+    const nextBranding = mergeStoreFeatureConfig(store.brandingJson, {
+      homepagePromotions: nextList,
+    });
+    await db.store.update({
+      where: { id: staff.storeId },
+      data: { brandingJson: nextBranding as unknown as Prisma.InputJsonValue },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.settings);
+    safeRevalidateTag(CACHE_TAGS.deals);
+    revalidatePath('/admin/deals');
+    revalidatePath('/');
+    revalidatePath('/deals');
+    return { promotion: savedItem, promotions: nextList };
+  },
+});
+
+export const toggleHomepagePromotionAction = defineAction({
+  name: 'admin.deals.toggleHomepagePromotion',
+  permission: 'deals.manage',
+  schema: toggleIdSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const store = await db.store.findUniqueOrThrow({
+      where: { id: staff.storeId },
+      select: { id: true, brandingJson: true },
+    });
+    const current = parseStoreFeatureConfig(store.brandingJson).homepagePromotions;
+    const existing = current.find((p) => p.id === input.id);
+    if (!existing) throw new NotFoundError('Promotion not found.');
+
+    const nowIso = new Date().toISOString();
+    const updated: HomepagePromotionItem = {
+      ...existing,
+      enabled: !existing.enabled,
+      updatedAt: nowIso,
+    };
+    const nextList = current.map((p) => (p.id === existing.id ? updated : p));
+
+    const nextBranding = mergeStoreFeatureConfig(store.brandingJson, {
+      homepagePromotions: nextList,
+    });
+    await db.store.update({
+      where: { id: staff.storeId },
+      data: { brandingJson: nextBranding as unknown as Prisma.InputJsonValue },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.settings);
+    safeRevalidateTag(CACHE_TAGS.deals);
+    revalidatePath('/admin/deals');
+    revalidatePath('/');
+    return { promotion: updated, promotions: nextList };
+  },
+});
+
+export const deleteHomepagePromotionAction = defineAction({
+  name: 'admin.deals.deleteHomepagePromotion',
+  permission: 'deals.manage',
+  schema: toggleIdSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+    const store = await db.store.findUniqueOrThrow({
+      where: { id: staff.storeId },
+      select: { id: true, brandingJson: true },
+    });
+    const current = parseStoreFeatureConfig(store.brandingJson).homepagePromotions;
+    const nextList = current
+      .filter((p) => p.id !== input.id)
+      .map((p, idx) => ({ ...p, sortOrder: idx }));
+
+    const nextBranding = mergeStoreFeatureConfig(store.brandingJson, {
+      homepagePromotions: nextList,
+    });
+    await db.store.update({
+      where: { id: staff.storeId },
+      data: { brandingJson: nextBranding as unknown as Prisma.InputJsonValue },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.settings);
+    safeRevalidateTag(CACHE_TAGS.deals);
+    revalidatePath('/admin/deals');
+    revalidatePath('/');
+    return { deletedId: input.id, promotions: nextList };
   },
 });
 

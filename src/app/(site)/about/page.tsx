@@ -60,7 +60,7 @@ export default async function AboutPage() {
           <p className="text-base leading-relaxed text-smoke">
             Our Turkish pide dough ferments for 24 hours before hitting our blazing stone deck, and
             our garlic toum, hummus, and chilli sauces are whipped in-house daily. Whether it&apos;s
-            a weekday lunch wrap or a 1:30am Saturday HSP, you get the exact same obsession with
+            a weekday lunch wrap or a Friday night family HSP, you get the exact same obsession with
             quality.
           </p>
           <div className="pt-2">
@@ -97,8 +97,8 @@ export default async function AboutPage() {
           <Clock className="h-7 w-7 text-ember" />
           <h2 className="font-display text-2xl font-bold uppercase text-char">Heart of Gungahlin</h2>
           <p className="text-sm text-smoke">
-            Open 7 days a week from 10:00am to 9:00pm (Sun–Thu), staying fired up until 2:00am every
-            Friday and Saturday night.
+            Open 7 days a week, Monday to Sunday from 10:00am to 9:00pm, for dine-in, takeaway
+            pickup, and local delivery.
           </p>
         </div>
         <div className="rounded-2xl border border-border-warm bg-white p-6 space-y-2">

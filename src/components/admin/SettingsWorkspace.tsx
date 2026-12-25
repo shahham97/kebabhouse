@@ -17,7 +17,9 @@ import type { MaskedPaymentSettings } from '@/lib/secrets';
 import type { StoreFeatureConfig } from '@/lib/store-config';
 import { AdminSubTabs, useAdminTab, type AdminSubTabItem } from './AdminSubTabs';
 import { AdvancedSettingsPanels } from './AdvancedSettingsPanels';
+import { FreeDeliverySettingsCard } from './FreeDeliverySettingsCard';
 import { SettingsManager } from './SettingsManager';
+import { formatAUD } from '@/lib/money';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -145,9 +147,12 @@ export function SettingsWorkspace({
     {
       key: 'delivery',
       label: 'Delivery Zones',
-      description: 'Manage local Canberra/AU postcode zones, delivery fees, and minimum order rules.',
+      description: 'Configure free delivery threshold, postcode zones, delivery fees, and minimum order rules.',
       icon: MapPin,
-      badge: data.deliveryZones.length,
+      badge: data.featureConfig.freeDelivery.enabled
+        ? `Free ≥ ${formatAUD(data.featureConfig.freeDelivery.thresholdCents)}`
+        : data.deliveryZones.length,
+      badgeTone: data.featureConfig.freeDelivery.enabled ? 'ok' : 'default',
     },
     {
       key: 'schedules',
@@ -204,7 +209,12 @@ export function SettingsWorkspace({
         />
       )}
 
-      {activeTab === 'delivery' && <SettingsManager data={data} section="delivery" />}
+      {activeTab === 'delivery' && (
+        <div className="space-y-6">
+          <FreeDeliverySettingsCard initialConfig={data.featureConfig.freeDelivery} />
+          <SettingsManager data={data} section="delivery" />
+        </div>
+      )}
 
       {activeTab === 'schedules' && (
         <div className="grid gap-6 lg:grid-cols-3">

@@ -62,6 +62,7 @@ export default async function CheckoutPage({
         checkoutPromoPopup={ctx.featureConfig.checkoutPromoPopup}
         upsellOffers={upsellOffers}
         showGstNote={ctx.featureConfig.siteFormat.showGstNote}
+        freeDeliveryConfig={ctx.featureConfig.freeDelivery}
         deliveryZones={ctx.deliveryZones.map((z) => ({
           id: z.id,
           name: z.name,

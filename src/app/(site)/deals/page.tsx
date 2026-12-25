@@ -66,7 +66,7 @@ export default async function DealsPage() {
             Deals, Combos &amp; <span className="text-saffron">Promo Codes</span>
           </h1>
           <p className="text-sm sm:text-base text-cream/80">
-            Save on family feasts, late-night HSP combos, and apply instant coupon codes at checkout.
+            Save on family feasts, loaded HSP combos, and apply instant coupon codes at checkout.
           </p>
         </div>
       </div>

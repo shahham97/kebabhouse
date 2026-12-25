@@ -14,9 +14,9 @@ export const STAR_KEBAB_FAQS: FaqEntry[] = [
   },
   {
     category: 'Location & Hours',
-    question: 'What are Star Kebab House Gungahlin’s opening hours? Are you open late?',
+    question: 'What are Star Kebab House Gungahlin’s opening hours?',
     answer:
-      'We are open 7 days a week from 10:00am to 9:00pm (Sunday to Thursday) and stay open late until 2:00am every Friday and Saturday night — making Star Kebab House one of Gungahlin’s best late-night spots for fresh kebabs, loaded HSPs, and Turkish pide.',
+      'We are open 7 days a week, Monday to Sunday from 10:00am to 9:00pm, for dine-in, takeaway pickup, and direct local delivery across Gungahlin and North Canberra.',
   },
   {
     category: 'Location & Hours',
@@ -166,7 +166,7 @@ export const DELIVERY_SUBURBS: DeliverySuburb[] = [
     driveMinutes: '15–25 min',
     landmark: 'Nullarbor Avenue, Mapleton Avenue & Harrison School precinct',
     localIntro:
-      'Craving a late-night HSP, family pizza feast, or stone-baked Turkish pide in Harrison? We cook every kebab and skewer fresh to order in Gungahlin and deliver direct to Harrison 2914 — including late-night Friday & Saturday trading until 2:00am.',
+      'Craving a loaded HSP, family pizza feast, or stone-baked Turkish pide in Harrison? We cook every kebab and skewer fresh to order in Gungahlin and deliver direct to Harrison 2914 — open 7 days a week, 10:00am to 9:00pm.',
     nearbySlugs: ['franklin', 'gungahlin', 'throsby', 'mitchell'],
   },
   {
@@ -221,7 +221,7 @@ export const DELIVERY_SUBURBS: DeliverySuburb[] = [
     driveMinutes: '18–28 min',
     landmark: 'Bonner Shops, Mabo Boulevard & Horse Park Drive',
     localIntro:
-      'Looking for authentic 100% Halal kebabs, stone-baked Turkish pide, or late-night HSP delivery in Bonner 2914? Star Kebab House stays open until 2:00am every Friday and Saturday night with direct online ordering, real in-store pricing, and Star Rewards points.',
+      'Looking for authentic 100% Halal kebabs, stone-baked Turkish pide, or fresh HSP delivery in Bonner 2914? Star Kebab House is open 7 days a week (10:00am to 9:00pm) with direct online ordering, real in-store pricing, and Star Rewards points.',
     nearbySlugs: ['amaroo', 'forde', 'jacka', 'gungahlin'],
   },
   {
@@ -265,7 +265,7 @@ export const DELIVERY_SUBURBS: DeliverySuburb[] = [
     driveMinutes: '20–30 min',
     landmark: 'Casey Market Town, Kingsland Parade & Clarrie Hermes Drive',
     localIntro:
-      'Craving authentic Turkish charcoal skewers, late-night HSPs, or gourmet Halal pizzas in Casey 2913? Star Kebab House delivers direct from Gungahlin Town Centre with full live tracking, direct-only combo deals, and late weekend hours till 2:00am.',
+      'Craving authentic Turkish charcoal skewers, loaded HSPs, or gourmet Halal pizzas in Casey 2913? Star Kebab House delivers direct from Gungahlin Town Centre 7 days a week (10:00am to 9:00pm) with full live tracking and direct-only combo deals.',
     nearbySlugs: ['ngunnawal', 'nicholls', 'moncrieff', 'taylor'],
   },
   {
@@ -349,7 +349,7 @@ export const CANBERRA_GUIDES: CanberraGuide[] = [
     title: 'The Complete Guide to Halal Snack Packs (HSP) in Gungahlin & Canberra',
     metaTitle: 'Best Halal Snack Pack (HSP) in Gungahlin & Canberra — Complete Local Guide',
     metaDescription:
-      'Discover what makes the best Halal Snack Pack (HSP) in Gungahlin & Canberra: crispy chips, melted cheese, 100% Halal lamb & chicken doner, house garlic toum & late-night delivery till 2am.',
+      'Discover what makes the best Halal Snack Pack (HSP) in Gungahlin & Canberra: crispy chips, melted cheese, 100% Halal lamb & chicken doner, house garlic toum & 7-day pickup & direct North Canberra delivery (10am–9pm).',
     eyebrow: 'Canberra HSP Guide',
     publishedAt: '2026-01-15',
     updatedAt: '2026-12-24',
@@ -398,47 +398,47 @@ export const CANBERRA_GUIDES: CanberraGuide[] = [
           'Direct online and in-store prices are $18 for a Regular HSP and $22 for a Large HSP (AUD, GST included), with your choice of Chicken, Lamb/Beef, or Mixed meat and up to 3 sauces.',
       },
       {
-        question: 'Can I get a late-night HSP in Gungahlin on Friday or Saturday?',
+        question: 'When can I order a Halal Snack Pack in Gungahlin?',
         answer:
-          'Yes! Star Kebab House at Shop 9, 33 Hibberson Street stays open until 2:00am every Friday and Saturday night for pickup and direct local Gungahlin delivery.',
+          'Star Kebab House at Shop 9, 33 Hibberson Street is open 7 days a week, Monday to Sunday from 10:00am to 9:00pm, for dine-in, takeaway pickup, and direct local Gungahlin delivery.',
       },
     ],
     ctaLabel: 'Order Your HSP Direct Online',
     ctaHref: '/menu/category/halal-snack-packs',
   },
   {
-    slug: 'late-night-halal-food-gungahlin-canberra',
-    title: 'Late-Night Halal Food in Gungahlin: Open Till 2am Fri–Sat',
-    metaTitle: 'Late-Night Halal Food Gungahlin Canberra — Open Till 2am Fri & Sat',
+    slug: 'best-halal-takeaway-dinner-gungahlin-canberra',
+    title: 'Best 100% Halal Lunch, Dinner & Takeaway in Gungahlin — Open 7 Days 10am–9pm',
+    metaTitle: 'Best 100% Halal Lunch, Dinner & Takeaway Gungahlin — Open 7 Days 10am–9pm',
     metaDescription:
-      'Hungry after 10pm in Gungahlin? Star Kebab House at 33 Hibberson St serves 100% Halal kebabs, HSPs, Turkish pide & pizzas until 2:00am every Friday and Saturday night.',
-    eyebrow: 'Late-Night Canberra Eats',
+      'Looking for 100% Halal lunch, dinner, or takeaway in Gungahlin? Star Kebab House at 33 Hibberson St serves fresh kebabs, HSPs, Turkish pide & pizzas 7 days a week, 10:00am to 9:00pm.',
+    eyebrow: 'Halal Takeaway Guide',
     publishedAt: '2026-01-20',
-    updatedAt: '2026-12-24',
+    updatedAt: '2026-12-26',
     readingTime: '3 min read',
     heroImage: '/images/kebab-wrap.jpg',
-    heroAlt: 'Freshly carved late-night Halal kebab wrap in Gungahlin ACT',
+    heroAlt: 'Freshly carved 100% Halal kebab wrap in Gungahlin ACT',
     summary:
-      'Most Canberra kitchens close by 9:00pm. Here is where Gungahlin and North Canberra locals go for hot, freshly grilled 100% Halal food late into Friday and Saturday night.',
+      'Whether you need a quick weekday lunch near Marketplace Gungahlin or a family dinner spread, here is why locals choose Star Kebab House 7 days a week from 10:00am to 9:00pm.',
     quickAnswer:
-      'Star Kebab House (Shop 9, 33 Hibberson Street, Gungahlin ACT 2912) stays open until 2:00am every Friday and Saturday night, serving freshly carved 100% Halal kebabs, Regular & Large HSPs, stone-baked Turkish pides, and gourmet pizzas for pickup or direct North Canberra delivery.',
+      'Star Kebab House (Shop 9, 33 Hibberson Street, Gungahlin ACT 2912) is open 7 days a week, Monday to Sunday from 10:00am to 9:00pm, serving freshly carved 100% Halal kebabs, Regular & Large HSPs, stone-baked Turkish pides, and gourmet pizzas for dine-in, pickup, or direct North Canberra delivery.',
     sections: [
       {
-        heading: 'Why Gungahlin Locals Choose Star Kebab House After 10pm',
+        heading: 'Why Gungahlin Locals Choose Star Kebab House Every Day',
         body: [
-          'When you finish a late shift, come home from Civic on the light rail, or host friends on a Friday or Saturday night, finding real hot food in North Canberra gets tough fast.',
-          'Our Hibberson Street kitchen keeps the vertical spit and stone deck oven firing until 2:00am on Fridays and Saturdays — never serving reheated leftovers. Everything is grilled and wrapped fresh to order.',
+          'Located right in Gungahlin Town Centre steps from Marketplace Gungahlin and the Gungahlin Place Light Rail stop, our Hibberson Street kitchen is built for fast, freshly grilled lunches and hearty family dinners.',
+          'Every kebab, skewer, gozleme, and stone-baked Turkish pide is cooked fresh to order from 10:00am to 9:00pm daily — never reheated leftovers.',
         ],
         bullets: [
           '2-minute walk from the Gungahlin Place Light Rail terminus',
-          'Full 100% Halal menu available late — Kebabs, HSPs, Pides, Pizzas & Burgers',
+          'Full 100% Halal menu available 7 days a week — Kebabs, HSPs, Pides, Pizzas & Burgers',
           'Order ahead on your phone and walk straight to the counter when it is ready',
         ],
       },
       {
-        heading: 'Top Late-Night Orders in Gungahlin',
+        heading: 'Top Lunch & Dinner Orders in Gungahlin',
         body: [
-          'Our most-ordered late-night dishes across Gungahlin, Franklin, Harrison, Amaroo, and Bonner are built to travel hot and satisfy immediately:',
+          'Our most-ordered dishes across Gungahlin, Franklin, Harrison, Amaroo, and Bonner are built to travel hot and satisfy immediately:',
         ],
         bullets: [
           'Mixed Meat Large HSP ($22) with garlic toum, chilli & BBQ',
@@ -450,17 +450,17 @@ export const CANBERRA_GUIDES: CanberraGuide[] = [
     ],
     faqs: [
       {
-        question: 'What time does Star Kebab House Gungahlin close on weekends?',
+        question: 'What are Star Kebab House Gungahlin’s opening hours?',
         answer:
-          'We stay open late until 2:00am every Friday and Saturday night at Shop 9, 33 Hibberson Street, Gungahlin ACT 2912.',
+          'We are open 7 days a week, Monday to Sunday from 10:00am to 9:00pm, at Shop 9, 33 Hibberson Street, Gungahlin ACT 2912.',
       },
       {
-        question: 'Do you deliver late at night across Gungahlin?',
+        question: 'Do you deliver across Gungahlin every day?',
         answer:
-          'Yes — direct online ordering supports both pickup and local delivery across postcodes 2911, 2912, 2913, and 2914 during our trading hours.',
+          'Yes — direct online ordering supports both pickup and local delivery across postcodes 2911, 2912, 2913, and 2914 during our daily trading hours (10:00am to 9:00pm).',
       },
     ],
-    ctaLabel: 'Order Late-Night Pickup or Delivery',
+    ctaLabel: 'Order Pickup or Delivery',
     ctaHref: '/menu',
   },
   {
