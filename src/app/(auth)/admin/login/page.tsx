@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import { BrandLogoAnimated } from '@/components/BrandLogoAnimated';
 import { redirect } from 'next/navigation';
 import { getStaffActor } from '@/lib/auth';
 import { SITE_URL } from '@/lib/seo';
@@ -52,14 +52,14 @@ export default async function AdminLoginPage() {
             ← Back to Star Kebab Storefront
           </a>
           <div className="flex flex-col items-center justify-center gap-2">
-            <Image
+            <BrandLogoAnimated
               src="/images/logo-transparent.png"
               alt="Star Kebab logo"
               width={138}
               height={90}
               sizes="138px"
               priority
-              className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)] logo-coin-flip"
+              imgClassName="h-20 sm:h-24 w-auto drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)]"
             />
             <h1 className="text-xs text-saffron font-semibold tracking-wider uppercase">
               <span className="sr-only">Star Kebab — </span>Executive Admin Portal

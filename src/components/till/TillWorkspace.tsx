@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import Image from 'next/image';
+import { BrandLogoAnimated } from '@/components/BrandLogoAnimated';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { computeEffectiveModifierPriceCents } from '@/modules/catalog/modifier-pricing';
@@ -912,14 +913,14 @@ export function TillWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Brand & Staff */}
           <div className="flex items-center gap-3">
-            <Image
+            <BrandLogoAnimated
               src="/images/logo-transparent.png"
               alt="Star Kebab logo"
               width={88}
               height={58}
               sizes="88px"
               priority
-              className="h-11 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] shrink-0 logo-coin-flip"
+              imgClassName="h-11 w-auto drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)]"
             />
             <div>
               <div className="flex items-center gap-2">

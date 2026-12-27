@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import Image from 'next/image';
+import { BrandLogoAnimated } from '@/components/BrandLogoAnimated';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -180,14 +180,14 @@ export function StationKdsBoard({ data, staff }: StationKdsBoardProps) {
       <header className="sticky top-0 z-30 border-b border-cream/10 bg-[#1A1311]/95 backdrop-blur px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Image
+            <BrandLogoAnimated
               src="/images/logo-transparent.png"
               alt={`${data.store.name} logo`}
               width={88}
               height={58}
               sizes="88px"
               priority
-              className="h-11 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] shrink-0 logo-coin-flip"
+              imgClassName="h-11 w-auto drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)]"
             />
             <div>
               <div className="flex items-center gap-2">

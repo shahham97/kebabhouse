@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import Image from 'next/image';
+import { BrandLogoAnimated } from '@/components/BrandLogoAnimated';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -111,14 +111,14 @@ export function AdminShell({
           onClick={() => setMobileOpen(false)}
           aria-label="Star Kebab Admin Portal"
         >
-          <Image
+          <BrandLogoAnimated
             src="/images/logo-transparent.png"
             alt="Star Kebab logo"
             width={88}
             height={58}
             sizes="88px"
             priority
-            className="h-12 w-auto object-contain drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)] shrink-0 logo-coin-flip"
+            imgClassName="h-12 w-auto drop-shadow-[0_2px_8px_rgba(255,255,255,0.14)]"
           />
           <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-saffron">
             Admin Portal
@@ -262,13 +262,13 @@ export function AdminShell({
             className="flex items-center gap-2"
             aria-label="Star Kebab Admin"
           >
-            <Image
+            <BrandLogoAnimated
               src="/images/logo-transparent.png"
               alt="Star Kebab logo"
               width={72}
               height={47}
               sizes="72px"
-              className="h-9 w-auto object-contain logo-coin-flip"
+              imgClassName="h-9 w-auto"
             />
             <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-ember">
               Admin

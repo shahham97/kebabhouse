@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import { BrandLogoAnimated } from '@/components/BrandLogoAnimated';
 import { usePathname } from 'next/navigation';
 import {
   Flame,
@@ -214,14 +214,14 @@ export function StoreHeader({
             className="flex items-center group shrink-0 transition-transform duration-300 hover:scale-105"
             aria-label={storeName}
           >
-            <Image
+            <BrandLogoAnimated
               src="/images/logo-transparent.png"
               alt={`${storeName} logo`}
               width={96}
               height={63}
               sizes="96px"
               priority
-              className="h-12 sm:h-14 w-auto object-contain drop-shadow-sm logo-coin-flip"
+              imgClassName="h-12 sm:h-14 w-auto drop-shadow-sm"
             />
           </Link>
 

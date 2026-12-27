@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import { BrandLogoAnimated } from '@/components/BrandLogoAnimated';
 import { MapPin, Phone, Clock, ShieldCheck, Mail, Link2, ArrowRight } from 'lucide-react';
 import { NewsletterSignupForm } from './NewsletterSignupForm';
 import { PaymentMethodLogos } from './PaymentMethodLogos';
@@ -101,13 +101,13 @@ export function StoreFooter({ store, openingHours, footerNav, supportEmail }: St
               className="inline-block group transition-transform duration-300 hover:scale-105"
               aria-label={store.name}
             >
-              <Image
+              <BrandLogoAnimated
                 src="/images/logo-transparent.png"
                 alt={`${store.name} logo`}
                 width={124}
                 height={81}
                 sizes="124px"
-                className="h-18 sm:h-20 w-auto object-contain drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)] logo-coin-flip"
+                imgClassName="h-18 sm:h-20 w-auto drop-shadow-[0_2px_10px_rgba(255,255,255,0.14)]"
               />
             </Link>
             <p className="text-sm leading-relaxed text-cream/75">

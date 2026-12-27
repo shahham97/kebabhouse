@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Image from 'next/image';
+import { BrandLogoAnimated } from '@/components/BrandLogoAnimated';
 import {
   BellRing,
   Check,
@@ -668,14 +668,14 @@ export function TvOrderBoard({
       <header className="flex shrink-0 items-center justify-between gap-4 border-b-[5px] border-saffron bg-ember px-5 py-3 text-white shadow-md lg:px-8">
         <div className="flex items-center gap-4">
           <div className="flex items-center justify-center rounded-2xl bg-char/25 px-2.5 py-1 ring-1 ring-white/20">
-            <Image
+            <BrandLogoAnimated
               src="/images/logo-transparent.png"
               alt={`${data.store.name} logo`}
               width={86}
               height={56}
               sizes="86px"
               priority
-              className="h-11 w-auto shrink-0 object-contain drop-shadow logo-coin-flip"
+              imgClassName="h-11 w-auto drop-shadow"
             />
           </div>
           <div>
