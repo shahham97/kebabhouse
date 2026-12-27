@@ -442,29 +442,29 @@ body {
   will-change: opacity;
 }
 
-/* Star Kebab logo cinematic video-matched sequence (2.4s reveal + 3.0s crisp hold = 5.4s cycle) */
+/* Star Kebab logo cinematic reveal + coin-toss flip + 2.0s hold (5.75s cycle) */
 @keyframes logoCrescentSpin {
   0% {
     opacity: 0;
     transform: perspective(420px) translateY(0px) rotateY(-90deg) scale(0.7);
   }
-  4% {
+  3.8% {
     opacity: 1;
     transform: perspective(420px) translateY(0px) rotateY(0deg) scale(1);
   }
-  9% {
+  8.5% {
     opacity: 1;
     transform: perspective(420px) translateY(0px) rotateY(90deg) scale(1.06);
   }
-  14% {
+  13.2% {
     opacity: 1;
     transform: perspective(420px) translateY(-4px) rotateY(180deg) scale(0.96);
   }
-  17.5% {
+  16.5% {
     opacity: 0.9;
     transform: perspective(420px) translateY(-16px) rotateY(360deg) scale(0.55);
   }
-  19.5%, 100% {
+  18.5%, 100% {
     opacity: 0;
     transform: perspective(420px) translateY(-18px) rotateY(360deg) scale(0.4);
   }
@@ -475,43 +475,43 @@ body {
     stroke-dashoffset: 151;
     opacity: 0;
   }
-  3% {
+  2.8% {
     opacity: 1;
   }
-  17% {
+  16% {
     stroke-dashoffset: 0;
     opacity: 1;
   }
-  23% {
+  21.5% {
     stroke-dashoffset: -120;
     opacity: 0.4;
   }
-  26%, 100% {
+  24.5%, 100% {
     stroke-dashoffset: -151;
     opacity: 0;
   }
 }
 
 @keyframes logoDomeReveal {
-  0%, 16.5% {
+  0%, 15.5% {
     opacity: 0;
     clip-path: polygon(0% 0%, 100% 0%, 100% 22.5%, 0% 41.5%);
     transform: scale(0.84);
     filter: brightness(1.3) drop-shadow(0 0 10px rgba(244, 166, 42, 0.75));
   }
-  21% {
+  20% {
     opacity: 1;
     clip-path: polygon(0% 0%, 100% 0%, 100% 22.5%, 0% 41.5%);
     transform: scale(1.03);
     filter: brightness(1.15) drop-shadow(0 0 8px rgba(255, 140, 36, 0.6));
   }
-  25%, 41.5% {
+  23.5%, 39.5% {
     opacity: 1;
     clip-path: polygon(0% 0%, 100% 0%, 100% 22.5%, 0% 41.5%);
     transform: scale(1);
     filter: brightness(1);
   }
-  43.5%, 100% {
+  41.5%, 100% {
     opacity: 0;
     clip-path: polygon(0% 0%, 100% 0%, 100% 22.5%, 0% 41.5%);
     transform: scale(1);
@@ -520,46 +520,58 @@ body {
 }
 
 @keyframes logoMainReveal {
-  0%, 28.5% {
+  0%, 27% {
     opacity: 0;
     clip-path: polygon(0% 41%, 100% 22%, 100% 100%, 0% 100%);
-    transform: scale(0.42) translateY(10%);
+    transform: perspective(600px) translateY(10%) rotateY(0deg) scale(0.42);
     filter: brightness(1.35) drop-shadow(0 0 12px rgba(244, 166, 42, 0.8));
   }
-  31% {
+  29.5% {
     opacity: 1;
     clip-path: polygon(0% 41%, 100% 22%, 100% 100%, 0% 100%);
-    transform: scale(0.68) translateY(5%);
+    transform: perspective(600px) translateY(5%) rotateY(0deg) scale(0.68);
     filter: brightness(1.2) drop-shadow(0 0 12px rgba(255, 130, 32, 0.7));
   }
-  37.5% {
+  35.5% {
     opacity: 1;
     clip-path: polygon(0% 41%, 100% 22%, 100% 100%, 0% 100%);
-    transform: scale(1.05) translateY(0%);
+    transform: perspective(600px) translateY(0%) rotateY(0deg) scale(1.05);
     filter: brightness(1.1) drop-shadow(0 0 10px rgba(200, 64, 30, 0.45));
   }
-  40.5% {
+  38.5% {
     opacity: 1;
     clip-path: polygon(0% 41%, 100% 22%, 100% 100%, 0% 100%);
-    transform: scale(1);
+    transform: perspective(600px) translateY(0px) rotateY(0deg) scale(1);
     filter: brightness(1);
   }
-  41%, 96.5% {
+  39%, 48.5% {
     opacity: 1;
     clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
-    transform: scale(1);
+    transform: perspective(600px) translateY(0px) rotateY(0deg) scale(1);
     filter: brightness(1);
   }
-  98.5% {
+  55.5% {
+    opacity: 1;
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+    transform: perspective(600px) translateY(-6px) rotateY(180deg) scale(1.08);
+    filter: brightness(1.08) drop-shadow(0 6px 10px rgba(244, 166, 42, 0.35));
+  }
+  62.5%, 97.3% {
+    opacity: 1;
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+    transform: perspective(600px) translateY(0px) rotateY(360deg) scale(1);
+    filter: brightness(1);
+  }
+  99% {
     opacity: 0;
     clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
-    transform: scale(0.98);
+    transform: perspective(600px) translateY(0px) rotateY(360deg) scale(0.98);
     filter: brightness(1);
   }
   100% {
     opacity: 0;
     clip-path: polygon(0% 41%, 100% 22%, 100% 100%, 0% 100%);
-    transform: scale(0.42) translateY(10%);
+    transform: perspective(600px) translateY(10%) rotateY(0deg) scale(0.42);
     filter: brightness(1.35);
   }
 }
@@ -569,76 +581,76 @@ body {
     opacity: 0;
     transform: scale(0.3);
   }
-  4% {
+  3.8% {
     opacity: 1;
     transform: scale(1.15);
   }
-  10% {
+  9.5% {
     opacity: 0.7;
     transform: scale(0.95);
   }
-  14%, 100% {
+  13%, 100% {
     opacity: 0;
     transform: scale(0.2);
   }
 }
 
 @keyframes logoFlareBottom {
-  0%, 17% {
+  0%, 16% {
     opacity: 0;
     transform: scale(0.3);
   }
-  23% {
+  21.5% {
     opacity: 1;
     transform: scale(1.18);
   }
-  30% {
+  28.5% {
     opacity: 0.65;
     transform: scale(0.95);
   }
-  35%, 100% {
+  33%, 100% {
     opacity: 0;
     transform: scale(0.2);
   }
 }
 
 @keyframes logoSparkBurst {
-  0%, 11% {
+  0%, 10.5% {
     opacity: 0;
     transform: translate3d(0, 0, 0) scale(0.3);
   }
-  18% {
+  17% {
     opacity: 1;
     transform: translate3d(calc(var(--sx) * 0.35), calc(var(--sy) * 0.35), 0) scale(1.1);
   }
-  31% {
+  29% {
     opacity: 0.85;
     transform: translate3d(calc(var(--sx) * 0.85), calc(var(--sy) * 0.85), 0) scale(0.75);
   }
-  40%, 100% {
+  37.5%, 100% {
     opacity: 0;
     transform: translate3d(var(--sx), var(--sy), 0) scale(0.15);
   }
 }
 
 @keyframes logoFlamesRise {
-  0%, 33% {
+  0%, 31% {
     opacity: 0;
     transform: translate3d(0, 8px, 0) scale(0.88);
   }
-  40% {
+  37.5% {
     opacity: 0.95;
     transform: translate3d(0, 0px, 0) scale(1.03);
   }
-  49% {
+  44% {
     opacity: 0.82;
     transform: translate3d(0, -4px, 0) scale(1.06);
   }
-  58% {
+  50% {
     opacity: 0.38;
     transform: translate3d(0, -8px, 0) scale(1.02);
   }
-  65%, 100% {
+  54%, 100% {
     opacity: 0;
     transform: translate3d(0, -10px, 0) scale(0.96);
   }
@@ -647,43 +659,44 @@ body {
 .logo-main-layer,
 .logo-ember-reveal,
 .logo-coin-flip {
-  animation: logoMainReveal 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: logoMainReveal 5.75s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-style: preserve-3d;
   will-change: transform, clip-path, opacity;
 }
 
 .logo-dome-layer {
-  animation: logoDomeReveal 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: logoDomeReveal 5.75s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform, clip-path, opacity;
 }
 
 .logo-crescent-spin {
-  animation: logoCrescentSpin 5.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  animation: logoCrescentSpin 5.75s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
   transform-style: preserve-3d;
   will-change: transform, opacity;
 }
 
 .logo-spark-ring {
-  animation: logoSparkRing 5.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: logoSparkRing 5.75s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: stroke-dashoffset, opacity;
 }
 
 .logo-flare-top {
-  animation: logoFlareTop 5.4s ease-out infinite;
+  animation: logoFlareTop 5.75s ease-out infinite;
   will-change: transform, opacity;
 }
 
 .logo-flare-bottom {
-  animation: logoFlareBottom 5.4s ease-out infinite;
+  animation: logoFlareBottom 5.75s ease-out infinite;
   will-change: transform, opacity;
 }
 
 .logo-spark-dot {
-  animation: logoSparkBurst 5.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: logoSparkBurst 5.75s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   will-change: transform, opacity;
 }
 
 .logo-flames-layer {
-  animation: logoFlamesRise 5.4s ease-out infinite;
+  animation: logoFlamesRise 5.75s ease-out infinite;
   will-change: transform, opacity;
 }
 
