@@ -138,7 +138,7 @@ function parseOptionalLocal(localStr: string, tz: string): { ok: true; iso: stri
 
 export function OnlineOrderingControlPanel({ data }: { data: OnlineOrderingControlData }) {
   const router = useRouter();
-  const tz = data.store.timezone || 'Australia/Sydney';
+  const tz = data.store.timezone || 'Australia/Canberra';
 
   const [isPending, startTransition] = useTransition();
   const [savedControl, setSavedControl] = useState<OnlineOrderingControlConfig>(data.control);

@@ -16,6 +16,7 @@ import {
   recordSuccessfulLoginOnDevice,
 } from '@/lib/device-lockout';
 import { formatLockoutDuration } from '@/lib/security-policy';
+import { DEFAULT_TZ, parseScheduledDateTimeInput } from '@/lib/time';
 import { db } from '@/lib/db';
 import {
   ConflictError,
@@ -376,7 +377,7 @@ export const createTillOrderAction = defineAction({
 
     const scheduledDate =
       input.timing === 'SCHEDULED' && input.scheduledFor
-        ? new Date(input.scheduledFor)
+        ? parseScheduledDateTimeInput(input.scheduledFor, DEFAULT_TZ)
         : null;
 
     const order = await createOrder({

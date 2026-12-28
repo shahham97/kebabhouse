@@ -28,6 +28,7 @@ import {
 } from '@/modules/integrations/actions';
 import type { IntegrationProvider } from '@/modules/integrations/types';
 import { formatAUD } from '@/lib/money';
+import { formatStoreDateTime } from '@/lib/time';
 
 interface ProviderFormState {
   enabled: boolean;
@@ -242,7 +243,7 @@ export function DeliveryIntegrationsPanel({
               <p className="mt-2 font-mono text-[11px] text-smoke">
                 Last webhook:{' '}
                 {item.lastWebhookAt
-                  ? new Date(item.lastWebhookAt).toLocaleString('en-AU')
+                  ? formatStoreDateTime(item.lastWebhookAt)
                   : 'Never'}
               </p>
             </button>
@@ -662,7 +663,7 @@ export function DeliveryIntegrationsPanel({
                       {ev.eventId}
                     </td>
                     <td className="py-2.5 pr-3 text-smoke whitespace-nowrap">
-                      {new Date(ev.receivedAt).toLocaleString('en-AU')}
+                      {formatStoreDateTime(ev.receivedAt)}
                     </td>
                     <td className="py-2.5 text-smoke">
                       {ev.errorMessage ? (

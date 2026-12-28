@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { saveReceiptTemplateAction } from '@/modules/admin/actions';
 import { formatAUD, calcInclusiveGst } from '@/lib/money';
+import { formatStoreDateTime } from '@/lib/time';
 import type { ReceiptSlipDesignConfig } from '@/lib/store-config';
 import {
   connectSerialThermalPrinter,
@@ -150,12 +151,7 @@ export function BillingManager({
       order: {
         number: '#SK-0042',
         fulfilment: 'PICKUP',
-        createdAtLabel: new Date().toLocaleString('en-AU', {
-          day: 'numeric',
-          month: 'short',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
+        createdAtLabel: formatStoreDateTime(new Date()),
         customerName: 'Alex Smith',
         customerPhone: '0412 345 678',
         notes: 'Extra garlic sauce on the side',

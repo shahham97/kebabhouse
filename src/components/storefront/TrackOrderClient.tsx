@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { lookupOrderForTrackingAction } from '@/modules/storefront/actions';
 import { formatAUD } from '@/lib/money';
+import { formatStoreDateTime } from '@/lib/time';
 import { setActiveSessionOrder } from './FloatingOrderTracker';
 
 interface MatchedOrderSummary {
@@ -194,13 +195,7 @@ export function TrackOrderClient() {
                     </span>
                   </div>
                   <p className="text-xs text-smoke">
-                    {o.fulfilment} ·{' '}
-                    {new Date(o.createdAt).toLocaleString('en-AU', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {o.fulfilment} · {formatStoreDateTime(o.createdAt)}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">

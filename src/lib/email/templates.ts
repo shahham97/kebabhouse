@@ -621,7 +621,7 @@ export function renderOrderEmail(args: {
   const { event, order, store, recipientRole } = args;
   const publicBase = resolvePublicSiteUrl(args.siteUrl);
   const logoUrl = resolveAssetUrl('/images/logo-transparent.png', args.siteUrl || publicBase);
-  const tz = store.timezone || 'Australia/Sydney';
+  const tz = store.timezone || 'Australia/Canberra';
 
   const trackUrl = `${publicBase}/order/${encodeURIComponent(order.publicId)}?t=${encodeURIComponent(order.trackingToken)}`;
   const adminOrdersUrl = `${resolveAdminPortalOrigin()}/orders`;

@@ -74,7 +74,7 @@ export default async function AdminReviewsPage() {
       </div>
 
       <ReviewsModerationClient
-        timezone={store?.timezone || 'Australia/Sydney'}
+        timezone={store?.timezone || 'Australia/Canberra'}
         reviews={reviews.map((r) => ({
           id: r.id,
           orderNumber: r.orderNumber,

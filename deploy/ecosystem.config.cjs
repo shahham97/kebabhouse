@@ -14,6 +14,8 @@ module.exports = {
         NODE_ENV: 'production',
         PORT: '3000',
         HOSTNAME: '127.0.0.1',
+        TZ: 'Australia/Canberra',
+        STORE_TIMEZONE: 'Australia/Canberra',
       },
       error_file: '/var/log/pm2/star-kebab-error.log',
       out_file: '/var/log/pm2/star-kebab-out.log',

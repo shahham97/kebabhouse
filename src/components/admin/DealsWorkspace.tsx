@@ -112,7 +112,7 @@ export function DealsWorkspace({
         <HomepagePromotionsManager
           initialPromotions={data.homepagePromotions ?? []}
           products={products}
-          storeTimezone={data.storeTimezone ?? 'Australia/Sydney'}
+          storeTimezone={data.storeTimezone ?? 'Australia/Canberra'}
           serverNowIso={data.serverNowIso ?? new Date().toISOString()}
         />
       )}

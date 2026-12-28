@@ -1,4 +1,4 @@
-export const DEFAULT_TZ = process.env.STORE_TIMEZONE || 'Australia/Sydney';
+export const DEFAULT_TZ = process.env.STORE_TIMEZONE || 'Australia/Canberra';
 
 export function formatStoreDateTime(date: Date | string, tz = DEFAULT_TZ): string {
   const d = typeof date === 'string' ? new Date(date) : date;
@@ -147,6 +147,55 @@ export function parseDateTimeLocalInTz(value: string, tz = DEFAULT_TZ): Date | n
   const guess2 = targetUtcMs - getTzOffsetMs(guess1, tz);
   const result = new Date(guess2);
   return Number.isNaN(result.getTime()) ? null : result;
+}
+
+/**
+ * Parses a scheduled order date/time input safely:
+ * - Bare "YYYY-MM-DDTHH:mm(:ss)" strings are interpreted in the store timezone (Canberra).
+ * - Full ISO strings containing a timezone offset or trailing "Z" are parsed directly.
+ */
+export function parseScheduledDateTimeInput(value: string, tz = DEFAULT_TZ): Date | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(trimmed)) {
+    return parseDateTimeLocalInTz(trimmed, tz);
+  }
+  const d = new Date(trimmed);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Returns the UTC Date corresponding to 00:00:00 local time on the store's current day. */
+export function getStoreStartOfDay(date: Date = new Date(), tz = DEFAULT_TZ): Date {
+  const p = getTzParts(date, tz);
+  return parseDateTimeLocalInTz(`${p.year}-${p.month}-${p.day}T00:00:00`, tz) ?? new Date(date);
+}
+
+/** Returns milliseconds until the next occurrence of hour:minute in the store timezone. */
+export function msUntilStoreHour(
+  hour: number,
+  minute = 0,
+  tz = DEFAULT_TZ,
+  now: Date = new Date()
+): number {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const p = getTzParts(now, tz);
+  const targetToday = parseDateTimeLocalInTz(
+    `${p.year}-${p.month}-${p.day}T${pad(hour)}:${pad(minute)}:00`,
+    tz
+  );
+  if (targetToday && targetToday.getTime() > now.getTime()) {
+    return targetToday.getTime() - now.getTime();
+  }
+  // Advance calendar date by 1 day in UTC safely, then resolve local wall-clock time (DST-safe)
+  const tomorrowCal = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + 1));
+  const ty = tomorrowCal.getUTCFullYear();
+  const tm = pad(tomorrowCal.getUTCMonth() + 1);
+  const td = pad(tomorrowCal.getUTCDate());
+  const targetTomorrow = parseDateTimeLocalInTz(`${ty}-${tm}-${td}T${pad(hour)}:${pad(minute)}:00`, tz);
+  if (targetTomorrow) {
+    return Math.max(1000, targetTomorrow.getTime() - now.getTime());
+  }
+  return 24 * 60 * 60 * 1000;
 }
 
 /**

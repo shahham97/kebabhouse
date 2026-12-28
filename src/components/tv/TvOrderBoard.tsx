@@ -11,6 +11,7 @@ import {
   Minimize2,
   WifiOff,
 } from 'lucide-react';
+import { msUntilStoreHour } from '@/lib/time';
 import {
   getExternalPlatformBrand,
   type TvBoardData,
@@ -95,14 +96,8 @@ function formatClock(nowMs: number, timeZone: string): string {
   }
 }
 
-function msUntilNext4Am(): number {
-  const now = new Date();
-  const next = new Date(now);
-  next.setHours(4, 0, 0, 0);
-  if (next.getTime() <= now.getTime()) {
-    next.setDate(next.getDate() + 1);
-  }
-  return next.getTime() - now.getTime();
+function msUntilNext4Am(timeZone: string): number {
+  return msUntilStoreHour(4, 0, timeZone);
 }
 
 /**
@@ -631,7 +626,7 @@ export function TvOrderBoard({
 
     const reloadTimer = setTimeout(() => {
       window.location.reload();
-    }, msUntilNext4Am());
+    }, msUntilNext4Am(data.store.timezone));
 
     return () => {
       disposed = true;

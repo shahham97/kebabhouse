@@ -20,7 +20,7 @@ model Store {
   phone            String   @default("")
   email            String   @default("")
   address          String   @default("")
-  timezone         String   @default("Australia/Sydney")
+  timezone         String   @default("Australia/Canberra")
   currency         String   @default("AUD")
   gstRatePct       Int      @default(10)
   gstRegistered    Boolean  @default(true)

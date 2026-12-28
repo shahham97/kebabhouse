@@ -25,6 +25,7 @@ import {
   savePending,
 } from './signup-otp';
 import { parseStoreFeatureConfig } from '@/lib/store-config';
+import { parseScheduledDateTimeInput } from '@/lib/time';
 import { ensureSubscriber, ingestInboundEmail } from '@/modules/mail/service';
 import { STORE_SLUG } from './queries';
 import { placeWebOrderSchema } from './schemas';
@@ -41,7 +42,7 @@ export const checkDeliveryPostcodeAction = defineAction({
   handler: async (input, { db }) => {
     const store = await db.store.findUnique({
       where: { slug: STORE_SLUG },
-      select: { id: true },
+      select: { id: true, timezone: true },
     });
     if (!store) throw new NotFoundError('Store not found');
 
@@ -93,7 +94,7 @@ export const validateCouponAction = defineAction({
   handler: async (input, { db }) => {
     const store = await db.store.findUnique({
       where: { slug: STORE_SLUG },
-      select: { id: true },
+      select: { id: true, timezone: true },
     });
     if (!store) throw new NotFoundError('Store not found');
 
@@ -149,7 +150,7 @@ export const placeWebOrderAction = defineAction({
   handler: async (input, { actor, db }) => {
     const store = await db.store.findUnique({
       where: { slug: STORE_SLUG },
-      select: { id: true },
+      select: { id: true, timezone: true },
     });
     if (!store) throw new NotFoundError('Store not found');
 
@@ -176,8 +177,8 @@ export const placeWebOrderAction = defineAction({
       if (!input.scheduledFor) {
         throw new ValidationError('Please select a scheduled date and time');
       }
-      scheduledDate = new Date(input.scheduledFor);
-      if (Number.isNaN(scheduledDate.getTime())) {
+      scheduledDate = parseScheduledDateTimeInput(input.scheduledFor, store.timezone);
+      if (!scheduledDate) {
         throw new ValidationError('Invalid scheduled date/time');
       }
     }
@@ -679,7 +680,7 @@ export const subscribeNewsletterAction = defineAction({
   handler: async (input, { db }) => {
     const store = await db.store.findUnique({
       where: { slug: STORE_SLUG },
-      select: { id: true },
+      select: { id: true, timezone: true },
     });
     if (!store) throw new NotFoundError('Store not found');
 
@@ -715,7 +716,7 @@ export const subscribeStarRewardsAction = defineAction({
   handler: async (input, { db }) => {
     const store = await db.store.findUnique({
       where: { slug: STORE_SLUG },
-      select: { id: true },
+      select: { id: true, timezone: true },
     });
     if (!store) throw new NotFoundError('Store not found');
 
@@ -801,7 +802,7 @@ export const lookupLoyaltyByEmailAction = defineAction({
   handler: async (input, { db }) => {
     const store = await db.store.findUnique({
       where: { slug: STORE_SLUG },
-      select: { id: true },
+      select: { id: true, timezone: true },
     });
     if (!store) throw new NotFoundError('Store not found');
 

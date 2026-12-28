@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Star, Quote, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { formatStoreDate } from '@/lib/time';
 
 export interface PublicApprovedReview {
   id: string;
@@ -112,11 +113,7 @@ export function ReviewsCarousel({ reviews }: { reviews: PublicApprovedReview[] }
                   </p>
                 </div>
                 <span className="font-mono text-[11px] text-smoke">
-                  {new Date(rev.createdAt).toLocaleDateString('en-AU', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                  })}
+                  {formatStoreDate(rev.createdAt)}
                 </span>
               </div>
             </article>

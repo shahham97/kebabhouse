@@ -21,7 +21,12 @@ import {
   formatLockoutDuration,
   formatRemainingLockout,
 } from '@/lib/security-policy';
-import { formatStoreDate, formatStoreTimeWithSeconds } from '@/lib/time';
+import {
+  DEFAULT_TZ,
+  formatStoreDate,
+  formatStoreTimeWithSeconds,
+  getStoreStartOfDay,
+} from '@/lib/time';
 import type { Permission } from '@/config/permissions';
 
 export type AdminPageGuardResult =
@@ -49,15 +54,13 @@ export async function guardAdminPage(permission: Permission): Promise<AdminPageG
   }
 }
 
-function getStartOfToday(): Date {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  return now;
-}
-
 export async function getAdminDashboardData(storeId: string) {
-  const startOfToday = getStartOfToday();
   const now = new Date();
+  const storeMeta = await db.store.findUnique({
+    where: { id: storeId },
+    select: { timezone: true },
+  });
+  const startOfToday = getStoreStartOfDay(now, storeMeta?.timezone || DEFAULT_TZ);
   const featureConfig = await getStoreFeatureConfigForAdmin(storeId);
 
   const [

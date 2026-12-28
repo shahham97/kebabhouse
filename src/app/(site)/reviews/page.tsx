@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Star, CheckCircle2, MessageSquareQuote, ArrowRight } from 'lucide-react';
 import { getApprovedReviews } from '@/modules/storefront/queries';
 import { buildBreadcrumbJsonLd, buildReviewsPageJsonLd } from '@/lib/seo';
+import { formatStoreDate } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
 
@@ -160,11 +161,7 @@ export default async function ReviewsPage() {
               <div className="flex items-center justify-between border-t border-border-warm/80 pt-3 text-xs">
                 <span className="font-bold text-char">{rev.customerName}</span>
                 <span className="font-mono text-smoke">
-                  {new Date(rev.createdAt).toLocaleDateString('en-AU', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                  })}
+                  {formatStoreDate(rev.createdAt)}
                 </span>
               </div>
             </article>

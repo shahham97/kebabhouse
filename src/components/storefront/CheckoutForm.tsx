@@ -45,7 +45,12 @@ import {
   resolveEffectiveDeliveryFeeCents,
   type FreeDeliveryConfig,
 } from '@/lib/free-delivery';
-import { formatDateTimeLocalBrowser, formatStoreDateTime } from '@/lib/time';
+import {
+  DEFAULT_TZ,
+  formatDateTimeLocalInTz,
+  formatStoreDateTime,
+  parseScheduledDateTimeInput,
+} from '@/lib/time';
 import {
   getActiveRuntimeAutoPromo,
   type CheckoutPromoPopupConfig,
@@ -404,7 +409,7 @@ export function CheckoutForm({
   }, [hydrated, initialCouponCode, subtotalCents]);
 
   // Dynamic online ordering clock (seeded from SSR timestamp to avoid hydration mismatch)
-  const storeTz = store.timezone || 'Australia/Sydney';
+  const storeTz = store.timezone || DEFAULT_TZ;
   const [clockTickMs, setClockTickMs] = useState<number>(() =>
     serverNowIso ? new Date(serverNowIso).getTime() : 0
   );
@@ -638,7 +643,9 @@ export function CheckoutForm({
       new Date()
     );
     const parsedScheduled =
-      timing === 'SCHEDULED' && scheduledFor ? new Date(scheduledFor) : null;
+      timing === 'SCHEDULED' && scheduledFor
+        ? parseScheduledDateTimeInput(scheduledFor, storeTz)
+        : null;
     const orderingCheck = validateWebOrderAgainstOrderingState(
       liveState,
       {
@@ -731,7 +738,10 @@ export function CheckoutForm({
     const res = await placeWebOrderAction({
       fulfilment,
       timing,
-      scheduledFor: timing === 'SCHEDULED' ? new Date(scheduledFor).toISOString() : null,
+      scheduledFor:
+        timing === 'SCHEDULED'
+          ? (parseScheduledDateTimeInput(scheduledFor, storeTz)?.toISOString() ?? null)
+          : null,
       customerName,
       customerPhone,
       customerEmail,
@@ -1312,8 +1322,9 @@ export function CheckoutForm({
                           <button
                             type="button"
                             onClick={() => {
-                              const minLocal = formatDateTimeLocalBrowser(
-                                orderingState.preOrderMinLimit.minDateTime!
+                              const minLocal = formatDateTimeLocalInTz(
+                                orderingState.preOrderMinLimit.minDateTime!,
+                                storeTz
                               );
                               setScheduledFor(minLocal);
                               setFieldErrors((prev) => {
@@ -1333,11 +1344,12 @@ export function CheckoutForm({
                       data-testid="checkout-scheduled-input"
                       type="datetime-local"
                       required
-                      min={formatDateTimeLocalBrowser(
+                      min={formatDateTimeLocalInTz(
                         orderingState.preOrderMinLimit.active &&
                           orderingState.preOrderMinLimit.minDateTime
                           ? orderingState.preOrderMinLimit.minDateTime
-                          : new Date((clockTickMs || Date.now()) + 60_000)
+                          : new Date((clockTickMs || Date.now()) + 60_000),
+                        storeTz
                       )}
                       value={scheduledFor}
                       onChange={(e) => {

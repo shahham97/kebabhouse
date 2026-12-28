@@ -60,7 +60,12 @@ import {
 } from '@/modules/till/actions';
 import { setTicketStatusAction } from '@/modules/kitchen/actions';
 import { calcInclusiveGst, formatAUD } from '@/lib/money';
-import { formatStoreDateTime, formatStoreTime, minutesSince } from '@/lib/time';
+import {
+  formatStoreDateTime,
+  formatStoreTime,
+  minutesSince,
+  parseScheduledDateTimeInput,
+} from '@/lib/time';
 import {
   connectSerialThermalPrinter,
   disconnectSerialThermalPrinter,
@@ -556,7 +561,10 @@ export function TillWorkspace({
         tableNumber: fulfilment === 'DINE_IN' ? tableNumber.trim() : null,
         covers: fulfilment === 'DINE_IN' && covers ? Number(covers) : null,
         timing,
-        scheduledFor: timing === 'SCHEDULED' && scheduledFor ? new Date(scheduledFor).toISOString() : null,
+        scheduledFor:
+          timing === 'SCHEDULED' && scheduledFor
+            ? (parseScheduledDateTimeInput(scheduledFor, data.store.timezone)?.toISOString() ?? null)
+            : null,
         customerName: customerName.trim() || (fulfilment === 'DINE_IN' ? `Table ${tableNumber.trim()}` : 'Walk-in'),
         customerPhone: customerPhone.trim(),
         deliveryAddress: fulfilment === 'DELIVERY' ? deliveryAddress.trim() : null,
