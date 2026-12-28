@@ -8,6 +8,7 @@ import {
   toCustomerVariantView,
   type CustomerAvailabilityStatus,
 } from '@/modules/catalog/availability';
+import { pruneExpiredOnlineOrderingControl } from '@/lib/online-ordering';
 import { parseStoreFeatureConfig } from '@/lib/store-config';
 import { constantTimeEqual } from '@/modules/orders/payment-security';
 
@@ -297,6 +298,15 @@ async function fetchStorefrontContext() {
   const headerNav = store.cmsNavItems.filter((n) => n.location === 'HEADER');
   const footerNav = store.cmsNavItems.filter((n) => n.location === 'FOOTER');
 
+  const parsedFeatures = parseStoreFeatureConfig(store.brandingJson);
+  const { control: cleanOrderingControl } = pruneExpiredOnlineOrderingControl(
+    parsedFeatures.onlineOrderingControl,
+    now
+  );
+  const legacyExpired = Boolean(
+    store.onlinePaused && store.pauseResumeAt && store.pauseResumeAt.getTime() <= now.getTime()
+  );
+
   return {
     store: {
       id: store.id,
@@ -311,12 +321,15 @@ async function fetchStorefrontContext() {
       gstRatePct: store.gstRatePct,
       gstRegistered: store.gstRegistered,
       cardSurchargeBps: store.cardSurchargeBps,
-      onlinePaused: store.onlinePaused,
-      pauseMessage: store.pauseMessage,
-      pauseResumeAt: store.pauseResumeAt,
+      onlinePaused: legacyExpired ? false : store.onlinePaused,
+      pauseMessage: legacyExpired ? null : store.pauseMessage,
+      pauseResumeAt: legacyExpired ? null : store.pauseResumeAt,
       heroImageUrl: store.heroImageUrl,
     },
-    featureConfig: parseStoreFeatureConfig(store.brandingJson),
+    featureConfig: {
+      ...parsedFeatures,
+      onlineOrderingControl: cleanOrderingControl,
+    },
     announcements: store.announcements,
     headerNav,
     footerNav,

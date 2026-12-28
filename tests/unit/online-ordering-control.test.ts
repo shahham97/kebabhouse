@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_ONLINE_ORDERING_CONTROL,
   parseOnlineOrderingControl,
+  pruneExpiredOnlineOrderingControl,
   resolveOnlineOrderingState,
   validateWebOrderAgainstOrderingState,
   type OnlineOrderingControlConfig,
@@ -146,7 +147,42 @@ describe('resolveOnlineOrderingState', () => {
     expect(atExact.masterDisabled).toBe(false);
     expect(atExact.rules.allOnline.autoResumed).toBe(true);
     expect(atExact.rules.allOnline.configuredDisabled).toBe(true);
+    expect(atExact.rules.allOnline.resumeAt).toBeNull();
+    expect(atExact.rules.allOnline.message).toBe('');
+    expect(atExact.overallBannerMessage).toBe('');
+    expect(atExact.overallResumeAt).toBeNull();
     expect(atExact.nextTransitionAt).toBeNull();
+
+    // Persistent prune helper wipes expired date & message while keeping future active rules intact
+    const mixed = makeControl({
+      allOnline: {
+        disabled: true,
+        resumeAt: '2026-12-25T11:00:00.000Z',
+        message: 'Happy Holidays!',
+      },
+      delivery: {
+        disabled: true,
+        resumeAt: '2026-12-25T15:00:00.000Z',
+        message: 'No drivers yet',
+      },
+      pickup: {
+        disabled: false,
+        resumeAt: null,
+        message: 'Stale leftover note',
+      },
+    });
+    const pruned = pruneExpiredOnlineOrderingControl(
+      mixed,
+      new Date('2026-12-25T11:00:00.000Z')
+    );
+    expect(pruned.changed).toBe(true);
+    expect(pruned.control.allOnline).toEqual({ disabled: false, resumeAt: null, message: '' });
+    expect(pruned.control.pickup).toEqual({ disabled: false, resumeAt: null, message: '' });
+    expect(pruned.control.delivery).toEqual({
+      disabled: true,
+      resumeAt: '2026-12-25T15:00:00.000Z',
+      message: 'No drivers yet',
+    });
   });
 
   it('marks allOnlineDisabled when both Delivery and Pickup are individually disabled', () => {

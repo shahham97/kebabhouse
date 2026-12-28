@@ -12,11 +12,14 @@ import {
   Save,
   ShieldAlert,
   Store,
+  Trash2,
   Truck,
   XCircle,
 } from 'lucide-react';
 import {
+  pruneExpiredOnlineOrderingControl,
   resolveOnlineOrderingState,
+  ruleHasStoredData,
   type OnlineOrderingControlConfig,
   type OrderingToggleRule,
 } from '@/lib/online-ordering';
@@ -94,8 +97,15 @@ const CHANNEL_META: Array<{
 ];
 
 function ruleToDraft(rule: OrderingToggleRule, tz: string): RuleDraft {
+  if (!rule.disabled) {
+    return {
+      disabled: false,
+      resumeLocal: '',
+      message: '',
+    };
+  }
   return {
-    disabled: rule.disabled,
+    disabled: true,
     resumeLocal: rule.resumeAt ? formatDateTimeLocalInTz(rule.resumeAt, tz) : '',
     message: rule.message,
   };
@@ -204,6 +214,21 @@ export function OnlineOrderingControlPanel({ data }: { data: OnlineOrderingContr
     };
   }, [resolved.nextTransitionAt]);
 
+  // Auto-prune expired disable periods right as the clock passes resumeAt while the tab stays open
+  useEffect(() => {
+    const { control: pruned, changed } = pruneExpiredOnlineOrderingControl(
+      savedControl,
+      new Date(clockTickMs)
+    );
+    const legacyExpired = Boolean(
+      legacyPaused && legacyResumeAt && new Date(legacyResumeAt).getTime() <= clockTickMs
+    );
+    if (changed || legacyExpired) {
+      applySavedResponse(pruned, legacyExpired);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clockTickMs]);
+
   function applySavedResponse(next: OnlineOrderingControlConfig, clearedLegacy: boolean) {
     setSavedControl(next);
     setAllDraft(ruleToDraft(next.allOnline, tz));
@@ -260,7 +285,7 @@ export function OnlineOrderingControlPanel({ data }: { data: OnlineOrderingContr
   function draftToRule(draft: RuleDraft, forceDisabled?: boolean): OrderingToggleRule | null {
     const disabled = forceDisabled !== undefined ? forceDisabled : draft.disabled;
     if (!disabled) {
-      return { disabled: false, resumeAt: null, message: draft.message.trim() };
+      return { disabled: false, resumeAt: null, message: '' };
     }
     const parsed = parseOptionalLocal(draft.resumeLocal, tz);
     if (!parsed.ok) return null;
@@ -314,15 +339,15 @@ export function OnlineOrderingControlPanel({ data }: { data: OnlineOrderingContr
   function handleEnableAllNow() {
     submitControl(
       {
-        allOnline: { disabled: false, resumeAt: null, message: allDraft.message.trim() },
-        delivery: { disabled: false, resumeAt: null, message: savedControl.delivery.message },
-        pickup: { disabled: false, resumeAt: null, message: savedControl.pickup.message },
-        asap: { disabled: false, resumeAt: null, message: savedControl.asap.message },
-        preOrder: { disabled: false, resumeAt: null, message: savedControl.preOrder.message },
+        allOnline: { disabled: false, resumeAt: null, message: '' },
+        delivery: { disabled: false, resumeAt: null, message: '' },
+        pickup: { disabled: false, resumeAt: null, message: '' },
+        asap: { disabled: false, resumeAt: null, message: '' },
+        preOrder: { disabled: false, resumeAt: null, message: '' },
         preOrderMinLimit: savedControl.preOrderMinLimit,
         clearLegacyTillPause: true,
       },
-      'All online ordering channels are now ENABLED live on checkout.'
+      'Current disable period removed. All online ordering channels are back to normal.'
     );
   }
 
@@ -475,6 +500,15 @@ export function OnlineOrderingControlPanel({ data }: { data: OnlineOrderingContr
     resolved.asapDisabled ||
     resolved.preOrderDisabled ||
     resolved.legacyTillAsapPaused;
+
+  const hasAnyStoredDisableData =
+    ruleHasStoredData(savedControl.allOnline) ||
+    ruleHasStoredData(savedControl.delivery) ||
+    ruleHasStoredData(savedControl.pickup) ||
+    ruleHasStoredData(savedControl.asap) ||
+    ruleHasStoredData(savedControl.preOrder) ||
+    Boolean(allDraft.resumeLocal || allDraft.message.trim()) ||
+    legacyPaused;
 
   const summaryItems = [
     {
@@ -795,16 +829,29 @@ export function OnlineOrderingControlPanel({ data }: { data: OnlineOrderingContr
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border-warm pt-4">
-          {anyRestrictionActive && (
+          {(anyRestrictionActive || hasAnyStoredDisableData) && (
             <button
               type="button"
               data-testid="collective-enable-all-btn"
               disabled={isPending}
               onClick={handleEnableAllNow}
-              className="inline-flex items-center gap-2 rounded-xl bg-herb px-5 py-2.5 text-sm font-bold text-cream shadow-sm hover:brightness-110 disabled:opacity-60 cursor-pointer"
+              className={cn(
+                'inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold shadow-sm disabled:opacity-60 cursor-pointer',
+                anyRestrictionActive
+                  ? 'bg-herb text-cream hover:brightness-110'
+                  : 'border border-border-warm bg-white text-smoke hover:border-chilli hover:text-chilli'
+              )}
             >
-              <PlayCircle className="h-4 w-4" />
-              {isPending ? 'Updating…' : 'Enable All Online Ordering Now'}
+              {anyRestrictionActive ? (
+                <PlayCircle className="h-4 w-4" />
+              ) : (
+                <Trash2 className="h-4 w-4" />
+              )}
+              {isPending
+                ? 'Updating…'
+                : anyRestrictionActive
+                  ? 'Remove Current Disable Period & Enable All'
+                  : 'Clear Previous Disable Data'}
             </button>
           )}
 
@@ -863,7 +910,10 @@ export function OnlineOrderingControlPanel({ data }: { data: OnlineOrderingContr
             const draft = channelDrafts[key];
             const status = resolved.rules[key];
             const effectivelyDisabledByMaster = resolved.masterDisabled;
-            const showEnableNow = status.disabled || (key === 'asap' && resolved.legacyTillAsapPaused);
+            const showEnableNow =
+              status.disabled ||
+              ruleHasStoredData(savedControl[key]) ||
+              (key === 'asap' && resolved.legacyTillAsapPaused);
 
             return (
               <div
@@ -1029,7 +1079,7 @@ export function OnlineOrderingControlPanel({ data }: { data: OnlineOrderingContr
                       className="inline-flex items-center gap-1.5 rounded-xl bg-herb px-3.5 py-2 text-xs font-bold text-cream hover:brightness-110 disabled:opacity-60 cursor-pointer"
                     >
                       <PlayCircle className="h-3.5 w-3.5" />
-                      Enable Now
+                      {status.disabled ? 'Remove Period & Enable' : 'Clear Saved Data'}
                     </button>
                   )}
                   <button

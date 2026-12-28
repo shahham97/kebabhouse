@@ -40,8 +40,9 @@ export interface ResolvedRuleStatus {
   configuredDisabled: boolean;
   /** True when configuredDisabled was true, resumeAt was reached, and rule auto-resumed. */
   autoResumed: boolean;
-  /** Effective scheduled resume time ISO string when disabled, or original when autoResumed. */
+  /** Effective scheduled resume time ISO string when disabled (null when auto-resumed). */
   resumeAt: string | null;
+  /** Notice message while actively disabled (empty when auto-resumed/enabled). */
   message: string;
 }
 
@@ -198,8 +199,8 @@ function resolveRule(rule: OrderingToggleRule, nowMs: number): ResolvedRuleStatu
       disabled: false,
       configuredDisabled: true,
       autoResumed: true,
-      resumeAt: resumeIso,
-      message: rule.message,
+      resumeAt: null,
+      message: '',
     };
   }
 
@@ -208,7 +209,88 @@ function resolveRule(rule: OrderingToggleRule, nowMs: number): ResolvedRuleStatu
     configuredDisabled: rule.disabled,
     autoResumed: false,
     resumeAt: rule.disabled ? resumeIso : null,
-    message: rule.message,
+    message: rule.disabled ? rule.message : '',
+  };
+}
+
+/**
+ * Returns true if a rule still has an active flag, scheduled resume timestamp,
+ * or saved closure message attached to it.
+ */
+export function ruleHasStoredData(rule: OrderingToggleRule): boolean {
+  return Boolean(rule.disabled || rule.resumeAt || rule.message.trim());
+}
+
+/**
+ * Clears expired auto-resumed disable periods and expired/auto-lifted pre-order
+ * lower limits so stale dates and notice messages are permanently removed from storage.
+ */
+export function pruneExpiredOnlineOrderingControl(
+  config: OnlineOrderingControlConfig,
+  now: Date = new Date()
+): { control: OnlineOrderingControlConfig; changed: boolean } {
+  const nowMs = now.getTime();
+  let changed = false;
+
+  const pruneRule = (rule: OrderingToggleRule): OrderingToggleRule => {
+    const resumeIso = normalizeIsoTimestamp(rule.resumeAt);
+    const resumeMs = resumeIso ? new Date(resumeIso).getTime() : null;
+    const isExpired = rule.disabled && resumeMs !== null && nowMs >= resumeMs;
+    const hasOrphanData = !rule.disabled && (Boolean(rule.resumeAt) || Boolean(rule.message.trim()));
+    if (isExpired || hasOrphanData) {
+      changed = true;
+      return { ...DEFAULT_ORDERING_TOGGLE_RULE };
+    }
+    return rule;
+  };
+
+  const allOnline = pruneRule(config.allOnline);
+  const delivery = pruneRule(config.delivery);
+  const pickup = pruneRule(config.pickup);
+  const asap = pruneRule(config.asap);
+  const preOrder = pruneRule(config.preOrder);
+
+  let preOrderMinLimit = config.preOrderMinLimit;
+  const minIso = normalizeIsoTimestamp(preOrderMinLimit.minDateTime);
+  const autoLiftIso = normalizeIsoTimestamp(preOrderMinLimit.autoDisableAt);
+  const minMs = minIso ? new Date(minIso).getTime() : null;
+  const autoLiftMs = autoLiftIso ? new Date(autoLiftIso).getTime() : null;
+  const limitAutoLifted =
+    preOrderMinLimit.enabled && autoLiftMs !== null && nowMs >= autoLiftMs;
+  const limitExpired =
+    preOrderMinLimit.enabled && !limitAutoLifted && minMs !== null && nowMs >= minMs;
+  const limitHasOrphanData =
+    !preOrderMinLimit.enabled &&
+    (Boolean(preOrderMinLimit.minDateTime) ||
+      Boolean(preOrderMinLimit.autoDisableAt) ||
+      Boolean(preOrderMinLimit.message.trim()));
+
+  if (limitAutoLifted || limitExpired || limitHasOrphanData) {
+    changed = true;
+    preOrderMinLimit = {
+      enabled: false,
+      minDateTime: null,
+      autoDisableAt: null,
+      message: '',
+    };
+  }
+
+  if (!changed) {
+    return { control: config, changed: false };
+  }
+
+  return {
+    changed: true,
+    control: {
+      allOnline,
+      delivery,
+      pickup,
+      asap,
+      preOrder,
+      preOrderMinLimit,
+      updatedAt: now.toISOString(),
+      updatedBy: 'Auto-Resume',
+    },
   };
 }
 

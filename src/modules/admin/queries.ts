@@ -5,8 +5,9 @@ import {
   isCashToCollectOrder,
 } from '@/modules/orders/payment-helpers';
 import { CACHE_TAGS, withMemoryCache } from '@/lib/cache';
+import { pruneExpiredOnlineOrderingControl } from '@/lib/online-ordering';
 import { getMaskedPaymentSettings } from '@/lib/secrets';
-import { parseStoreFeatureConfig } from '@/lib/store-config';
+import { mergeStoreFeatureConfig, parseStoreFeatureConfig } from '@/lib/store-config';
 import { db } from '@/lib/db';
 import { requireStaff, type StaffActor } from '@/lib/auth';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
@@ -1583,19 +1584,55 @@ export async function getOnlineOrderingControlData(storeId: string) {
     },
   });
 
+  const now = new Date();
   const featureConfig = parseStoreFeatureConfig(store.brandingJson);
+  const { control: prunedControl, changed: controlChanged } = pruneExpiredOnlineOrderingControl(
+    featureConfig.onlineOrderingControl,
+    now
+  );
+  const legacyExpired = Boolean(
+    store.onlinePaused && store.pauseResumeAt && store.pauseResumeAt.getTime() <= now.getTime()
+  );
+
+  let effectiveOnlinePaused = store.onlinePaused;
+  let effectivePauseMessage = store.pauseMessage ?? null;
+  let effectivePauseResumeAt = store.pauseResumeAt ? store.pauseResumeAt.toISOString() : null;
+
+  if (controlChanged || legacyExpired) {
+    const nextBranding = controlChanged
+      ? mergeStoreFeatureConfig(store.brandingJson, { onlineOrderingControl: prunedControl })
+      : store.brandingJson;
+
+    await db.store
+      .update({
+        where: { id: store.id },
+        data: {
+          ...(controlChanged ? { brandingJson: nextBranding as object } : {}),
+          ...(legacyExpired
+            ? { onlinePaused: false, pauseMessage: null, pauseResumeAt: null }
+            : {}),
+        },
+      })
+      .catch(() => {});
+
+    if (legacyExpired) {
+      effectiveOnlinePaused = false;
+      effectivePauseMessage = null;
+      effectivePauseResumeAt = null;
+    }
+  }
 
   return {
     store: {
       id: store.id,
       name: store.name,
       timezone: store.timezone,
-      onlinePaused: store.onlinePaused,
-      pauseMessage: store.pauseMessage ?? null,
-      pauseResumeAt: store.pauseResumeAt ? store.pauseResumeAt.toISOString() : null,
+      onlinePaused: effectiveOnlinePaused,
+      pauseMessage: effectivePauseMessage,
+      pauseResumeAt: effectivePauseResumeAt,
     },
-    control: featureConfig.onlineOrderingControl,
-    serverNowIso: new Date().toISOString(),
+    control: prunedControl,
+    serverNowIso: now.toISOString(),
   };
 }
 

@@ -1492,11 +1492,18 @@ export const updateOnlineOrderingControlAction = defineAction({
       select: { id: true, brandingJson: true },
     });
 
-    const normalizeRule = (rule: { disabled: boolean; resumeAt: string | null; message: string }) => ({
-      disabled: rule.disabled,
-      resumeAt: rule.disabled ? rule.resumeAt : null,
-      message: rule.message,
-    });
+    const normalizeRule = (rule: { disabled: boolean; resumeAt: string | null; message: string }) =>
+      rule.disabled
+        ? {
+            disabled: true,
+            resumeAt: rule.resumeAt,
+            message: rule.message,
+          }
+        : {
+            disabled: false,
+            resumeAt: null,
+            message: '',
+          };
 
     const nextControl: OnlineOrderingControlConfig = {
       allOnline: normalizeRule(input.allOnline),
@@ -1504,14 +1511,19 @@ export const updateOnlineOrderingControlAction = defineAction({
       pickup: normalizeRule(input.pickup),
       asap: normalizeRule(input.asap),
       preOrder: normalizeRule(input.preOrder),
-      preOrderMinLimit: {
-        enabled: input.preOrderMinLimit.enabled,
-        minDateTime: input.preOrderMinLimit.minDateTime,
-        autoDisableAt: input.preOrderMinLimit.enabled
-          ? input.preOrderMinLimit.autoDisableAt
-          : null,
-        message: input.preOrderMinLimit.message,
-      },
+      preOrderMinLimit: input.preOrderMinLimit.enabled
+        ? {
+            enabled: true,
+            minDateTime: input.preOrderMinLimit.minDateTime,
+            autoDisableAt: input.preOrderMinLimit.autoDisableAt,
+            message: input.preOrderMinLimit.message,
+          }
+        : {
+            enabled: false,
+            minDateTime: null,
+            autoDisableAt: null,
+            message: '',
+          },
       updatedAt: new Date().toISOString(),
       updatedBy: staff.name,
     };
