@@ -86,7 +86,9 @@ async function main() {
   });
 
   let attachedCount = 0;
+  let removedCount = 0;
   const attachedNames: string[] = [];
+  const removedNames: string[] = [];
 
   for (const product of products) {
     const match = shouldAttachSpiceLevelModifier({
@@ -94,11 +96,26 @@ async function main() {
       slug: product.slug,
       categorySlug: product.category.slug,
     });
-    if (!match) continue;
-
     const already = product.modifierGroups.find(
       (pmg) => pmg.modifierGroupId === spiceGroup.id
     );
+
+    if (!match) {
+      if (already) {
+        await db.productModifierGroup.delete({
+          where: {
+            productId_modifierGroupId: {
+              productId: product.id,
+              modifierGroupId: spiceGroup.id,
+            },
+          },
+        });
+        removedCount += 1;
+        removedNames.push(`${product.category.name}: ${product.name}`);
+      }
+      continue;
+    }
+
     const maxSort = product.modifierGroups.reduce(
       (max, pmg) => Math.max(max, pmg.sortOrder),
       -1
@@ -129,7 +146,7 @@ async function main() {
   console.log(
     `✅ Spice Level modifier group ("${SPICE_LEVEL_GROUP_NAME}") ensured with ${SPICE_LEVEL_OPTIONS.length} options.`
   );
-  console.log(`✅ Attached to ${attachedCount} new products.`);
+  console.log(`✅ Attached to ${attachedCount} new products; removed from ${removedCount} excluded products.`);
   for (const line of attachedNames.slice(0, 40)) {
     console.log(`   - ${line}`);
   }

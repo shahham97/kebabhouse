@@ -94,7 +94,7 @@ const MENU_DATA: CategorySeed[] = [
         imageUrl: '/images/kebab-wrap.jpg',
         tags: ['halal', 'veg'],
         isMultiVariant: false,
-        variants: single(15, 7),
+        variants: single(16, 7),
         modifierGroupNames: ['Choice of Salads', 'Choice of Sauces (Max 3)', 'Make It a Meal'],
       },
       {
@@ -104,7 +104,7 @@ const MENU_DATA: CategorySeed[] = [
         imageUrl: '/images/kebab-wrap.jpg',
         tags: ['halal', 'veg'],
         isMultiVariant: false,
-        variants: single(15, 7),
+        variants: single(16, 7),
         modifierGroupNames: ['Choice of Salads', 'Choice of Sauces (Max 3)', 'Make It a Meal'],
       },
     ],

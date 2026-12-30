@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { hashToken } from '@/lib/auth';
 import {
   partitionOrdersForTvBoard,
+  partitionOrdersForTwoColumnTvBoard,
   TV_BOARD_ACTIVE_STATUSES,
   type TvBoardData,
   type TvOrderDTO,
@@ -117,6 +118,8 @@ export async function getTvBoardSnapshot(
         number: true,
         channel: true,
         fulfilment: true,
+        timing: true,
+        scheduledFor: true,
         tableNumber: true,
         customerName: true,
         status: true,
@@ -157,6 +160,8 @@ export async function getTvBoardSnapshot(
     number: o.number,
     channel: o.channel,
     fulfilment: o.fulfilment,
+    timing: o.timing,
+    scheduledFor: o.scheduledFor ? o.scheduledFor.toISOString() : null,
     tableNumber: o.tableNumber,
     customerName: o.customerName,
     status: o.status,
@@ -181,11 +186,17 @@ export async function getTvBoardSnapshot(
   }));
 
   const columns = partitionOrdersForTvBoard(dtos);
+  const stages = partitionOrdersForTwoColumnTvBoard(dtos);
   const counts = {
     DINE_IN: columns.DINE_IN.length,
     ONLINE: columns.ONLINE.length,
     PICKUP: columns.PICKUP.length,
     EXTERNAL: columns.EXTERNAL.length,
+    total: dtos.length,
+  };
+  const stageCounts = {
+    IN_KITCHEN: stages.IN_KITCHEN.length,
+    READY: stages.READY.length,
     total: dtos.length,
   };
 
@@ -196,7 +207,7 @@ export async function getTvBoardSnapshot(
         storeId: store.id,
         storeName: store.name,
         deviceName,
-        columns,
+        stages,
       })
     )
     .digest('hex')
@@ -208,6 +219,8 @@ export async function getTvBoardSnapshot(
     generatedAt: new Date().toISOString(),
     columns,
     counts,
+    stages,
+    stageCounts,
   };
 
   return { hash, data };

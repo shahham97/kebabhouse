@@ -6,6 +6,7 @@ import {
 } from '@/lib/time';
 import {
   DEFAULT_ONLINE_ORDERING_CONTROL,
+  isWithinDeliveryWindow,
   parseOnlineOrderingControl,
   pruneExpiredOnlineOrderingControl,
   resolveOnlineOrderingState,
@@ -385,5 +386,29 @@ describe('validateWebOrderAgainstOrderingState', () => {
         tz
       )
     ).toEqual({ ok: true });
+  });
+});
+
+describe('isWithinDeliveryWindow (5:00 PM – 9:00 PM only)', () => {
+  const tz = 'Australia/Sydney';
+
+  it('allows delivery between 5:00 PM and 8:59 PM local time', () => {
+    const at5pm = parseDateTimeLocalInTz('2026-12-25T17:00', tz)!;
+    const at730pm = parseDateTimeLocalInTz('2026-12-25T19:30', tz)!;
+    const at859pm = parseDateTimeLocalInTz('2026-12-25T20:59', tz)!;
+    expect(isWithinDeliveryWindow(at5pm, tz)).toBe(true);
+    expect(isWithinDeliveryWindow(at730pm, tz)).toBe(true);
+    expect(isWithinDeliveryWindow(at859pm, tz)).toBe(true);
+  });
+
+  it('blocks delivery outside 5:00 PM – 9:00 PM local time', () => {
+    const at10am = parseDateTimeLocalInTz('2026-12-25T10:00', tz)!;
+    const at459pm = parseDateTimeLocalInTz('2026-12-25T16:59', tz)!;
+    const at9pm = parseDateTimeLocalInTz('2026-12-25T21:00', tz)!;
+    const at11pm = parseDateTimeLocalInTz('2026-12-25T23:00', tz)!;
+    expect(isWithinDeliveryWindow(at10am, tz)).toBe(false);
+    expect(isWithinDeliveryWindow(at459pm, tz)).toBe(false);
+    expect(isWithinDeliveryWindow(at9pm, tz)).toBe(false);
+    expect(isWithinDeliveryWindow(at11pm, tz)).toBe(false);
   });
 });

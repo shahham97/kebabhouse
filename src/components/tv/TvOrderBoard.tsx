@@ -9,14 +9,24 @@ import {
   ChevronRight,
   Maximize2,
   Minimize2,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from 'lucide-react';
+import {
+  isStaffAlertMuted,
+  playIncomingOrderAlertSound,
+  primeAudioContext,
+  setStaffAlertMuted,
+} from '@/lib/sound-engine';
 import { msUntilStoreHour } from '@/lib/time';
 import {
+  classifyOrderColumn,
   getExternalPlatformBrand,
+  partitionOrdersForTwoColumnTvBoard,
   type TvBoardData,
-  type TvColumnKey,
   type TvOrderDTO,
+  type TvStageKey,
 } from '@/modules/tv/board-helpers';
 
 interface TvOrderBoardProps {
@@ -26,7 +36,7 @@ interface TvOrderBoardProps {
 }
 
 interface ColumnConfig {
-  key: TvColumnKey;
+  key: TvStageKey;
   title: string;
   topBarClass: string;
   headerWashClass: string;
@@ -34,28 +44,16 @@ interface ColumnConfig {
 
 const COLUMNS: ColumnConfig[] = [
   {
-    key: 'DINE_IN',
-    title: 'DINE-IN',
+    key: 'IN_KITCHEN',
+    title: 'IN KITCHEN',
     topBarClass: 'bg-saffron',
     headerWashClass: 'bg-amber-50/55',
   },
   {
-    key: 'ONLINE',
-    title: 'ONLINE',
-    topBarClass: 'bg-sky-500',
-    headerWashClass: 'bg-sky-50/60',
-  },
-  {
-    key: 'PICKUP',
-    title: 'PICKUP',
-    topBarClass: 'bg-ember',
-    headerWashClass: 'bg-orange-50/60',
-  },
-  {
-    key: 'EXTERNAL',
-    title: 'UBER EATS & DOORDASH',
-    topBarClass: 'bg-gradient-to-r from-[#06C167] from-50% to-[#FF3008] to-50%',
-    headerWashClass: 'bg-emerald-50/45',
+    key: 'READY',
+    title: 'READY',
+    topBarClass: 'bg-herb',
+    headerWashClass: 'bg-emerald-50/60',
   },
 ];
 
@@ -63,8 +61,8 @@ const SSE_HEARTBEAT_TIMEOUT_MS = 45_000;
 const SNAPSHOT_POLL_INTERVAL_MS = 8_000;
 const FAILURE_RELOAD_THRESHOLD_MS = 120_000;
 const AUTO_ROTATE_INTERVAL_MS = 5_000;
-const READY_CARD_HEIGHT_PX = 94;
-const PREP_CARD_HEIGHT_PX = 68;
+const READY_CARD_HEIGHT_PX = 104;
+const PREP_CARD_HEIGHT_PX = 96;
 const CARD_GAP_PX = 10;
 const BODY_PADDING_Y_PX = 24;
 
@@ -182,19 +180,56 @@ function PartnerMiniBadge({ order }: { order: TvOrderDTO }) {
   );
 }
 
+function getFulfilmentTag(order: TvOrderDTO): { label: string; className: string } {
+  const fulfilment = (order.fulfilment || '').toUpperCase();
+  if (fulfilment === 'DELIVERY') {
+    return { label: 'DELIVERY', className: 'bg-sky-600 text-white' };
+  }
+  if (fulfilment === 'DINE_IN') {
+    return { label: 'DINE-IN', className: 'bg-amber-500 text-char' };
+  }
+  return { label: 'PICKUP', className: 'bg-ember text-white' };
+}
+
+function getTimingTag(order: TvOrderDTO, timeZone: string): { label: string; className: string } {
+  const timing = (order.timing || 'ASAP').toUpperCase();
+  if (timing === 'SCHEDULED') {
+    let timePart = '';
+    if (order.scheduledFor) {
+      const ms = new Date(order.scheduledFor).getTime();
+      if (!Number.isNaN(ms)) {
+        timePart = ` · ${formatClock(ms, timeZone)}`;
+      }
+    }
+    return {
+      label: `PRE-ORDER${timePart}`,
+      className: 'bg-purple-700 text-white',
+    };
+  }
+  return {
+    label: 'ASAP',
+    className: 'bg-char/10 text-char ring-1 ring-char/15',
+  };
+}
+
 function KfcStyleOrderCard({
   order,
-  columnKey,
+  stageKey,
+  timeZone,
 }: {
   order: TvOrderDTO;
-  columnKey: TvColumnKey;
+  stageKey: TvStageKey;
+  timeZone: string;
 }) {
-  const isReady = order.status === 'READY';
+  const isReady = stageKey === 'READY' || order.status === 'READY';
+  const columnKey = classifyOrderColumn(order);
   const orderNumberLabel =
     columnKey === 'EXTERNAL' && order.externalDisplayId
       ? order.externalDisplayId
       : order.number;
   const orderNameLabel = order.customerName?.trim() || 'Walk-in';
+  const fulfilmentTag = getFulfilmentTag(order);
+  const timingTag = getTimingTag(order, timeZone);
 
   if (isReady) {
     return (
@@ -203,12 +238,10 @@ function KfcStyleOrderCard({
         data-order-number={order.number}
         data-order-status={order.status}
         style={{ height: `${READY_CARD_HEIGHT_PX}px` }}
-        className="flex shrink-0 flex-col justify-center overflow-hidden rounded-xl border border-border-warm border-l-[5px] border-l-herb bg-white px-4 shadow-[0_2px_10px_rgba(28,20,18,0.05)] transition-all"
+        className="flex shrink-0 flex-col justify-center overflow-hidden rounded-xl border border-border-warm border-l-[6px] border-l-herb bg-white px-4 shadow-[0_2px_10px_rgba(28,20,18,0.05)] transition-all"
       >
-        {/* Badges row */}
-        <div className="flex items-center gap-1.5">
-          {columnKey === 'EXTERNAL' && <PartnerMiniBadge order={order} />}
-
+        {/* Tags row */}
+        <div className="flex flex-wrap items-center gap-1.5">
           <span
             data-testid="tv-order-status-pill"
             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-herb px-2.5 py-0.5 font-mono text-[11px] font-extrabold tracking-wider text-white uppercase"
@@ -217,28 +250,44 @@ function KfcStyleOrderCard({
             READY
           </span>
 
-          {columnKey === 'DINE_IN' && order.tableNumber && (
+          <span
+            data-testid="tv-order-fulfilment-tag"
+            className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 font-mono text-[10px] font-extrabold tracking-wider uppercase ${fulfilmentTag.className}`}
+          >
+            {fulfilmentTag.label}
+          </span>
+
+          <span
+            data-testid="tv-order-timing-tag"
+            className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 font-mono text-[10px] font-extrabold tracking-wider uppercase ${timingTag.className}`}
+          >
+            {timingTag.label}
+          </span>
+
+          {columnKey === 'EXTERNAL' && <PartnerMiniBadge order={order} />}
+
+          {order.tableNumber && (
             <span className="inline-flex shrink-0 items-center rounded-full bg-cream-deep px-2 py-0.5 font-mono text-[10px] font-extrabold text-char uppercase">
               T{order.tableNumber}
             </span>
           )}
         </div>
 
-        {/* Giant condensed Order Number */}
-        <p
-          data-testid="tv-order-number"
-          className="mt-1.5 truncate font-display text-[30px] leading-none font-black tracking-tight text-char tabular-nums"
-        >
-          {orderNumberLabel}
-        </p>
-
-        {/* Customer Name */}
-        <p
-          data-testid="tv-order-name"
-          className="mt-1 truncate text-sm leading-none font-medium text-smoke"
-        >
-          {orderNameLabel}
-        </p>
+        {/* Order Number + Customer Name */}
+        <div className="mt-2 flex items-baseline gap-3 overflow-hidden">
+          <p
+            data-testid="tv-order-number"
+            className="shrink-0 font-display text-[32px] leading-none font-black tracking-tight text-char tabular-nums"
+          >
+            {orderNumberLabel}
+          </p>
+          <p
+            data-testid="tv-order-name"
+            className="truncate text-base leading-none font-semibold text-smoke"
+          >
+            {orderNameLabel}
+          </p>
+        </div>
       </article>
     );
   }
@@ -251,12 +300,10 @@ function KfcStyleOrderCard({
       data-order-number={order.number}
       data-order-status={order.status}
       style={{ height: `${PREP_CARD_HEIGHT_PX}px` }}
-      className="flex shrink-0 flex-col justify-center overflow-hidden rounded-xl border border-border-warm bg-white px-3.5 shadow-[0_1px_4px_rgba(28,20,18,0.04)] transition-all"
+      className="flex shrink-0 flex-col justify-center overflow-hidden rounded-xl border border-border-warm border-l-[6px] border-l-saffron bg-white px-4 shadow-[0_1px_6px_rgba(28,20,18,0.04)] transition-all"
     >
-      {/* Top badge row */}
-      <div className="flex items-center gap-1.5">
-        {columnKey === 'EXTERNAL' && <PartnerMiniBadge order={order} />}
-
+      {/* Tags row */}
+      <div className="flex flex-wrap items-center gap-1.5">
         <span
           data-testid="tv-order-status-pill"
           className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 font-mono text-[10px] font-extrabold tracking-wider uppercase ${prep.pillClass}`}
@@ -264,24 +311,40 @@ function KfcStyleOrderCard({
           {prep.label}
         </span>
 
-        {columnKey === 'DINE_IN' && order.tableNumber && (
+        <span
+          data-testid="tv-order-fulfilment-tag"
+          className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 font-mono text-[10px] font-extrabold tracking-wider uppercase ${fulfilmentTag.className}`}
+        >
+          {fulfilmentTag.label}
+        </span>
+
+        <span
+          data-testid="tv-order-timing-tag"
+          className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 font-mono text-[10px] font-extrabold tracking-wider uppercase ${timingTag.className}`}
+        >
+          {timingTag.label}
+        </span>
+
+        {columnKey === 'EXTERNAL' && <PartnerMiniBadge order={order} />}
+
+        {order.tableNumber && (
           <span className="inline-flex shrink-0 items-center rounded-full bg-cream-deep px-2 py-0.5 font-mono text-[10px] font-extrabold text-char uppercase">
             T{order.tableNumber}
           </span>
         )}
       </div>
 
-      {/* Inline Order Number + Customer Name */}
-      <div className="mt-1.5 flex items-baseline gap-2 overflow-hidden">
+      {/* Order Number + Customer Name */}
+      <div className="mt-2 flex items-baseline gap-3 overflow-hidden">
         <span
           data-testid="tv-order-number"
-          className="shrink-0 font-display text-[22px] leading-none font-black tracking-tight text-char tabular-nums"
+          className="shrink-0 font-display text-[28px] leading-none font-black tracking-tight text-char tabular-nums"
         >
           {orderNumberLabel}
         </span>
         <span
           data-testid="tv-order-name"
-          className="truncate text-sm leading-none font-medium text-smoke"
+          className="truncate text-base leading-none font-semibold text-smoke"
         >
           {orderNameLabel}
         </span>
@@ -293,9 +356,11 @@ function KfcStyleOrderCard({
 function TvOrderColumn({
   col,
   orders,
+  timeZone,
 }: {
   col: ColumnConfig;
   orders: TvOrderDTO[];
+  timeZone: string;
 }) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [bodyHeight, setBodyHeight] = useState<number>(760);
@@ -429,7 +494,8 @@ function TvOrderColumn({
             <KfcStyleOrderCard
               key={order.id}
               order={order}
-              columnKey={col.key}
+              stageKey={col.key}
+              timeZone={timeZone}
             />
           ))
         )}
@@ -448,11 +514,29 @@ export function TvOrderBoard({
   const [sseConnected, setSseConnected] = useState<boolean>(false);
   const [pollFailing, setPollFailing] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [muted, setMuted] = useState<boolean>(false);
 
   const hashRef = useRef<string>(initialHash);
   const inFlightRef = useRef<boolean>(false);
   const firstFailureAtRef = useRef<number | null>(null);
   const lastSseActivityRef = useRef<number>(Date.now());
+  const seenOrderIdsRef = useRef<Set<string>>(
+    new Set(
+      [
+        ...(initialData.stages?.IN_KITCHEN ?? []),
+        ...(initialData.stages?.READY ?? []),
+        ...(initialData.columns?.DINE_IN ?? []),
+        ...(initialData.columns?.ONLINE ?? []),
+        ...(initialData.columns?.PICKUP ?? []),
+        ...(initialData.columns?.EXTERNAL ?? []),
+      ].map((o) => o.id)
+    )
+  );
+
+  useEffect(() => {
+    primeAudioContext();
+    setMuted(isStaffAlertMuted());
+  }, []);
 
   // Live clock tick every 1 second
   useEffect(() => {
@@ -492,8 +576,30 @@ export function TvOrderBoard({
       setPollFailing(false);
 
       if (json.hash !== hashRef.current) {
+        const nextStages =
+          json.data.stages ??
+          partitionOrdersForTwoColumnTvBoard([
+            ...json.data.columns.DINE_IN,
+            ...json.data.columns.ONLINE,
+            ...json.data.columns.PICKUP,
+            ...json.data.columns.EXTERNAL,
+          ]);
+        const incomingIds = [
+          ...nextStages.IN_KITCHEN.map((o) => o.id),
+          ...nextStages.READY.map((o) => o.id),
+        ];
+        const hasNewOrder = incomingIds.some((id) => !seenOrderIdsRef.current.has(id));
+        for (const id of incomingIds) {
+          seenOrderIdsRef.current.add(id);
+        }
+        if (seenOrderIdsRef.current.size > 500) {
+          seenOrderIdsRef.current = new Set(incomingIds);
+        }
         hashRef.current = json.hash;
         setData(json.data);
+        if (hasNewOrder) {
+          playIncomingOrderAlertSound();
+        }
       }
     } catch {
       const now = Date.now();
@@ -545,8 +651,21 @@ export function TvOrderBoard({
         setSseConnected(true);
       };
 
-      const onOrderEvent = () => {
+      const onOrderEvent = (evt: Event) => {
         markAlive();
+        if (evt.type === 'order.created') {
+          try {
+            const msg = evt as MessageEvent<string>;
+            const parsed = JSON.parse(msg.data) as { payload?: { orderId?: string } };
+            const oid = parsed?.payload?.orderId;
+            if (!oid || !seenOrderIdsRef.current.has(oid)) {
+              if (oid) seenOrderIdsRef.current.add(oid);
+              playIncomingOrderAlertSound();
+            }
+          } catch {
+            // Snapshot diff will still ring if malformed
+          }
+        }
         void fetchSnapshot();
       };
 
@@ -652,6 +771,27 @@ export function TvOrderBoard({
     }
   };
 
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setStaffAlertMuted(next);
+    if (!next) {
+      playIncomingOrderAlertSound(true);
+    }
+  };
+
+  const stages = useMemo(
+    () =>
+      data.stages ??
+      partitionOrdersForTwoColumnTvBoard([
+        ...data.columns.DINE_IN,
+        ...data.columns.ONLINE,
+        ...data.columns.PICKUP,
+        ...data.columns.EXTERNAL,
+      ]),
+    [data]
+  );
+
   const isReconnecting = pollFailing || !sseConnected;
 
   return (
@@ -662,15 +802,15 @@ export function TvOrderBoard({
       {/* Iconic Bold Ember Red QSR Top Bar with Saffron Gold Bottom Stripe */}
       <header className="flex shrink-0 items-center justify-between gap-4 border-b-[5px] border-saffron bg-ember px-5 py-3 text-white shadow-md lg:px-8">
         <div className="flex items-center gap-4">
-          <div className="flex items-center justify-center rounded-2xl bg-char/25 px-2.5 py-1 ring-1 ring-white/20">
+          <div className="flex items-center justify-center overflow-visible">
             <BrandLogoAnimated
               src="/images/logo-transparent.png"
               alt={`${data.store.name} logo`}
-              width={86}
-              height={56}
-              sizes="86px"
+              width={96}
+              height={63}
+              sizes="96px"
               priority
-              imgClassName="h-11 w-auto drop-shadow"
+              imgClassName="h-12 sm:h-14 w-auto drop-shadow-sm"
             />
           </div>
           <div>
@@ -704,6 +844,17 @@ export function TvOrderBoard({
             {formatClock(nowMs, data.store.timezone)}
           </span>
 
+          {/* Sound Alert Toggle */}
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={muted ? 'Unmute order ping sound' : 'Mute order ping sound'}
+            title={muted ? 'Unmute order ping sound' : 'Sound on (tap to mute)'}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-black/20 px-2.5 py-2 text-white/90 transition hover:bg-black/35 hover:text-white cursor-pointer"
+          >
+            {muted ? <VolumeX className="h-4 w-4 text-saffron" /> : <Volume2 className="h-4 w-4" />}
+          </button>
+
           {/* Fullscreen Toggle */}
           <button
             type="button"
@@ -731,14 +882,15 @@ export function TvOrderBoard({
         </div>
       )}
 
-      {/* 4-Column Viewport-Locked Responsive Grid */}
+      {/* 2-Column Viewport-Locked Grid: IN KITCHEN | READY */}
       <main className="min-h-0 flex-1 overflow-hidden p-4 lg:p-6">
-        <div className="grid h-full min-h-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4 lg:gap-5">
+        <div className="grid h-full min-h-0 grid-cols-1 gap-4 md:grid-cols-2 lg:gap-6">
           {COLUMNS.map((col) => (
             <TvOrderColumn
               key={col.key}
               col={col}
-              orders={data.columns[col.key]}
+              orders={stages[col.key]}
+              timeZone={data.store.timezone}
             />
           ))}
         </div>

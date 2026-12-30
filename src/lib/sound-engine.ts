@@ -234,8 +234,46 @@ function playBellStrike(ctx: AudioContext, fundamental: number, startTime: numbe
   });
 }
 
+function playCalmPingTone(
+  ctx: AudioContext,
+  fundamental: number,
+  startTime: number,
+  duration: number,
+  gain: number
+): void {
+  // Warm, clear, calm resonant chime (fundamental + soft octave harmonic + delicate shimmer)
+  playAcousticNote(ctx, {
+    freq: fundamental,
+    startTime,
+    duration,
+    gainPeak: gain,
+    attack: 0.008,
+    cutoffStart: 2200,
+    cutoffEnd: 950,
+  });
+  playAcousticNote(ctx, {
+    freq: fundamental * 2,
+    startTime,
+    duration: duration * 0.58,
+    gainPeak: gain * 0.26,
+    attack: 0.006,
+    cutoffStart: 2800,
+    cutoffEnd: 1100,
+  });
+  playAcousticNote(ctx, {
+    freq: fundamental * 3,
+    startTime,
+    duration: duration * 0.28,
+    gainPeak: gain * 0.08,
+    attack: 0.005,
+    cutoffStart: 3200,
+    cutoffEnd: 1200,
+  });
+}
+
 /**
- * Authentic restaurant service-bell double strike for incoming staff orders.
+ * Unique, calm, simple, subtle yet loud-enough-to-notice dual-tone ping
+ * for incoming orders on the TV screen and all logged-in admin/staff screens.
  */
 export function playIncomingOrderAlertSound(force = false): boolean {
   if (!force && isStaffAlertMuted()) return false;
@@ -244,8 +282,11 @@ export function playIncomingOrderAlertSound(force = false): boolean {
 
   try {
     const now = ctx.currentTime;
-    playBellStrike(ctx, 880, now, 0.12);
-    playBellStrike(ctx, 1174.66, now + 0.18, 0.13);
+    // Warm ascending E5 -> B5 open fifth chime with gentle sustain (calm & unmistakable)
+    playCalmPingTone(ctx, 659.25, now, 0.55, 0.24);
+    playCalmPingTone(ctx, 987.77, now + 0.16, 0.72, 0.28);
+    // Subtle closing harmonic whisper so it feels refined and distinct
+    playCalmPingTone(ctx, 1318.51, now + 0.34, 0.55, 0.11);
     return true;
   } catch {
     return false;

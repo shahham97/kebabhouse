@@ -26,6 +26,8 @@ import {
   type MealUpsellPopupConfig,
 } from '@/lib/store-config';
 import {
+  DELIVERY_HOURS_MESSAGE,
+  isWithinDeliveryWindow,
   resolveOnlineOrderingState,
   validateWebOrderAgainstOrderingState,
 } from '@/lib/online-ordering';
@@ -307,6 +309,14 @@ export async function createOrder(input: CreateOrderInput) {
           throw new ValidationError(orderingCheck.message);
         }
         throw new ConflictError(orderingCheck.message);
+      }
+
+      if (input.fulfilment === 'DELIVERY') {
+        const deliveryCheckTime =
+          input.timing === 'SCHEDULED' && parsedScheduled ? parsedScheduled : orderingNow;
+        if (!isWithinDeliveryWindow(deliveryCheckTime, store.timezone)) {
+          throw new ConflictError(DELIVERY_HOURS_MESSAGE);
+        }
       }
     }
 

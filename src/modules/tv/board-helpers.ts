@@ -1,4 +1,5 @@
 export type TvColumnKey = 'DINE_IN' | 'ONLINE' | 'PICKUP' | 'EXTERNAL';
+export type TvStageKey = 'IN_KITCHEN' | 'READY';
 
 export interface TvOrderItemDTO {
   id: string;
@@ -20,6 +21,8 @@ export interface TvOrderDTO {
   number: string;
   channel: string;
   fulfilment: string;
+  timing?: string; // ASAP | SCHEDULED
+  scheduledFor?: string | null;
   tableNumber: string | null;
   customerName: string;
   status: string; // PLACED | IN_KITCHEN | PREPARING | READY
@@ -42,6 +45,8 @@ export interface TvBoardData {
   generatedAt: string;
   columns: Record<TvColumnKey, TvOrderDTO[]>;
   counts: Record<TvColumnKey, number> & { total: number };
+  stages: Record<TvStageKey, TvOrderDTO[]>;
+  stageCounts: Record<TvStageKey, number> & { total: number };
 }
 
 export interface TruncatedOrderItemsResult {
@@ -90,6 +95,25 @@ export function classifyOrderColumn(
   }
 
   return 'ONLINE';
+}
+
+export function classifyOrderStage(status: string): TvStageKey {
+  return (status || '').toUpperCase() === 'READY' ? 'READY' : 'IN_KITCHEN';
+}
+
+export function partitionOrdersForTwoColumnTvBoard(
+  orders: TvOrderDTO[]
+): Record<TvStageKey, TvOrderDTO[]> {
+  const stages: Record<TvStageKey, TvOrderDTO[]> = {
+    IN_KITCHEN: [],
+    READY: [],
+  };
+
+  for (const order of orders) {
+    stages[classifyOrderStage(order.status)].push(order);
+  }
+
+  return stages;
 }
 
 export function partitionOrdersForTvBoard(

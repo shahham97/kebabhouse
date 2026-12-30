@@ -698,7 +698,7 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
             }
           }
 
-          return mapProduct(
+          const mapped = mapProduct(
             {
               ...p,
               variants: prodVariants,
@@ -708,6 +708,17 @@ async function fetchPublicMenu(): Promise<PublicMenuCategory[]> {
             inventoryTrackingEnabled,
             matchedUpsells
           );
+
+          // Hide unavailable / sold-out products and variants from the public website
+          const orderableVariants = mapped.variants.filter((v) => v.isOrderable);
+          if (mapped.soldOut || orderableVariants.length === 0) {
+            return null;
+          }
+
+          return {
+            ...mapped,
+            variants: orderableVariants,
+          };
         })
         .filter((p): p is PublicProduct => p !== null);
 

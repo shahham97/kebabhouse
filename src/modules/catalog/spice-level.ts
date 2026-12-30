@@ -23,6 +23,14 @@ const EXCLUDED_CATEGORY_SLUGS = new Set([
   'sides-entrees',
   'bread-and-kids',
   'banquets',
+  'kebab-rolls',
+  'kebabs',
+  'charcoal-kebabs',
+  'snack-packs',
+  'hsp',
+  'halal-snack-packs',
+  'lunch-boxes',
+  'hot-entrees',
 ]);
 
 const ALWAYS_INCLUDED_CATEGORY_SLUGS = new Set([
@@ -36,27 +44,32 @@ const ALWAYS_INCLUDED_CATEGORY_SLUGS = new Set([
   'charcoal-grill',
   'plates',
   'grill-plates',
-  'kebab-rolls',
-  'kebabs',
-  'charcoal-kebabs',
-  'snack-packs',
-  'hsp',
-  'halal-snack-packs',
+]);
+
+const ALWAYS_INCLUDED_PRODUCT_SLUGS = new Set([
+  'side-mixed-vegetables',
+  'mixed-vegetables',
 ]);
 
 const SPICE_ELIGIBLE_ITEM_RE =
-  /pide|pizza|lahmacun|boneless|grilled[\s-]*veg|lamb|chicken|beef|meat|skewer|cutlet|shank|kebab|salami|camel|borsa/i;
+  /pide|pizza|lahmacun|boneless|grilled[\s-]*veg|mixed[\s-]*veg|lamb|chicken|beef|meat|skewer|cutlet|shank|salami|camel|borsa/i;
 
 /**
  * Pure predicate deciding whether a menu product should carry the "Spice Level"
  * modifier group (Normal / Less Spicy / Spicy / Extra Spicy).
- * Covers all Pides, Pizzas, Boneless Chicken, Grilled Vegetables, and all Meat dishes.
+ * Excludes Kebabs, Snack Packs, Lunch Boxes, Hot Entrees, Drinks, Desserts, Dips,
+ * Bread/Kids, Banquets, and Sides — EXCEPT Mixed Vegetables under Sides.
  */
 export function shouldAttachSpiceLevelModifier(product: {
   name: string;
   slug: string;
   categorySlug: string;
 }): boolean {
+  const slug = product.slug.trim().toLowerCase();
+  const nameLower = product.name.trim().toLowerCase();
+  if (ALWAYS_INCLUDED_PRODUCT_SLUGS.has(slug) || nameLower === 'mixed vegetables') {
+    return true;
+  }
   const catSlug = product.categorySlug.trim().toLowerCase();
   if (EXCLUDED_CATEGORY_SLUGS.has(catSlug)) {
     return false;

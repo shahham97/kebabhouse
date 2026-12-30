@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyOrderColumn,
+  classifyOrderStage,
   getExternalPlatformBrand,
   partitionOrdersForTvBoard,
+  partitionOrdersForTwoColumnTvBoard,
   truncateOrderItems,
   type TvOrderDTO,
   type TvOrderItemDTO,
@@ -147,5 +149,25 @@ describe('TV Board item truncation helper', () => {
     expect(fifteen.visible).toHaveLength(3);
     expect(fifteen.overflowCount).toBe(12);
     expect(fifteen.overflowLabel).toBe('… +12 more items');
+  });
+});
+
+describe('TV Board 2-column stage partitioning (IN KITCHEN | READY)', () => {
+  it('places PLACED, IN_KITCHEN, PREPARING in IN_KITCHEN and READY in READY', () => {
+    const orders: TvOrderDTO[] = [
+      makeOrder({ id: 'o1', status: 'PLACED', fulfilment: 'DELIVERY', timing: 'ASAP' }),
+      makeOrder({ id: 'o2', status: 'IN_KITCHEN', fulfilment: 'PICKUP', timing: 'SCHEDULED' }),
+      makeOrder({ id: 'o3', status: 'PREPARING', fulfilment: 'DINE_IN', tableNumber: '4' }),
+      makeOrder({ id: 'o4', status: 'READY', fulfilment: 'DELIVERY', externalProvider: 'UBER_EATS' }),
+    ];
+
+    expect(classifyOrderStage('PLACED')).toBe('IN_KITCHEN');
+    expect(classifyOrderStage('IN_KITCHEN')).toBe('IN_KITCHEN');
+    expect(classifyOrderStage('PREPARING')).toBe('IN_KITCHEN');
+    expect(classifyOrderStage('READY')).toBe('READY');
+
+    const stages = partitionOrdersForTwoColumnTvBoard(orders);
+    expect(stages.IN_KITCHEN.map((o) => o.id)).toEqual(['o1', 'o2', 'o3']);
+    expect(stages.READY.map((o) => o.id)).toEqual(['o4']);
   });
 });

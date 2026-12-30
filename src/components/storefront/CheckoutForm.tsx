@@ -37,6 +37,9 @@ import { calcCartItemUnitCents, useCart } from './CartProvider';
 import { setActiveSessionOrder } from './FloatingOrderTracker';
 import {
   DEFAULT_ONLINE_ORDERING_CONTROL,
+  DELIVERY_HOURS_LABEL,
+  DELIVERY_HOURS_MESSAGE,
+  isWithinDeliveryWindow,
   resolveOnlineOrderingState,
   validateWebOrderAgainstOrderingState,
   type OnlineOrderingControlConfig,
@@ -474,19 +477,28 @@ export function CheckoutForm({
     }
   }, [orderingState.allOnlineDisabled, orderingState.asapDisabled, orderingState.preOrderDisabled, timing, setTiming]);
 
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const deliveryWindowOpen = isWithinDeliveryWindow(new Date(nowMs), storeTz);
+  const deliveryUnavailable = orderingState.deliveryDisabled || !deliveryWindowOpen;
+
   // If selected fulfilment is disabled, auto-switch to the available fulfilment
   useEffect(() => {
     if (orderingState.allOnlineDisabled) return;
-    if (orderingState.deliveryDisabled && !orderingState.pickupDisabled && fulfilment === 'DELIVERY') {
+    if (deliveryUnavailable && !orderingState.pickupDisabled && fulfilment === 'DELIVERY') {
       setFulfilment('PICKUP');
     } else if (
       orderingState.pickupDisabled &&
-      !orderingState.deliveryDisabled &&
+      !deliveryUnavailable &&
       fulfilment === 'PICKUP'
     ) {
       setFulfilment('DELIVERY');
     }
-  }, [orderingState.allOnlineDisabled, orderingState.deliveryDisabled, orderingState.pickupDisabled, fulfilment, setFulfilment]);
+  }, [orderingState.allOnlineDisabled, deliveryUnavailable, orderingState.pickupDisabled, fulfilment, setFulfilment]);
 
   async function handleApplyCoupon(overrideCode?: string) {
     const code = (overrideCode ?? couponInput).trim();
@@ -1060,7 +1072,7 @@ export function CheckoutForm({
                 1. Fulfilment &amp; Timing
               </h2>
 
-              {(orderingState.pickupDisabled || orderingState.deliveryDisabled) && (
+              {(orderingState.pickupDisabled || deliveryUnavailable) && (
                 <p
                   data-testid="checkout-fulfilment-notice"
                   className="rounded-xl border border-saffron/50 bg-saffron/15 px-3.5 py-2.5 text-xs font-semibold text-char"
@@ -1068,8 +1080,10 @@ export function CheckoutForm({
                   {orderingState.deliveryDisabled
                     ? orderingState.rules.delivery.message ||
                       'Delivery online ordering is temporarily unavailable. Pickup is available.'
-                    : orderingState.rules.pickup.message ||
-                      'Pickup online ordering is temporarily unavailable. Delivery is available.'}
+                    : !deliveryWindowOpen
+                      ? DELIVERY_HOURS_MESSAGE
+                      : orderingState.rules.pickup.message ||
+                        'Pickup online ordering is temporarily unavailable. Delivery is available.'}
                   {orderingState.deliveryDisabled && orderingState.rules.delivery.resumeAt
                     ? ` Expected back: ${formatStoreDateTime(orderingState.rules.delivery.resumeAt, storeTz)}.`
                     : orderingState.pickupDisabled && orderingState.rules.pickup.resumeAt
@@ -1097,7 +1111,7 @@ export function CheckoutForm({
                 </button>
                 <button
                   type="button"
-                  disabled={orderingState.deliveryDisabled}
+                  disabled={deliveryUnavailable}
                   onClick={() => setFulfilment('DELIVERY')}
                   className={cn(
                     'flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
@@ -1108,7 +1122,11 @@ export function CheckoutForm({
                 >
                   <Truck className="h-4 w-4 shrink-0" />
                   <span className="whitespace-nowrap">
-                    Delivery {orderingState.deliveryDisabled ? '(Unavailable)' : ''}
+                    {orderingState.deliveryDisabled
+                      ? 'Delivery (Unavailable)'
+                      : !deliveryWindowOpen
+                        ? `Delivery (${DELIVERY_HOURS_LABEL})`
+                        : 'Delivery'}
                   </span>
                 </button>
               </div>

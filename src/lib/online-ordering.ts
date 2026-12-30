@@ -1,4 +1,23 @@
-import { DEFAULT_TZ, formatStoreDateTime } from './time';
+import { DEFAULT_TZ, formatDateTimeLocalInTz, formatStoreDateTime } from './time';
+
+export const DELIVERY_WINDOW_START_HOUR = 17; // 5:00 PM
+export const DELIVERY_WINDOW_END_HOUR = 21; // 9:00 PM
+export const DELIVERY_HOURS_LABEL = '5:00 PM – 9:00 PM';
+export const DELIVERY_HOURS_MESSAGE =
+  'Delivery is available from 5:00 PM – 9:00 PM only. Pickup is available during all opening hours.';
+
+/**
+ * Returns true when `date` falls within the daily delivery window
+ * (5:00 PM – 9:00 PM in the store timezone).
+ */
+export function isWithinDeliveryWindow(date: Date = new Date(), tz: string = DEFAULT_TZ): boolean {
+  const local = formatDateTimeLocalInTz(date, tz); // "YYYY-MM-DDTHH:mm"
+  const match = /T(\d{2}):(\d{2})$/.exec(local);
+  if (!match) return false;
+  const hour = Number(match[1]);
+  if (!Number.isFinite(hour)) return false;
+  return hour >= DELIVERY_WINDOW_START_HOUR && hour < DELIVERY_WINDOW_END_HOUR;
+}
 
 export interface OrderingToggleRule {
   disabled: boolean;

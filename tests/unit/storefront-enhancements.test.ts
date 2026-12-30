@@ -201,21 +201,49 @@ describe('spice-level targeting', () => {
     ).toBe(true);
     expect(
       shouldAttachSpiceLevelModifier({
-        name: 'Lamb / Beef Lunch Box',
-        slug: 'lunch-box-lamb-beef',
-        categorySlug: 'lunch-boxes',
-      })
-    ).toBe(true);
-    expect(
-      shouldAttachSpiceLevelModifier({
         name: 'Turkish Sucuk Pide',
         slug: 'turkish-sucuk-pide',
         categorySlug: 'pizza-pide',
       })
     ).toBe(true);
+    expect(
+      shouldAttachSpiceLevelModifier({
+        name: 'Mixed Vegetables',
+        slug: 'side-mixed-vegetables',
+        categorySlug: 'sides',
+      })
+    ).toBe(true);
   });
 
-  it('excludes drinks, desserts, dips, sides, and bread', () => {
+  it('excludes kebabs, snack packs, lunch boxes, hot entrees, drinks, desserts, dips, sides (except mixed veg), and bread', () => {
+    expect(
+      shouldAttachSpiceLevelModifier({
+        name: 'Chicken Kebab Roll',
+        slug: 'chicken-kebab-roll',
+        categorySlug: 'kebab-rolls',
+      })
+    ).toBe(false);
+    expect(
+      shouldAttachSpiceLevelModifier({
+        name: 'Chicken Snack Pack',
+        slug: 'chicken-snack-pack',
+        categorySlug: 'snack-packs',
+      })
+    ).toBe(false);
+    expect(
+      shouldAttachSpiceLevelModifier({
+        name: 'Lamb / Beef Lunch Box',
+        slug: 'lunch-box-lamb-beef',
+        categorySlug: 'lunch-boxes',
+      })
+    ).toBe(false);
+    expect(
+      shouldAttachSpiceLevelModifier({
+        name: 'Crumbed Parmesan Chicken (6 pcs)',
+        slug: 'entree-parmesan-chicken',
+        categorySlug: 'hot-entrees',
+      })
+    ).toBe(false);
     expect(
       shouldAttachSpiceLevelModifier({
         name: 'Can Drink (375ml)',
