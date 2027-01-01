@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { ArrowRight, Flame, ShieldCheck, ChevronLeft } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import { getPublicMenu } from '@/modules/storefront/queries';
+import { CategoryProductOrderButton } from '@/components/storefront/DealTriggerComponents';
 import {
   absoluteUrl,
   buildBreadcrumbJsonLd,
@@ -146,12 +147,7 @@ export default async function MenuCategoryPage({
                     {prod.description}
                   </p>
                 )}
-                <Link
-                  href={`/menu/${prod.slug}`}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-char py-2.5 text-xs font-bold uppercase tracking-wider text-saffron hover:bg-ember hover:text-cream transition"
-                >
-                  Customise &amp; Order <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                <CategoryProductOrderButton product={prod} />
               </div>
             </article>
           );

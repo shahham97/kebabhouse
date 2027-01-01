@@ -23,6 +23,8 @@ import {
 import { cn } from '@/lib/utils';
 import { formatAUD } from '@/lib/money';
 import { evaluateFreeDelivery, type FreeDeliveryConfig } from '@/lib/free-delivery';
+import { evaluateSpendRewardProgress } from '@/lib/spend-reward';
+import type { PublicSpendReward } from '@/modules/storefront/queries';
 import { useCart } from './CartProvider';
 
 interface NavLinkItem {
@@ -42,6 +44,7 @@ interface StoreHeaderProps {
   announcements: AnnouncementItem[];
   navItems: NavLinkItem[];
   freeDeliveryConfig?: FreeDeliveryConfig;
+  spendReward?: PublicSpendReward | null;
 }
 
 const SECONDARY_NAV_ITEMS = [
@@ -67,11 +70,15 @@ export function StoreHeader({
   announcements,
   navItems,
   freeDeliveryConfig,
+  spendReward = null,
 }: StoreHeaderProps) {
   const pathname = usePathname();
   const {
     itemCount,
     subtotalCents,
+    qualifyingSubtotalCents,
+    hasSpendRewardInCart,
+    claimSpendReward,
     fulfilment,
     postcode,
     timing,
@@ -155,6 +162,11 @@ export function StoreHeader({
       ? evaluateFreeDelivery(freeDeliveryConfig, subtotalCents)
       : null;
 
+  const spendRewardEval =
+    spendReward && spendReward.enabled
+      ? evaluateSpendRewardProgress(spendReward, hydrated ? qualifyingSubtotalCents : 0)
+      : null;
+
   return (
     <header className="sticky top-0 z-40 w-full">
       {/* Contextual Promo Code Sliding Ticker (slides Left -> Right ONLY when a promo code is active) */}
@@ -186,8 +198,74 @@ export function StoreHeader({
         </div>
       )}
 
+      {/* Prominent Spend-Threshold Free Item Banner (shown ONLY when enabled & LIVE) */}
+      {spendReward && spendRewardEval?.active && (
+        <div
+          data-testid="spend-reward-banner"
+          role="status"
+          aria-live="polite"
+          className={cn(
+            'border-b transition-colors duration-300',
+            spendRewardEval.qualified
+              ? 'border-herb/40 bg-herb text-cream'
+              : 'border-saffron/40 bg-gradient-to-r from-ember via-ember-dark to-char text-cream'
+          )}
+        >
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2">
+            <div className="flex items-center gap-2 min-w-0 text-xs sm:text-sm">
+              <Gift className="h-4 w-4 shrink-0 text-saffron" />
+              <span className="hidden sm:inline rounded-full bg-saffron px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-char shrink-0">
+                {spendReward.badgeText}
+              </span>
+              <span className="font-bold leading-snug">
+                {spendRewardEval.qualified
+                  ? hasSpendRewardInCart
+                    ? `Free ${spendReward.rewardProductName} added to your basket!`
+                    : `Unlocked! Claim your FREE ${spendReward.rewardProductName}!`
+                  : `${spendReward.title}${
+                      hydrated && itemCount > 0
+                        ? ` — Add ${formatAUD(spendRewardEval.remainingCents)} more!`
+                        : ''
+                    }`}
+              </span>
+            </div>
+
+            {spendRewardEval.qualified ? (
+              hasSpendRewardInCart ? (
+                <span className="shrink-0 rounded-full bg-cream/20 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-cream">
+                  ✓ FREE In Basket
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={claimSpendReward}
+                  className="shrink-0 rounded-full bg-saffron px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-char shadow hover:bg-cream transition cursor-pointer"
+                >
+                  Claim Free Item
+                </button>
+              )
+            ) : (
+              <Link
+                href="/menu"
+                className="shrink-0 rounded-full border border-saffron/60 bg-char/60 px-2.5 py-0.5 text-[11px] font-bold text-saffron hover:bg-saffron hover:text-char transition"
+              >
+                Shop Now
+              </Link>
+            )}
+          </div>
+          {hydrated && itemCount > 0 && !spendRewardEval.qualified && (
+            <div className="h-1 w-full bg-char/40">
+              <div
+                className="h-full bg-saffron transition-all duration-500 ease-out"
+                style={{ width: `${spendRewardEval.progressPct}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Warm Char / Saffron Announcement Bar */}
-      {primaryAnnouncement && !appliedPromo && (
+      {primaryAnnouncement && !appliedPromo && !(spendReward && spendRewardEval?.active) && (
         <div className="bg-char text-cream border-b border-saffron/25">
           <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 py-1.5 text-center text-xs sm:text-sm font-medium">
             <Flame className="h-3.5 w-3.5 shrink-0 text-saffron" />

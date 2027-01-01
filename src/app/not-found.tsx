@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Flame, Home, PackageSearch, Sparkles, UtensilsCrossed } from 'lucide-react';
-import { getStorefrontContext } from '@/modules/storefront/queries';
+import { getPublicSpendRewardForStorefront, getStorefrontContext } from '@/modules/storefront/queries';
 import { getPublicMealUpsellData } from '@/modules/meal-upsell/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
@@ -35,6 +35,7 @@ export default async function NotFound() {
   let supportEmail = FALLBACK_STORE.email;
   let mealUpsellData: Awaited<ReturnType<typeof getPublicMealUpsellData>> | undefined;
   let freeDeliveryConfig: import('@/lib/free-delivery').FreeDeliveryConfig | undefined;
+  let spendReward: import('@/modules/storefront/queries').PublicSpendReward | null = null;
 
   try {
     const ctx = await getStorefrontContext();
@@ -57,19 +58,23 @@ export default async function NotFound() {
     }));
     supportEmail = ctx.featureConfig.mailConfig.supportEmail || ctx.store.email;
     freeDeliveryConfig = ctx.featureConfig.freeDelivery;
-    mealUpsellData = await getPublicMealUpsellData(ctx.store.id);
+    [mealUpsellData, spendReward] = await Promise.all([
+      getPublicMealUpsellData(ctx.store.id),
+      getPublicSpendRewardForStorefront(),
+    ]);
   } catch {
     // Graceful static fallback during build or transient DB outage
   }
 
   return (
-    <CartProvider mealUpsellData={mealUpsellData} freeDeliveryConfig={freeDeliveryConfig}>
+    <CartProvider mealUpsellData={mealUpsellData} freeDeliveryConfig={freeDeliveryConfig} spendReward={spendReward}>
       <div className="flex min-h-screen flex-col bg-cream text-char">
         <StoreHeader
           storeName={store.name}
           announcements={announcements}
           navItems={headerNav}
           freeDeliveryConfig={freeDeliveryConfig}
+          spendReward={spendReward}
         />
 
         <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-12 sm:py-20">

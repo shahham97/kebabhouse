@@ -1,5 +1,5 @@
 import React from 'react';
-import { getStorefrontContext } from '@/modules/storefront/queries';
+import { getPublicSpendRewardForStorefront, getStorefrontContext } from '@/modules/storefront/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
@@ -8,10 +8,13 @@ import { RouteTransitionLoader } from '@/components/storefront/RouteTransitionLo
 export const dynamic = 'force-dynamic';
 
 export default async function CheckoutLayout({ children }: { children: React.ReactNode }) {
-  const ctx = await getStorefrontContext();
+  const [ctx, spendReward] = await Promise.all([
+    getStorefrontContext(),
+    getPublicSpendRewardForStorefront(),
+  ]);
 
   return (
-    <CartProvider freeDeliveryConfig={ctx.featureConfig.freeDelivery}>
+    <CartProvider freeDeliveryConfig={ctx.featureConfig.freeDelivery} spendReward={spendReward}>
       <RouteTransitionLoader />
       <div className="min-h-screen flex flex-col bg-cream text-char">
         <StoreHeader
@@ -27,6 +30,7 @@ export default async function CheckoutLayout({ children }: { children: React.Rea
             href: n.href,
           }))}
           freeDeliveryConfig={ctx.featureConfig.freeDelivery}
+          spendReward={spendReward}
         />
         <main className="flex-1">{children}</main>
         <StoreFooter

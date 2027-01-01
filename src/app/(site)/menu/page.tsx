@@ -1,13 +1,13 @@
 import React from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Flame, Tag, ArrowRight } from 'lucide-react';
-import { formatAUD } from '@/lib/money';
+import { AlertTriangle, Flame, ArrowRight } from 'lucide-react';
 import {
-  getActiveDeals,
+  getActiveDealsWithPlans,
   getPublicMenu,
   getStorefrontContext,
 } from '@/modules/storefront/queries';
 import { MenuBrowser } from '@/components/storefront/MenuBrowser';
+import { MenuTopDealsPills } from '@/components/storefront/DealTriggerComponents';
 import { buildBreadcrumbJsonLd, buildMenuJsonLd } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +34,7 @@ export default async function MenuPage({
     searchParams,
     getStorefrontContext(),
     getPublicMenu(),
-    getActiveDeals(),
+    getActiveDealsWithPlans(),
   ]);
 
   const menuJsonLd = buildMenuJsonLd(categories);
@@ -86,21 +86,7 @@ export default async function MenuPage({
             </div>
           )}
 
-          {deals.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              {deals.slice(0, 3).map((deal) => (
-                <Link
-                  key={deal.id}
-                  href="/deals"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-cream/10 border border-cream/15 px-3 py-1 text-xs font-bold text-cream hover:border-saffron hover:text-saffron transition"
-                >
-                  <Tag className="h-3 w-3 text-saffron" />
-                  <span>{deal.name}</span>
-                  <span className="font-mono text-saffron">{formatAUD(deal.priceCents)}</span>
-                </Link>
-              ))}
-            </div>
-          )}
+          <MenuTopDealsPills deals={deals} />
         </div>
       )}
 

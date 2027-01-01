@@ -683,6 +683,20 @@ export const receivePoGoodsAction = defineAction({
 // DEALS & COUPONS ACTIONS
 // ============================================================
 
+const dealBuilderStepSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(100),
+  requiredQty: z.number().int().min(1).max(20),
+  sourceType: z.enum(['CATEGORY', 'PRODUCTS', 'VARIANTS']),
+  categorySlugs: z.array(z.string().trim().min(1)).optional(),
+  categoryIds: z.array(z.string().trim().min(1)).optional(),
+  productIds: z.array(z.string().trim().min(1)).optional(),
+  productSlugs: z.array(z.string().trim().min(1)).optional(),
+  variantIds: z.array(z.string().trim().min(1)).optional(),
+  lockedSize: z.string().trim().max(40).nullable().optional(),
+  allowDuplicates: z.boolean().optional().default(true),
+});
+
 const createDealSchema = z.object({
   name: z.string().trim().min(1, 'Deal name is required').max(120),
   description: z.string().trim().max(1000).optional().default(''),
@@ -691,6 +705,7 @@ const createDealSchema = z.object({
   badgeText: z.string().trim().max(32).optional().default('HOT DEAL'),
   channels: z.enum(['WEB', 'TILL', 'BOTH']).default('BOTH'),
   isFeatured: z.boolean().optional().default(false),
+  builderSteps: z.array(dealBuilderStepSchema).max(12).optional(),
 });
 
 export const createDealAction = defineAction({
@@ -723,11 +738,30 @@ export const createDealAction = defineAction({
       },
     });
 
+    if (input.builderSteps && input.builderSteps.length > 0) {
+      const store = await db.store.findUniqueOrThrow({
+        where: { id: staff.storeId },
+        select: { brandingJson: true },
+      });
+      const currentBuilders = parseStoreFeatureConfig(store.brandingJson).dealBuilders;
+      const nextBranding = mergeStoreFeatureConfig(store.brandingJson, {
+        dealBuilders: {
+          ...currentBuilders,
+          [deal.id]: { steps: input.builderSteps },
+        },
+      });
+      await db.store.update({
+        where: { id: staff.storeId },
+        data: { brandingJson: nextBranding as unknown as Prisma.InputJsonValue },
+      });
+    }
+
     safeRevalidateTag(CACHE_TAGS.deals);
     safeRevalidateTag(CACHE_TAGS.menu);
     revalidatePath('/admin/deals');
     revalidatePath('/');
     revalidatePath('/deals');
+    revalidatePath('/menu');
     return { id: deal.id, name: deal.name };
   },
 });
@@ -740,6 +774,7 @@ const updateDealSchema = z.object({
   priceCents: z.number().int().min(0),
   badgeText: z.string().trim().max(32).optional().default('HOT DEAL'),
   channels: z.enum(['WEB', 'TILL', 'BOTH']).default('BOTH'),
+  builderSteps: z.array(dealBuilderStepSchema).max(12).optional(),
 });
 
 export const updateDealAction = defineAction({
@@ -765,11 +800,104 @@ export const updateDealAction = defineAction({
       },
     });
 
+    if (input.builderSteps !== undefined) {
+      const store = await db.store.findUniqueOrThrow({
+        where: { id: staff.storeId },
+        select: { brandingJson: true },
+      });
+      const currentBuilders = { ...parseStoreFeatureConfig(store.brandingJson).dealBuilders };
+      if (input.builderSteps.length > 0) {
+        currentBuilders[existing.id] = { steps: input.builderSteps };
+      } else {
+        delete currentBuilders[existing.id];
+      }
+      const nextBranding = mergeStoreFeatureConfig(store.brandingJson, {
+        dealBuilders: currentBuilders,
+      });
+      await db.store.update({
+        where: { id: staff.storeId },
+        data: { brandingJson: nextBranding as unknown as Prisma.InputJsonValue },
+      });
+    }
+
     safeRevalidateTag(CACHE_TAGS.deals);
+    safeRevalidateTag(CACHE_TAGS.menu);
     revalidatePath('/admin/deals');
     revalidatePath('/');
     revalidatePath('/deals');
+    revalidatePath('/menu');
     return { id: updated.id, name: updated.name };
+  },
+});
+
+const updateSpendRewardSchema = z.object({
+  enabled: z.boolean(),
+  badgeText: z.string().trim().max(40).default('SPECIAL OFFER'),
+  title: z.string().trim().min(1, 'Banner headline is required').max(160),
+  subtitle: z.string().trim().max(320).default(''),
+  minSpendCents: z.number().int().min(0),
+  rewardVariantId: z.string().trim().max(80).default(''),
+  claimMode: z.enum(['PROMPT', 'AUTO_ADD']).default('PROMPT'),
+  startsAt: z.string().nullable().optional(),
+  endsAt: z.string().nullable().optional(),
+});
+
+export const updateSpendRewardAction = defineAction({
+  name: 'admin.deals.updateSpendReward',
+  permission: 'deals.manage',
+  schema: updateSpendRewardSchema,
+  handler: async (input, { actor, db }) => {
+    const staff = requireStaffActor(actor);
+
+    if (input.enabled) {
+      if (!input.rewardVariantId) {
+        throw new ValidationError('Select a free reward menu item before enabling this offer');
+      }
+      if (input.minSpendCents <= 0) {
+        throw new ValidationError('Minimum spend must be greater than $0.00');
+      }
+      const variant = await db.variant.findFirst({
+        where: { id: input.rewardVariantId, active: true, product: { storeId: staff.storeId, active: true } },
+        select: { id: true },
+      });
+      if (!variant) {
+        throw new NotFoundError('Selected free reward menu item was not found');
+      }
+    }
+
+    const store = await db.store.findUniqueOrThrow({
+      where: { id: staff.storeId },
+      select: { brandingJson: true },
+    });
+
+    const nextBranding = mergeStoreFeatureConfig(store.brandingJson, {
+      spendReward: {
+        enabled: input.enabled,
+        badgeText: input.badgeText || 'SPECIAL OFFER',
+        title: input.title,
+        subtitle: input.subtitle,
+        minSpendCents: input.minSpendCents,
+        rewardVariantId: input.rewardVariantId,
+        claimMode: input.claimMode,
+        startsAt: input.startsAt ?? null,
+        endsAt: input.endsAt ?? null,
+      },
+    });
+
+    await db.store.update({
+      where: { id: staff.storeId },
+      data: { brandingJson: nextBranding as unknown as Prisma.InputJsonValue },
+    });
+
+    safeRevalidateTag(CACHE_TAGS.deals);
+    safeRevalidateTag(CACHE_TAGS.menu);
+    revalidatePath('/admin/deals');
+    revalidatePath('/');
+    revalidatePath('/menu');
+    revalidatePath('/deals');
+    revalidatePath('/checkout');
+
+    return { enabled: input.enabled };
   },
 });
 

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Tag, Ticket, Plus, Power, Star, Pencil, Save, X } from 'lucide-react';
+import { Tag, Ticket, Plus, Power, Star, Pencil, Save, X, Trash2, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   createDealAction,
   updateDealAction,
@@ -11,6 +11,12 @@ import {
   createCouponAction,
   toggleCouponAction,
 } from '@/modules/admin/actions';
+import {
+  inferEditableStepConfigs,
+  type DealBuilderConfigMap,
+  type DealBuilderStepConfig,
+  type DealCatalogCategory,
+} from '@/lib/deal-builder';
 import { AdminImageUploadField } from './AdminImageUploadField';
 import { formatAUD } from '@/lib/money';
 
@@ -52,14 +58,291 @@ interface DealsData {
     redeemValueCents: number;
     active: boolean;
   } | null;
+  dealBuilders?: DealBuilderConfigMap;
+}
+
+interface DealCategoryOption {
+  id: string;
+  name: string;
+  slug?: string;
+}
+
+interface DealProductOption {
+  id: string;
+  name: string;
+  slug?: string;
+  description?: string;
+  categoryId: string;
+  imageUrl?: string | null;
+  spicyLevel?: number;
+  isBestSeller?: boolean;
+  tags?: string[];
+  variants: Array<{ id: string; name: string; priceCents: number }>;
+}
+
+const LOCKED_SIZE_OPTIONS = [
+  { value: '', label: 'None (show sizes)' },
+  { value: 'Large', label: 'Large' },
+  { value: 'Regular', label: 'Regular' },
+  { value: 'Small', label: 'Small' },
+  { value: 'Standard', label: 'Standard' },
+  { value: '1.25L', label: '1.25L' },
+  { value: '600ml', label: '600ml' },
+  { value: '400ml', label: '400ml' },
+  { value: '375ml', label: '375ml' },
+];
+
+function buildCatalogCategoriesForInference(
+  categories: DealCategoryOption[],
+  products: DealProductOption[]
+): DealCatalogCategory[] {
+  return categories.map((cat) => ({
+    id: cat.id,
+    name: cat.name,
+    slug: cat.slug || cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    products: products
+      .filter((p) => p.categoryId === cat.id)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        slug: p.slug || p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        description: p.description || '',
+        imageUrl: p.imageUrl ?? null,
+        categoryId: p.categoryId,
+        tags: p.tags ?? [],
+        spicyLevel: p.spicyLevel ?? 0,
+        isBestSeller: Boolean(p.isBestSeller),
+        variants: p.variants.map((v) => ({ id: v.id, name: v.name, priceCents: v.priceCents, isOrderable: true })),
+      })),
+  }));
+}
+
+function DealBuilderStepsEditor({
+  steps,
+  onChange,
+  categories,
+  products,
+  dealName,
+  dealDescription,
+}: {
+  steps: DealBuilderStepConfig[];
+  onChange: (next: DealBuilderStepConfig[]) => void;
+  categories: DealCategoryOption[];
+  products: DealProductOption[];
+  dealName: string;
+  dealDescription: string;
+}) {
+  const [expanded, setExpanded] = useState(steps.length > 0);
+
+  function addStep() {
+    setExpanded(true);
+    const firstCat = categories[0];
+    onChange([
+      ...steps,
+      {
+        id: `step-${Date.now().toString(36)}-${steps.length + 1}`,
+        title: `Step ${steps.length + 1}`,
+        requiredQty: 1,
+        sourceType: 'CATEGORY',
+        categoryIds: firstCat ? [firstCat.id] : [],
+        categorySlugs: firstCat?.slug ? [firstCat.slug] : [],
+        lockedSize: null,
+        allowDuplicates: true,
+      },
+    ]);
+  }
+
+  function autoFillFromDescription() {
+    setExpanded(true);
+    const catalog = buildCatalogCategoriesForInference(categories, products);
+    const inferred = inferEditableStepConfigs(
+      { name: dealName, description: dealDescription },
+      catalog
+    );
+    if (inferred.length > 0) {
+      onChange(inferred);
+    }
+  }
+
+  function updateStep(idx: number, patch: Partial<DealBuilderStepConfig>) {
+    onChange(steps.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
+  }
+
+  return (
+    <div className="rounded-xl border border-border-warm bg-cream/40 p-3 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-char cursor-pointer"
+        >
+          {expanded ? <ChevronUp className="h-3.5 w-3.5 text-ember" /> : <ChevronDown className="h-3.5 w-3.5 text-ember" />}
+          Guided Builder Steps ({steps.length})
+        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={autoFillFromDescription}
+            className="inline-flex items-center gap-1 rounded-lg border border-saffron/60 bg-saffron/20 px-2 py-1 text-[11px] font-bold text-char hover:bg-saffron/35 cursor-pointer"
+          >
+            <Sparkles className="h-3 w-3 text-ember" /> Auto-Fill from Description
+          </button>
+          <button
+            type="button"
+            onClick={addStep}
+            className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-white px-2 py-1 text-[11px] font-bold text-char hover:border-ember cursor-pointer"
+          >
+            <Plus className="h-3 w-3" /> Add Step
+          </button>
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="space-y-2.5 pt-1">
+          {steps.length === 0 ? (
+            <p className="text-[11px] text-smoke">
+              No custom steps saved. Storefront automatically infers steps from the deal description — or click <strong>Auto-Fill</strong> to customize exact limits &amp; locked sizes here.
+            </p>
+          ) : (
+            steps.map((step, idx) => (
+              <div
+                key={step.id}
+                className="rounded-lg border border-border-warm bg-white p-2.5 space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] font-bold uppercase text-ember">
+                    Step {idx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onChange(steps.filter((_, i) => i !== idx))}
+                    className="text-smoke hover:text-chilli cursor-pointer"
+                    aria-label="Remove step"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-4">
+                  <input
+                    type="text"
+                    value={step.title}
+                    onChange={(e) => updateStep(idx, { title: e.target.value })}
+                    placeholder="Choose 3 Large Pizzas"
+                    className="sm:col-span-2 rounded-lg border border-border-warm bg-cream px-2 py-1.5 text-xs font-semibold text-char"
+                  />
+                  <div>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={step.requiredQty}
+                      onChange={(e) =>
+                        updateStep(idx, {
+                          requiredQty: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
+                        })
+                      }
+                      aria-label="Exact pick limit"
+                      title="Exact pick limit"
+                      className="w-full rounded-lg border border-border-warm bg-cream px-2 py-1.5 font-mono text-xs text-char"
+                    />
+                  </div>
+                  <select
+                    value={step.lockedSize ?? ''}
+                    onChange={(e) =>
+                      updateStep(idx, { lockedSize: e.target.value || null })
+                    }
+                    className="rounded-lg border border-border-warm bg-cream px-2 py-1.5 text-xs text-char"
+                  >
+                    {LOCKED_SIZE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <select
+                    value={step.sourceType === 'PRODUCTS' ? 'PRODUCTS' : 'CATEGORY'}
+                    onChange={(e) => {
+                      const nextType = e.target.value as 'CATEGORY' | 'PRODUCTS';
+                      updateStep(idx, {
+                        sourceType: nextType,
+                        ...(nextType === 'CATEGORY'
+                          ? { productIds: undefined }
+                          : { categoryIds: undefined, categorySlugs: undefined }),
+                      });
+                    }}
+                    className="rounded-lg border border-border-warm bg-cream px-2 py-1.5 text-xs text-char"
+                  >
+                    <option value="CATEGORY">Entire Category</option>
+                    <option value="PRODUCTS">Specific Products</option>
+                  </select>
+
+                  {step.sourceType === 'PRODUCTS' ? (
+                    <select
+                      multiple
+                      value={step.productIds ?? []}
+                      onChange={(e) => {
+                        const selected = [...e.target.selectedOptions].map((o) => o.value);
+                        updateStep(idx, { productIds: selected });
+                      }}
+                      className="sm:col-span-2 h-20 rounded-lg border border-border-warm bg-cream px-2 py-1 text-[11px] text-char"
+                    >
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      value={step.categoryIds?.[0] ?? ''}
+                      onChange={(e) => {
+                        const cat = categories.find((c) => c.id === e.target.value);
+                        updateStep(idx, {
+                          categoryIds: cat ? [cat.id] : [],
+                          categorySlugs: cat?.slug ? [cat.slug] : [],
+                        });
+                      }}
+                      className="sm:col-span-2 rounded-lg border border-border-warm bg-cream px-2 py-1.5 text-xs text-char"
+                    >
+                      <option value="">Select category...</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-smoke cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={step.allowDuplicates !== false}
+                    onChange={(e) => updateStep(idx, { allowDuplicates: e.target.checked })}
+                    className="accent-ember"
+                  />
+                  Allow choosing the same flavor more than once
+                </label>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function DealsManager({
   data,
   view = 'all',
+  categories = [],
+  products = [],
 }: {
   data: DealsData;
   view?: 'all' | 'deals' | 'coupons' | 'loyalty';
+  categories?: DealCategoryOption[];
+  products?: DealProductOption[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -73,6 +356,7 @@ export function DealsManager({
   const [dealBadge, setDealBadge] = useState('TODAY’S SPECIAL');
   const [dealChannels, setDealChannels] = useState<'WEB' | 'TILL' | 'BOTH'>('BOTH');
   const [dealFeatured, setDealFeatured] = useState(false);
+  const [dealBuilderSteps, setDealBuilderSteps] = useState<DealBuilderStepConfig[]>([]);
 
   // Inline edit deal state
   const [editingDealId, setEditingDealId] = useState<string | null>(null);
@@ -82,6 +366,7 @@ export function DealsManager({
   const [editDealPrice, setEditDealPrice] = useState('0.00');
   const [editDealBadge, setEditDealBadge] = useState('');
   const [editDealChannels, setEditDealChannels] = useState<'WEB' | 'TILL' | 'BOTH'>('BOTH');
+  const [editDealBuilderSteps, setEditDealBuilderSteps] = useState<DealBuilderStepConfig[]>([]);
 
   // Coupon form
   const [cCode, setCCode] = useState('');
@@ -103,12 +388,14 @@ export function DealsManager({
         badgeText: dealBadge,
         channels: dealChannels,
         isFeatured: dealFeatured,
+        builderSteps: dealBuilderSteps.length > 0 ? dealBuilderSteps : undefined,
       });
       if (res.ok) {
         setDealName('');
         setDealDesc('');
         setDealImageUrl('');
         setDealFeatured(false);
+        setDealBuilderSteps([]);
         setFeedback({ type: 'ok', text: `Deal "${res.data.name}" created.` });
         router.refresh();
       } else {
@@ -125,6 +412,7 @@ export function DealsManager({
     setEditDealPrice((d.priceCents / 100).toFixed(2));
     setEditDealBadge(d.badgeText);
     setEditDealChannels((d.channels as 'WEB' | 'TILL' | 'BOTH') || 'BOTH');
+    setEditDealBuilderSteps(data.dealBuilders?.[d.id]?.steps ?? []);
   }
 
   function handleSaveDeal(id: string) {
@@ -138,6 +426,7 @@ export function DealsManager({
         priceCents: Math.round((Number(editDealPrice) || 0) * 100),
         badgeText: editDealBadge,
         channels: editDealChannels,
+        builderSteps: editDealBuilderSteps,
       });
       if (res.ok) {
         setEditingDealId(null);
@@ -290,6 +579,16 @@ export function DealsManager({
                 onChange={setDealImageUrl}
                 presets={DEAL_IMAGE_PRESETS}
                 disabled={isPending}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <DealBuilderStepsEditor
+                steps={dealBuilderSteps}
+                onChange={setDealBuilderSteps}
+                categories={categories}
+                products={products}
+                dealName={dealName}
+                dealDescription={dealDesc}
               />
             </div>
           </div>
@@ -491,6 +790,14 @@ export function DealsManager({
                     onChange={setEditDealImageUrl}
                     presets={DEAL_IMAGE_PRESETS}
                     disabled={isPending}
+                  />
+                  <DealBuilderStepsEditor
+                    steps={editDealBuilderSteps}
+                    onChange={setEditDealBuilderSteps}
+                    categories={categories}
+                    products={products}
+                    dealName={editDealName}
+                    dealDescription={editDealDesc}
                   />
                   <div className="flex justify-end gap-2 pt-1">
                     <button

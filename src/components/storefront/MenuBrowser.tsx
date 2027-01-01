@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { Search, Flame, Leaf, ShieldCheck, Star, Plus, SlidersHorizontal } from 'lucide-react';
@@ -28,6 +28,10 @@ export function MenuBrowser({ categories, initialCategorySlug, initialQuery }: M
   const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState<FilterChip>('ALL');
   const [selectedProduct, setSelectedProduct] = useState<PublicProduct | null>(null);
+
+  useEffect(() => {
+    setActiveCategory(initialCategorySlug || 'ALL');
+  }, [initialCategorySlug]);
 
   const filteredCategories = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();

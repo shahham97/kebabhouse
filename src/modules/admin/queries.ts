@@ -943,7 +943,7 @@ export async function getAdminDealsAndCoupons(storeId: string) {
     db.category.findMany({
       where: { storeId },
       orderBy: { sortOrder: 'asc' },
-      select: { id: true, name: true },
+      select: { id: true, name: true, slug: true },
     }),
     db.product.findMany({
       where: { storeId, active: true },
@@ -951,8 +951,13 @@ export async function getAdminDealsAndCoupons(storeId: string) {
       select: {
         id: true,
         name: true,
+        slug: true,
+        description: true,
         categoryId: true,
         imageUrl: true,
+        spicyLevel: true,
+        isBestSeller: true,
+        tagsJson: true,
         variants: {
           where: { active: true },
           orderBy: { sortOrder: 'asc' },
@@ -1021,11 +1026,18 @@ export async function getAdminDealsAndCoupons(storeId: string) {
     upsellProducts: upsellProducts.map((p) => ({
       id: p.id,
       name: p.name,
+      slug: p.slug,
+      description: p.description,
       categoryId: p.categoryId,
       imageUrl: p.imageUrl,
+      spicyLevel: p.spicyLevel,
+      isBestSeller: p.isBestSeller,
+      tags: Array.isArray(p.tagsJson) ? p.tagsJson.map((t) => String(t)) : [],
       variants: p.variants,
     })),
     homepagePromotions: parseStoreFeatureConfig(storeRow.brandingJson).homepagePromotions,
+    dealBuilders: parseStoreFeatureConfig(storeRow.brandingJson).dealBuilders,
+    spendReward: parseStoreFeatureConfig(storeRow.brandingJson).spendReward,
     storeTimezone: storeRow.timezone,
     serverNowIso: new Date().toISOString(),
   };

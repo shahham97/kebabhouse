@@ -12,6 +12,15 @@ import {
   parseHomepagePromotions,
   type HomepagePromotionItem,
 } from './homepage-promotions';
+import {
+  parseDealBuildersMap,
+  type DealBuilderConfigMap,
+} from './deal-builder';
+import {
+  DEFAULT_SPEND_REWARD_CONFIG,
+  parseSpendRewardConfig,
+  type SpendRewardConfig,
+} from './spend-reward';
 
 export interface CheckoutPromoPopupConfig {
   enabled: boolean;
@@ -94,6 +103,8 @@ export interface StoreFeatureConfig {
   onlineOrderingControl: OnlineOrderingControlConfig;
   freeDelivery: FreeDeliveryConfig;
   homepagePromotions: HomepagePromotionItem[];
+  dealBuilders: DealBuilderConfigMap;
+  spendReward: SpendRewardConfig;
 }
 
 export const DEFAULT_POPULAR_CATEGORIES: PopularCategoryCardConfig[] = [
@@ -194,6 +205,8 @@ export const DEFAULT_STORE_FEATURE_CONFIG: StoreFeatureConfig = {
   },
   freeDelivery: { ...DEFAULT_FREE_DELIVERY_CONFIG },
   homepagePromotions: [],
+  dealBuilders: {},
+  spendReward: { ...DEFAULT_SPEND_REWARD_CONFIG },
 };
 
 function isRecord(val: unknown): val is Record<string, unknown> {
@@ -407,6 +420,8 @@ export function parseStoreFeatureConfig(brandingJson: unknown): StoreFeatureConf
     onlineOrderingControl: parseOnlineOrderingControl(root.onlineOrderingControl),
     freeDelivery: parseFreeDeliveryConfig(root.freeDelivery),
     homepagePromotions: parseHomepagePromotions(root.homepagePromotions),
+    dealBuilders: parseDealBuildersMap(root.dealBuilders),
+    spendReward: parseSpendRewardConfig(root.spendReward),
   };
 }
 
@@ -432,6 +447,8 @@ export function mergeStoreFeatureConfig(
     onlineOrderingControl: patch.onlineOrderingControl ?? current.onlineOrderingControl,
     freeDelivery: patch.freeDelivery ?? current.freeDelivery,
     homepagePromotions: patch.homepagePromotions ?? current.homepagePromotions,
+    dealBuilders: patch.dealBuilders ?? current.dealBuilders,
+    spendReward: patch.spendReward ?? current.spendReward,
   };
 }
 

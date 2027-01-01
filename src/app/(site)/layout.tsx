@@ -1,6 +1,6 @@
 import React from 'react';
 import { getStaffActor } from '@/lib/auth';
-import { getStorefrontContext } from '@/modules/storefront/queries';
+import { getPublicSpendRewardForStorefront, getStorefrontContext } from '@/modules/storefront/queries';
 import { getPublicMealUpsellData } from '@/modules/meal-upsell/queries';
 import { CartProvider } from '@/components/storefront/CartProvider';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
@@ -11,9 +11,10 @@ import { StaffOrderNotifier } from '@/components/staff/StaffOrderNotifier';
 export const dynamic = 'force-dynamic';
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const [ctx, staff] = await Promise.all([
+  const [ctx, staff, spendReward] = await Promise.all([
     getStorefrontContext(),
     getStaffActor(),
+    getPublicSpendRewardForStorefront(),
   ]);
 
   const mealUpsellData = await getPublicMealUpsellData(ctx.store.id);
@@ -27,6 +28,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     <CartProvider
       mealUpsellData={mealUpsellData}
       freeDeliveryConfig={ctx.featureConfig.freeDelivery}
+      spendReward={spendReward}
     >
       {staff && (
         <StaffOrderNotifier
@@ -59,6 +61,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             href: n.href,
           }))}
           freeDeliveryConfig={ctx.featureConfig.freeDelivery}
+          spendReward={spendReward}
         />
         <main className="flex-1">{children}</main>
         <StoreFooter

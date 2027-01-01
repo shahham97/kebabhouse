@@ -484,8 +484,8 @@ export function ProductCustomizerModal({ product, onClose }: ProductCustomizerMo
             </div>
           )}
 
-          {/* Variant Selector */}
-          {product.variants.length > 0 && (
+          {/* Variant Selector (hidden when item has only a single locked size/option) */}
+          {product.variants.length > 1 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg font-bold uppercase tracking-wide text-char">

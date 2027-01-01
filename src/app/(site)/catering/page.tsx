@@ -13,9 +13,9 @@ import {
   CalendarCheck,
 } from 'lucide-react';
 import { getPublicMenu, getStorefrontContext } from '@/modules/storefront/queries';
-import { formatAUD } from '@/lib/money';
 import { buildBreadcrumbJsonLd, buildCateringServiceJsonLd } from '@/lib/seo';
 import { ContactInquiryForm } from '@/components/storefront/ContactInquiryForm';
+import { CateringBanquetsGrid } from '@/components/storefront/DealTriggerComponents';
 
 export const dynamic = 'force-dynamic';
 
@@ -337,38 +337,7 @@ export default async function CateringPage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {banquetProducts.map((p) => {
-              const firstVar = p.variants[0];
-              return (
-                <div
-                  key={p.id}
-                  className="rounded-2xl border border-border-warm bg-white p-5 shadow-xs flex flex-col justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-xl font-extrabold uppercase text-char">
-                        {p.name}
-                      </h3>
-                      {firstVar && (
-                        <span className="font-mono text-sm font-extrabold text-ember shrink-0">
-                          {formatAUD(firstVar.priceCents)}
-                          {p.pricingMode === 'PER_PERSON' ? ' per person' : ''}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1.5 text-xs text-smoke leading-relaxed">{p.description}</p>
-                  </div>
-                  <Link
-                    href="/menu?category=banquets"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-cream-deep py-2.5 text-xs font-bold text-char hover:bg-ember hover:text-cream transition"
-                  >
-                    Customise &amp; Order <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
+          <CateringBanquetsGrid products={banquetProducts} />
         </section>
       )}
 

@@ -10,6 +10,14 @@ import {
 } from '@/modules/catalog/availability';
 import { pruneExpiredOnlineOrderingControl } from '@/lib/online-ordering';
 import { parseStoreFeatureConfig } from '@/lib/store-config';
+import {
+  resolveDealBuilderPlan,
+  type ResolvedDealPlan,
+} from '@/lib/deal-builder';
+import {
+  resolveSpendRewardStatus,
+  type SpendRewardClaimMode,
+} from '@/lib/spend-reward';
 import { constantTimeEqual } from '@/modules/orders/payment-security';
 
 export const STORE_SLUG = 'star-kebab';
@@ -1243,4 +1251,130 @@ export async function getHomepagePromotionsForStorefront(): Promise<PublicHomepa
   }
 
   return out;
+}
+
+export interface PublicDealWithPlan {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  imageUrl: string | null;
+  priceCents: number;
+  badgeText: string;
+  isFeatured: boolean;
+  itemsSummary: Array<{
+    id: string;
+    quantity: number;
+    productName: string;
+    variantName: string;
+  }>;
+  plan: ResolvedDealPlan;
+}
+
+export async function getActiveDealsWithPlans(): Promise<PublicDealWithPlan[]> {
+  const [ctx, deals, menu] = await Promise.all([
+    getStorefrontContext(),
+    getActiveDeals(),
+    getPublicMenu(),
+  ]);
+
+  const builderMap = ctx.featureConfig.dealBuilders;
+
+  return deals.map((deal) => ({
+    id: deal.id,
+    name: deal.name,
+    slug: deal.slug,
+    description: deal.description,
+    imageUrl: deal.imageUrl,
+    priceCents: deal.priceCents,
+    badgeText: deal.badgeText,
+    isFeatured: deal.isFeatured,
+    itemsSummary: deal.items.map((item) => ({
+      id: item.id,
+      quantity: item.quantity,
+      productName: item.variant.product.name,
+      variantName: item.variant.name,
+    })),
+    plan: resolveDealBuilderPlan(
+      {
+        id: deal.id,
+        name: deal.name,
+        slug: deal.slug,
+        description: deal.description,
+        imageUrl: deal.imageUrl,
+        priceCents: deal.priceCents,
+        badgeText: deal.badgeText,
+        items: deal.items.map((i) => ({
+          variantId: i.variantId,
+          quantity: i.quantity,
+          variant: {
+            id: i.variant.id,
+            name: i.variant.name,
+            priceCents: i.variant.priceCents,
+            product: {
+              id: i.variant.product.id,
+              name: i.variant.product.name,
+              imageUrl: i.variant.product.imageUrl,
+            },
+          },
+        })),
+      },
+      builderMap[deal.id],
+      menu
+    ),
+  }));
+}
+
+export interface PublicSpendReward {
+  enabled: boolean;
+  badgeText: string;
+  title: string;
+  subtitle: string;
+  minSpendCents: number;
+  claimMode: SpendRewardClaimMode;
+  startsAt: string | null;
+  endsAt: string | null;
+  rewardVariantId: string;
+  rewardProductId: string;
+  rewardCategoryId: string;
+  rewardProductName: string;
+  rewardVariantName: string;
+  rewardImageUrl: string | null;
+  rewardRegularPriceCents: number;
+}
+
+export async function getPublicSpendRewardForStorefront(): Promise<PublicSpendReward | null> {
+  const [ctx, menu] = await Promise.all([getStorefrontContext(), getPublicMenu()]);
+  const cfg = ctx.featureConfig.spendReward;
+  if (!cfg.enabled || !cfg.rewardVariantId || cfg.minSpendCents <= 0) return null;
+  if (resolveSpendRewardStatus(cfg, new Date()) !== 'LIVE') return null;
+
+  for (const cat of menu) {
+    for (const product of cat.products) {
+      const matchedVariant = product.variants.find(
+        (v) => v.id === cfg.rewardVariantId && v.isOrderable
+      );
+      if (matchedVariant) {
+        return {
+          enabled: cfg.enabled,
+          badgeText: cfg.badgeText,
+          title: cfg.title,
+          subtitle: cfg.subtitle,
+          minSpendCents: cfg.minSpendCents,
+          claimMode: cfg.claimMode,
+          startsAt: cfg.startsAt,
+          endsAt: cfg.endsAt,
+          rewardVariantId: matchedVariant.id,
+          rewardProductId: product.id,
+          rewardCategoryId: product.categoryId,
+          rewardProductName: product.name,
+          rewardVariantName: matchedVariant.name,
+          rewardImageUrl: product.imageUrl,
+          rewardRegularPriceCents: matchedVariant.priceCents,
+        };
+      }
+    }
+  }
+
+  return null;
 }

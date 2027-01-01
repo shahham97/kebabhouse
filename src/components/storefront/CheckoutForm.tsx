@@ -23,8 +23,10 @@ import {
   Minus,
   Trash2,
   Award,
+  Gift,
 } from 'lucide-react';
 import { applyBps, calcInclusiveGst, formatAUD } from '@/lib/money';
+import { evaluateSpendRewardProgress } from '@/lib/spend-reward';
 import { playOrderPlacedSound, primeAudioContext } from '@/lib/sound-engine';
 import { checkoutValidationSchema } from '@/modules/auth/schemas';
 import { cn } from '@/lib/utils';
@@ -155,6 +157,9 @@ export function CheckoutForm({
   const {
     items,
     subtotalCents,
+    qualifyingSubtotalCents,
+    hasSpendRewardInCart,
+    spendReward,
     fulfilment,
     postcode,
     deliveryZone,
@@ -164,6 +169,8 @@ export function CheckoutForm({
     addItem,
     updateQuantity,
     removeItem,
+    removeDealBundle,
+    claimSpendReward,
     setFulfilment,
     setPostcode,
     setDeliveryZone,
@@ -173,6 +180,10 @@ export function CheckoutForm({
     switchItemVariant,
     clearCart,
   } = useCart();
+
+  const spendRewardEval = spendReward
+    ? evaluateSpendRewardProgress(spendReward, qualifyingSubtotalCents)
+    : null;
 
   // Modular step state: Module 1 (Details + Order Review) -> Module 2 (Secure Payment)
   const [checkoutStep, setCheckoutStep] = useState<CheckoutStep>('DETAILS');
@@ -770,6 +781,9 @@ export function CheckoutForm({
         quantity: i.quantity,
         modifierOptionIds: i.modifiers.map((m) => m.optionId),
         notes: i.notes,
+        dealId: i.dealId,
+        dealBundleId: i.dealBundleId,
+        isSpendReward: i.isSpendReward,
       })),
     });
 
@@ -1092,20 +1106,20 @@ export function CheckoutForm({
                 </p>
               )}
 
-              <div className="grid grid-cols-2 gap-2 sm:gap-3 rounded-2xl bg-cream-deep p-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5 rounded-2xl bg-cream-deep p-1.5">
                 <button
                   type="button"
                   disabled={orderingState.pickupDisabled}
                   onClick={() => setFulfilment('PICKUP')}
                   className={cn(
-                    'flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
+                    'flex min-w-0 min-h-[46px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                     fulfilment === 'PICKUP'
                       ? 'bg-char text-saffron shadow-sm'
                       : 'text-smoke hover:text-char'
                   )}
                 >
                   <Store className="h-4 w-4 shrink-0" />
-                  <span className="whitespace-nowrap">
+                  <span className="text-center leading-snug break-words">
                     Pickup {orderingState.pickupDisabled ? '(Unavailable)' : '(Free)'}
                   </span>
                 </button>
@@ -1114,14 +1128,14 @@ export function CheckoutForm({
                   disabled={deliveryUnavailable}
                   onClick={() => setFulfilment('DELIVERY')}
                   className={cn(
-                    'flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
+                    'flex min-w-0 min-h-[46px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                     fulfilment === 'DELIVERY'
                       ? 'bg-char text-saffron shadow-sm'
                       : 'text-smoke hover:text-char'
                   )}
                 >
                   <Truck className="h-4 w-4 shrink-0" />
-                  <span className="whitespace-nowrap">
+                  <span className="text-center leading-snug break-words">
                     {orderingState.deliveryDisabled
                       ? 'Delivery (Unavailable)'
                       : !deliveryWindowOpen
@@ -1279,20 +1293,20 @@ export function CheckoutForm({
                       : ''}
                   </p>
                 )}
-                <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     disabled={orderingState.asapDisabled}
                     onClick={() => setTiming('ASAP')}
                     className={cn(
-                      'flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
+                      'flex min-w-0 min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                       timing === 'ASAP'
                         ? 'border-ember bg-ember/10 text-ember'
                         : 'border-border-warm bg-white text-smoke hover:text-char'
                     )}
                   >
                     <Clock className="h-4 w-4 shrink-0" />
-                    <span className="whitespace-nowrap">
+                    <span className="text-center leading-snug break-words">
                       {orderingState.asapDisabled ? 'ASAP (Unavailable)' : 'ASAP (~20 mins)'}
                     </span>
                   </button>
@@ -1301,14 +1315,14 @@ export function CheckoutForm({
                     disabled={orderingState.preOrderDisabled}
                     onClick={() => setTiming('SCHEDULED')}
                     className={cn(
-                      'flex min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
+                      'flex min-w-0 min-h-[46px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                       timing === 'SCHEDULED'
                         ? 'border-ember bg-ember/10 text-ember'
                         : 'border-border-warm bg-white text-smoke hover:text-char'
                     )}
                   >
                     <Clock className="h-4 w-4 shrink-0" />
-                    <span className="whitespace-nowrap">
+                    <span className="text-center leading-snug break-words">
                       {orderingState.preOrderDisabled
                         ? 'Pre-Order (Unavailable)'
                         : 'Schedule Pre-Order'}
@@ -1594,82 +1608,179 @@ export function CheckoutForm({
                 </span>
               </div>
 
-              <ul className="divide-y divide-border-warm/70 max-h-80 overflow-y-auto pr-1">
-                {items.map((item) => {
-                  const lineTotal = calcCartItemUnitCents(item) * item.quantity;
-                  return (
-                    <li key={item.key} className="py-3 first:pt-0 last:pb-0 space-y-2">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-char">
-                            {item.quantity}× {item.productName}
-                          </p>
-                          {item.availableVariants && item.availableVariants.length > 1 ? (
-                            <select
-                              aria-label={`Change variant for ${item.productName}`}
-                              value={item.variantId}
-                              onChange={(e) => switchItemVariant(item.key, e.target.value)}
-                              className="mt-1 max-w-full rounded-lg border border-border-warm bg-cream/60 px-2 py-1 text-xs font-semibold text-char focus:border-ember focus:outline-none"
-                            >
-                              {item.availableVariants.map((v) => (
-                                <option key={v.id} value={v.id}>
-                                  {v.name} ({formatAUD(v.priceCents)})
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <p className="text-xs text-smoke">{item.variantName}</p>
-                          )}
-                          {item.modifiers.length > 0 && (
-                            <p className="mt-0.5 text-xs text-smoke">
-                              {item.modifiers.map((m) => m.optionName).join(', ')}
-                            </p>
-                          )}
-                          {item.notes && (
-                            <p className="mt-0.5 text-xs italic text-ember">
-                              &ldquo;{item.notes}&rdquo;
-                            </p>
-                          )}
-                        </div>
-                        <span className="shrink-0 font-mono text-sm font-bold text-char tabular-nums">
-                          {formatAUD(lineTotal)}
-                        </span>
-                      </div>
+              {/* Spend Reward Qualified 1-Tap Claim Banner */}
+              {spendRewardEval?.active && spendRewardEval.qualified && spendReward && !hasSpendRewardInCart && (
+                <div className="rounded-2xl border-2 border-herb/40 bg-herb/10 p-3 flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Gift className="h-4 w-4 shrink-0 text-herb" />
+                    <span className="text-xs font-bold text-char truncate">
+                      FREE {spendReward.rewardProductName} unlocked!
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={claimSpendReward}
+                    className="shrink-0 rounded-full bg-herb px-3 py-1 text-[11px] font-extrabold text-cream hover:opacity-90 cursor-pointer"
+                  >
+                    Claim
+                  </button>
+                </div>
+              )}
 
-                      {/* Quick Edit Controls (Qty / Remove) */}
-                      <div className="flex items-center justify-between pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => removeItem(item.key)}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-smoke hover:text-chilli transition cursor-pointer"
-                        >
-                          <Trash2 className="h-3 w-3" /> Remove
-                        </button>
-                        <div className="inline-flex items-center gap-1.5 rounded-full border border-border-warm bg-cream px-1 py-0.5">
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.key, item.quantity - 1)}
-                            aria-label={`Decrease quantity for ${item.productName}`}
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-char hover:bg-cream-deep cursor-pointer"
-                          >
-                            <Minus className="h-3 w-3" />
-                          </button>
-                          <span className="w-5 text-center font-mono text-xs font-bold tabular-nums">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.key, item.quantity + 1)}
-                            aria-label={`Increase quantity for ${item.productName}`}
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-ember text-cream hover:bg-ember-dark cursor-pointer"
-                          >
-                            <Plus className="h-3 w-3" />
-                          </button>
-                        </div>
-                      </div>
-                    </li>
+              <ul className="divide-y divide-border-warm/70 max-h-80 overflow-y-auto pr-1">
+                {(() => {
+                  const bundleMap = new Map<string, { dealBundleId: string; dealName: string; lines: typeof items; totalCents: number }>();
+                  const standalone: typeof items = [];
+                  for (const item of items) {
+                    if (item.dealBundleId) {
+                      const ex = bundleMap.get(item.dealBundleId);
+                      const lt = calcCartItemUnitCents(item) * item.quantity;
+                      if (ex) {
+                        ex.lines.push(item);
+                        ex.totalCents += lt;
+                      } else {
+                        bundleMap.set(item.dealBundleId, {
+                          dealBundleId: item.dealBundleId,
+                          dealName: item.dealName || 'Combo Deal',
+                          lines: [item],
+                          totalCents: lt,
+                        });
+                      }
+                    } else {
+                      standalone.push(item);
+                    }
+                  }
+                  const bundles = [...bundleMap.values()];
+
+                  return (
+                    <>
+                      {bundles.map((bundle) => (
+                        <li key={bundle.dealBundleId} className="py-3 first:pt-0 last:pb-0 space-y-2">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-saffron/25 px-2 py-0.5 text-[10px] font-extrabold uppercase text-char">
+                                <Tag className="h-2.5 w-2.5 text-ember" /> Combo Deal
+                              </span>
+                              <p className="mt-0.5 text-sm font-bold text-char">{bundle.dealName}</p>
+                              <ul className="mt-1 space-y-0.5 text-xs text-smoke">
+                                {bundle.lines.map((line) => (
+                                  <li key={line.key}>
+                                    • {line.quantity}× {line.productName}
+                                    {line.notes ? ` (${line.notes})` : ''}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                            <span className="shrink-0 font-mono text-sm font-bold text-ember tabular-nums">
+                              {formatAUD(bundle.totalCents)}
+                            </span>
+                          </div>
+                          <div className="flex justify-start">
+                            <button
+                              type="button"
+                              onClick={() => removeDealBundle(bundle.dealBundleId)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-smoke hover:text-chilli transition cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" /> Remove deal
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                      {standalone.map((item) => {
+                        const lineTotal = calcCartItemUnitCents(item) * item.quantity;
+                        const isGift = Boolean(item.isSpendReward);
+                        return (
+                          <li key={item.key} className="py-3 first:pt-0 last:pb-0 space-y-2">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                {isGift && (
+                                  <span className="mb-0.5 inline-flex items-center gap-1 rounded-full bg-herb px-2 py-0.5 text-[10px] font-extrabold uppercase text-cream">
+                                    <Gift className="h-2.5 w-2.5" /> Free Gift
+                                  </span>
+                                )}
+                                <p className="text-sm font-bold text-char">
+                                  {item.quantity}× {item.productName}
+                                </p>
+                                {!isGift && item.availableVariants && item.availableVariants.length > 1 ? (
+                                  <select
+                                    aria-label={`Change variant for ${item.productName}`}
+                                    value={item.variantId}
+                                    onChange={(e) => switchItemVariant(item.key, e.target.value)}
+                                    className="mt-1 max-w-full rounded-lg border border-border-warm bg-cream/60 px-2 py-1 text-xs font-semibold text-char focus:border-ember focus:outline-none"
+                                  >
+                                    {item.availableVariants.map((v) => (
+                                      <option key={v.id} value={v.id}>
+                                        {v.name} ({formatAUD(v.priceCents)})
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <p className="text-xs text-smoke">{item.variantName}</p>
+                                )}
+                                {item.modifiers.length > 0 && (
+                                  <p className="mt-0.5 text-xs text-smoke">
+                                    {item.modifiers.map((m) => m.optionName).join(', ')}
+                                  </p>
+                                )}
+                                {item.notes && !isGift && (
+                                  <p className="mt-0.5 text-xs italic text-ember">
+                                    &ldquo;{item.notes}&rdquo;
+                                  </p>
+                                )}
+                              </div>
+                              <span
+                                className={cn(
+                                  'shrink-0 font-mono text-sm font-bold tabular-nums',
+                                  isGift ? 'text-herb' : 'text-char'
+                                )}
+                              >
+                                {isGift ? 'FREE' : formatAUD(lineTotal)}
+                              </span>
+                            </div>
+
+                            {/* Quick Edit Controls (Qty / Remove) */}
+                            <div className="flex items-center justify-between pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => removeItem(item.key)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-smoke hover:text-chilli transition cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" /> Remove
+                              </button>
+                              {isGift ? (
+                                <span className="rounded-full bg-herb/15 px-2 py-0.5 text-[10px] font-bold text-herb">
+                                  Qty: 1 (Free)
+                                </span>
+                              ) : (
+                                <div className="inline-flex items-center gap-1.5 rounded-full border border-border-warm bg-cream px-1 py-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateQuantity(item.key, item.quantity - 1)}
+                                    aria-label={`Decrease quantity for ${item.productName}`}
+                                    className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-char hover:bg-cream-deep cursor-pointer"
+                                  >
+                                    <Minus className="h-3 w-3" />
+                                  </button>
+                                  <span className="w-5 text-center font-mono text-xs font-bold tabular-nums">
+                                    {item.quantity}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateQuantity(item.key, item.quantity + 1)}
+                                    aria-label={`Increase quantity for ${item.productName}`}
+                                    className="flex h-6 w-6 items-center justify-center rounded-full bg-ember text-cream hover:bg-ember-dark cursor-pointer"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </>
                   );
-                })}
+                })()}
               </ul>
 
               {/* Promo Code Input Only (No Advertised Codes, Neutral Placeholder) */}

@@ -15,12 +15,22 @@ import {
   Store,
   Truck,
   ArrowRight,
+  Gift,
+  Sparkles,
+  Check,
+  Tag,
 } from 'lucide-react';
 import { formatAUD } from '@/lib/money';
 import {
   resolveEffectiveDeliveryFeeCents,
   type FreeDeliveryConfig,
 } from '@/lib/free-delivery';
+import {
+  allocateDealUnitPrices,
+  buildDealBundleId,
+} from '@/lib/deal-builder';
+import { evaluateSpendRewardProgress } from '@/lib/spend-reward';
+import type { PublicSpendReward } from '@/modules/storefront/queries';
 import { playAddToCartSound, primeAudioContext } from '@/lib/sound-engine';
 import { cn } from '@/lib/utils';
 import { shouldTriggerMealUpsellPopup } from '@/modules/meal-upsell/eligibility';
@@ -62,6 +72,19 @@ export interface CartItem {
   pricingMode?: 'UNIT' | 'PER_PERSON';
   notes: string;
   availableVariants?: CartVariantOption[];
+  dealId?: string;
+  dealBundleId?: string;
+  dealName?: string;
+  dealPriceCents?: number;
+  isSpendReward?: boolean;
+}
+
+export interface AddDealBundleInput {
+  dealId: string;
+  dealName: string;
+  dealPriceCents: number;
+  imageUrl: string | null;
+  lines: Array<Omit<CartItem, 'key'>>;
 }
 
 export type FulfilmentMode = 'PICKUP' | 'DELIVERY';
@@ -138,6 +161,9 @@ interface CartContextValue {
   items: CartItem[];
   itemCount: number;
   subtotalCents: number;
+  qualifyingSubtotalCents: number;
+  hasSpendRewardInCart: boolean;
+  spendReward: PublicSpendReward | null;
   fulfilment: FulfilmentMode;
   postcode: string;
   deliveryZone: VerifiedDeliveryZone | null;
@@ -148,6 +174,9 @@ interface CartContextValue {
   fulfilmentModalOpen: boolean;
   hydrated: boolean;
   addItem: (item: Omit<CartItem, 'key'>, options?: AddItemOptions) => void;
+  addDealBundle: (bundle: AddDealBundleInput, options?: AddItemOptions) => void;
+  removeDealBundle: (dealBundleId: string) => void;
+  claimSpendReward: () => void;
   updateQuantity: (key: string, quantity: number) => void;
   updateItemNotes: (key: string, notes: string) => void;
   switchItemVariant: (key: string, nextVariantId: string) => void;
@@ -167,6 +196,9 @@ interface CartContextValue {
 
 interface CartActionsValue {
   addItem: (item: Omit<CartItem, 'key'>, options?: AddItemOptions) => void;
+  addDealBundle: (bundle: AddDealBundleInput, options?: AddItemOptions) => void;
+  removeDealBundle: (dealBundleId: string) => void;
+  claimSpendReward: () => void;
   openDrawer: () => void;
   closeDrawer: () => void;
   openFulfilmentModal: () => void;
@@ -211,10 +243,12 @@ export function CartProvider({
   children,
   mealUpsellData,
   freeDeliveryConfig,
+  spendReward = null,
 }: {
   children: React.ReactNode;
   mealUpsellData?: PublicMealUpsellData;
   freeDeliveryConfig?: FreeDeliveryConfig;
+  spendReward?: PublicSpendReward | null;
 }) {
   const pathname = usePathname();
   const [state, setState] = useState<PersistedCart>(DEFAULT_CART);
@@ -223,10 +257,12 @@ export function CartProvider({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fulfilmentModalOpen, setFulfilmentModalOpen] = useState(false);
   const [mealPopupItem, setMealPopupItem] = useState<MakeItAMealAddedItemSummary | null>(null);
+  const [spendRewardPromptOpen, setSpendRewardPromptOpen] = useState(false);
 
   const launchFlightRef = useRef<((payload: FlightLaunchPayload) => void) | null>(null);
   const drawerTimerRef = useRef<number | null>(null);
   const hasShownMealPopupRef = useRef(false);
+  const spendRewardDismissedRef = useRef(false);
 
   const hideFloatingButton = pathname?.startsWith('/checkout') || pathname?.startsWith('/order');
 
@@ -459,11 +495,135 @@ export function CartProvider({
     });
   }, []);
 
-  const removeItem = useCallback((key: string) => {
+  const addDealBundle = useCallback(
+    (bundle: AddDealBundleInput, options?: AddItemOptions) => {
+      if (bundle.lines.length === 0) return;
+
+      // Expand into individual units to compute deterministic bundle hash and exact-cent allocation
+      const unitPrices = bundle.lines.flatMap((l) =>
+        Array.from({ length: Math.max(1, l.quantity) }, () => l.basePriceCents)
+      );
+      const allocatedUnits = allocateDealUnitPrices(bundle.dealPriceCents, unitPrices);
+      const variantIds = bundle.lines.flatMap((l) =>
+        Array.from({ length: Math.max(1, l.quantity) }, () => l.variantId)
+      );
+      const dealBundleId = buildDealBundleId(bundle.dealId, variantIds);
+
+      let unitCursor = 0;
+      const expandedItems: CartItem[] = [];
+      for (const line of bundle.lines) {
+        const qty = Math.max(1, line.quantity);
+        for (let i = 0; i < qty; i++) {
+          const allocatedBase = allocatedUnits[unitCursor] ?? 0;
+          unitCursor += 1;
+          const unitKey = `${dealBundleId}::${line.variantId}::${allocatedBase}::${line.notes.trim().toLowerCase()}`;
+          const existing = expandedItems.find((e) => e.key === unitKey);
+          if (existing) {
+            existing.quantity += 1;
+          } else {
+            expandedItems.push({
+              ...line,
+              key: unitKey,
+              basePriceCents: allocatedBase,
+              quantity: 1,
+              dealId: bundle.dealId,
+              dealBundleId,
+              dealName: bundle.dealName,
+              dealPriceCents: bundle.dealPriceCents,
+              availableVariants: undefined,
+            });
+          }
+        }
+      }
+
+      setState((prev) => {
+        const existingBundle = prev.items.some((i) => i.dealBundleId === dealBundleId);
+        if (existingBundle) {
+          // Increment existing matching bundle lines cleanly
+          const addedByKey = new Map(expandedItems.map((e) => [e.key, e.quantity]));
+          return {
+            ...prev,
+            items: prev.items.map((item) => {
+              const inc = addedByKey.get(item.key);
+              if (inc) {
+                return { ...item, quantity: item.quantity + inc };
+              }
+              return item;
+            }),
+          };
+        }
+        return { ...prev, items: [...prev.items, ...expandedItems] };
+      });
+
+      if (typeof window === 'undefined') return;
+      playAddToCartSound();
+
+      const prefersReducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (hideFloatingButton || prefersReducedMotion) return;
+
+      launchFlightRef.current?.({
+        startX: options?.origin?.x ?? window.innerWidth * 0.5,
+        startY: options?.origin?.y ?? window.innerHeight * 0.45,
+        imageUrl: bundle.imageUrl || '/images/turkish-pizza.jpg',
+        quantity: 1,
+      });
+    },
+    [hideFloatingButton]
+  );
+
+  const removeDealBundle = useCallback((dealBundleId: string) => {
     setState((prev) => ({
       ...prev,
-      items: prev.items.filter((i) => i.key !== key),
+      items: prev.items.filter((i) => i.dealBundleId !== dealBundleId),
     }));
+  }, []);
+
+  const claimSpendReward = useCallback(() => {
+    if (!spendReward) return;
+    spendRewardDismissedRef.current = false;
+    setSpendRewardPromptOpen(false);
+    const rewardKey = `spend_reward::${spendReward.rewardVariantId}`;
+    setState((prev) => {
+      if (prev.items.some((i) => i.isSpendReward)) return prev;
+      return {
+        ...prev,
+        items: [
+          ...prev.items,
+          {
+            key: rewardKey,
+            variantId: spendReward.rewardVariantId,
+            productId: spendReward.rewardProductId,
+            categoryId: spendReward.rewardCategoryId,
+            productName: spendReward.rewardProductName,
+            variantName: `${spendReward.rewardVariantName} (FREE GIFT)`,
+            imageUrl: spendReward.rewardImageUrl,
+            basePriceCents: 0,
+            modifiers: [],
+            quantity: 1,
+            notes: `[FREE GIFT] ${spendReward.title}`,
+            isSpendReward: true,
+          },
+        ],
+      };
+    });
+    if (typeof window !== 'undefined') {
+      playAddToCartSound();
+    }
+  }, [spendReward]);
+
+  const removeItem = useCallback((key: string) => {
+    setState((prev) => {
+      const target = prev.items.find((i) => i.key === key);
+      if (target?.isSpendReward) {
+        spendRewardDismissedRef.current = true;
+      }
+      return {
+        ...prev,
+        items: prev.items.filter((i) => i.key !== key),
+      };
+    });
   }, []);
 
   const setAppliedPromo = useCallback((promo: AppliedPromoBanner | null) => {
@@ -515,6 +675,55 @@ export function CartProvider({
     [state.items]
   );
 
+  const qualifyingSubtotalCents = useMemo(
+    () =>
+      state.items
+        .filter((item) => !item.isSpendReward)
+        .reduce((sum, item) => sum + calcCartItemUnitCents(item) * item.quantity, 0),
+    [state.items]
+  );
+
+  const hasSpendRewardInCart = useMemo(
+    () => state.items.some((item) => item.isSpendReward),
+    [state.items]
+  );
+
+  // Sync Spend-Threshold Free Reward lifecycle cleanly with cart subtotal
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!spendReward) {
+      if (hasSpendRewardInCart) {
+        setState((prev) => ({
+          ...prev,
+          items: prev.items.filter((i) => !i.isSpendReward),
+        }));
+      }
+      return;
+    }
+
+    const progress = evaluateSpendRewardProgress(spendReward, qualifyingSubtotalCents);
+    if (!progress.active || !progress.qualified) {
+      spendRewardDismissedRef.current = false;
+      setSpendRewardPromptOpen(false);
+      if (hasSpendRewardInCart) {
+        setState((prev) => ({
+          ...prev,
+          items: prev.items.filter((i) => !i.isSpendReward),
+        }));
+      }
+      return;
+    }
+
+    // Qualified & reward not in cart yet
+    if (!hasSpendRewardInCart && !spendRewardDismissedRef.current) {
+      if (spendReward.claimMode === 'AUTO_ADD') {
+        claimSpendReward();
+      } else {
+        setSpendRewardPromptOpen(true);
+      }
+    }
+  }, [hydrated, spendReward, qualifyingSubtotalCents, hasSpendRewardInCart, claimSpendReward]);
+
   const openDrawer = useCallback(() => {
     clearPendingDrawerTimer();
     setDrawerOpen(true);
@@ -531,12 +740,24 @@ export function CartProvider({
   const actionsValue = useMemo<CartActionsValue>(
     () => ({
       addItem,
+      addDealBundle,
+      removeDealBundle,
+      claimSpendReward,
       openDrawer,
       closeDrawer,
       openFulfilmentModal,
       closeFulfilmentModal,
     }),
-    [addItem, openDrawer, closeDrawer, openFulfilmentModal, closeFulfilmentModal]
+    [
+      addItem,
+      addDealBundle,
+      removeDealBundle,
+      claimSpendReward,
+      openDrawer,
+      closeDrawer,
+      openFulfilmentModal,
+      closeFulfilmentModal,
+    ]
   );
 
   const value = useMemo<CartContextValue>(
@@ -544,6 +765,9 @@ export function CartProvider({
       items: state.items,
       itemCount,
       subtotalCents,
+      qualifyingSubtotalCents,
+      hasSpendRewardInCart,
+      spendReward,
       fulfilment: state.fulfilment,
       postcode: state.postcode,
       deliveryZone: state.deliveryZone,
@@ -554,6 +778,9 @@ export function CartProvider({
       fulfilmentModalOpen,
       hydrated,
       addItem,
+      addDealBundle,
+      removeDealBundle,
+      claimSpendReward,
       updateQuantity,
       updateItemNotes,
       switchItemVariant,
@@ -574,10 +801,16 @@ export function CartProvider({
       state,
       itemCount,
       subtotalCents,
+      qualifyingSubtotalCents,
+      hasSpendRewardInCart,
+      spendReward,
       drawerOpen,
       fulfilmentModalOpen,
       hydrated,
       addItem,
+      addDealBundle,
+      removeDealBundle,
+      claimSpendReward,
       updateQuantity,
       updateItemNotes,
       switchItemVariant,
@@ -641,6 +874,18 @@ export function CartProvider({
           addedItem={mealPopupItem}
           onConfirm={handleConfirmMealUpsell}
           onDismiss={() => setMealPopupItem(null)}
+        />
+      )}
+
+      {/* Spend-Threshold Free Reward Claim Prompt */}
+      {spendRewardPromptOpen && spendReward && !hasSpendRewardInCart && (
+        <SpendRewardClaimModal
+          reward={spendReward}
+          onClaim={claimSpendReward}
+          onDismiss={() => {
+            spendRewardDismissedRef.current = true;
+            setSpendRewardPromptOpen(false);
+          }}
         />
       )}
     </CartContext.Provider>
@@ -833,6 +1078,9 @@ function BasketDrawer({
     items,
     itemCount,
     subtotalCents,
+    qualifyingSubtotalCents,
+    hasSpendRewardInCart,
+    spendReward,
     fulfilment,
     postcode,
     deliveryZone,
@@ -841,8 +1089,39 @@ function BasketDrawer({
     updateItemNotes,
     switchItemVariant,
     removeItem,
+    removeDealBundle,
+    claimSpendReward,
     clearCart,
   } = useCart();
+
+  const rewardEval = spendReward
+    ? evaluateSpendRewardProgress(spendReward, qualifyingSubtotalCents)
+    : null;
+
+  // Partition items into atomic deal bundles vs standalone/reward items
+  const bundleMap = new Map<string, { dealBundleId: string; dealName: string; imageUrl: string | null; lines: CartItem[]; totalCents: number }>();
+  const standaloneItems: CartItem[] = [];
+  for (const item of items) {
+    if (item.dealBundleId) {
+      const existing = bundleMap.get(item.dealBundleId);
+      const lineTotal = calcCartItemUnitCents(item) * item.quantity;
+      if (existing) {
+        existing.lines.push(item);
+        existing.totalCents += lineTotal;
+      } else {
+        bundleMap.set(item.dealBundleId, {
+          dealBundleId: item.dealBundleId,
+          dealName: item.dealName || 'Combo Deal',
+          imageUrl: item.imageUrl,
+          lines: [item],
+          totalCents: lineTotal,
+        });
+      }
+    } else {
+      standaloneItems.push(item);
+    }
+  }
+  const bundleGroups = [...bundleMap.values()];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-char/65">
@@ -913,13 +1192,98 @@ function BasketDrawer({
             </div>
           ) : (
             <>
-              {items.map((item) => {
+              {/* Spend Reward Qualified 1-Tap Claim Banner */}
+              {rewardEval?.active && rewardEval.qualified && spendReward && !hasSpendRewardInCart && (
+                <div className="rounded-2xl border-2 border-herb/40 bg-herb/10 p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Gift className="h-5 w-5 shrink-0 text-herb" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold uppercase tracking-wide text-herb">
+                        Free Gift Unlocked!
+                      </p>
+                      <p className="text-xs text-char truncate">
+                        Claim FREE {spendReward.rewardProductName}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={claimSpendReward}
+                    className="shrink-0 rounded-full bg-herb px-3 py-1.5 text-xs font-bold text-cream hover:opacity-90 transition cursor-pointer"
+                  >
+                    Claim
+                  </button>
+                </div>
+              )}
+
+              {/* Grouped Deal Bundle Cards (atomic removal so customers can't split a combo) */}
+              {bundleGroups.map((bundle) => (
+                <div
+                  key={bundle.dealBundleId}
+                  data-testid="cart-deal-bundle-card"
+                  className="rounded-2xl border-2 border-saffron/60 bg-white p-3.5 shadow-xs space-y-2.5"
+                >
+                  <div className="flex gap-3">
+                    <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-char">
+                      <Image
+                        src={bundle.imageUrl || '/images/turkish-pizza.jpg'}
+                        alt={bundle.dealName}
+                        fill
+                        className="object-cover"
+                        sizes="56px"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-saffron/25 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-char">
+                            <Tag className="h-2.5 w-2.5 text-ember" /> Combo Deal
+                          </span>
+                          <h3 className="mt-0.5 font-display text-lg font-extrabold uppercase tracking-wide text-char leading-tight">
+                            {bundle.dealName}
+                          </h3>
+                        </div>
+                        <span className="shrink-0 font-mono text-sm font-bold text-ember tabular-nums">
+                          {formatAUD(bundle.totalCents)}
+                        </span>
+                      </div>
+                      <ul className="mt-2 space-y-0.5 border-t border-border-warm/60 pt-2 text-xs text-char/85">
+                        {bundle.lines.map((line) => (
+                          <li key={line.key} className="truncate">
+                            • {line.quantity}× {line.productName}
+                            {line.notes ? ` (${line.notes})` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end border-t border-border-warm/60 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => removeDealBundle(bundle.dealBundleId)}
+                      className="inline-flex items-center gap-1 text-xs text-smoke hover:text-chilli transition cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Remove deal
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {/* Standalone & Free Gift Items */}
+              {standaloneItems.map((item) => {
                 const unitCents = calcCartItemUnitCents(item);
                 const lineTotal = unitCents * item.quantity;
+                const isGift = Boolean(item.isSpendReward);
                 return (
                   <div
                     key={item.key}
-                    className="rounded-2xl border border-border-warm bg-white/80 p-3.5 shadow-xs"
+                    data-testid={isGift ? 'cart-spend-reward-item' : undefined}
+                    className={cn(
+                      'rounded-2xl border p-3.5 shadow-xs',
+                      isGift
+                        ? 'border-herb/45 bg-herb/5'
+                        : 'border-border-warm bg-white/80'
+                    )}
                   >
                     <div className="flex gap-3">
                       <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-cream-deep">
@@ -934,13 +1298,18 @@ function BasketDrawer({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <div>
+                            {isGift && (
+                              <span className="mb-0.5 inline-flex items-center gap-1 rounded-full bg-herb px-2 py-0.5 text-[10px] font-extrabold uppercase text-cream">
+                                <Gift className="h-2.5 w-2.5" /> Free Gift
+                              </span>
+                            )}
                             <h3 className="font-semibold text-char leading-tight">
                               {item.productName}
                             </h3>
                             <p className="text-xs text-smoke">{item.variantName}</p>
                           </div>
-                          <span className="font-mono text-sm font-bold text-char tabular-nums">
-                            {formatAUD(lineTotal)}
+                          <span className={cn('font-mono text-sm font-bold tabular-nums', isGift ? 'text-herb' : 'text-char')}>
+                            {isGift ? 'FREE' : formatAUD(lineTotal)}
                           </span>
                         </div>
 
@@ -964,7 +1333,7 @@ function BasketDrawer({
                     </div>
 
                     {/* Switch Variant in Order Drawer (auto-recalculates bill) */}
-                    {item.availableVariants && item.availableVariants.length > 1 && (
+                    {!isGift && item.availableVariants && item.availableVariants.length > 1 && (
                       <div className="mt-2.5">
                         <label className="block text-[10px] font-bold uppercase tracking-wider text-smoke mb-1">
                           Variant / Size
@@ -985,15 +1354,17 @@ function BasketDrawer({
                     )}
 
                     {/* Item notes */}
-                    <div className="mt-2.5">
-                      <input
-                        type="text"
-                        value={item.notes}
-                        onChange={(e) => updateItemNotes(item.key, e.target.value)}
-                        placeholder="Add kitchen note (e.g. extra crispy, no onion)..."
-                        className="w-full rounded-lg border border-border-warm bg-cream/60 px-2.5 py-1.5 text-xs text-char placeholder:text-smoke/70 focus:border-ember focus:outline-none"
-                      />
-                    </div>
+                    {!isGift && (
+                      <div className="mt-2.5">
+                        <input
+                          type="text"
+                          value={item.notes}
+                          onChange={(e) => updateItemNotes(item.key, e.target.value)}
+                          placeholder="Add kitchen note (e.g. extra crispy, no onion)..."
+                          className="w-full rounded-lg border border-border-warm bg-cream/60 px-2.5 py-1.5 text-xs text-char placeholder:text-smoke/70 focus:border-ember focus:outline-none"
+                        />
+                      </div>
+                    )}
 
                     {/* Qty Controls */}
                     <div className="mt-3 flex items-center justify-between">
@@ -1005,27 +1376,33 @@ function BasketDrawer({
                         <Trash2 className="h-3.5 w-3.5" /> Remove
                       </button>
 
-                      <div className="flex items-center gap-2 rounded-full border border-border-warm bg-cream px-1.5 py-1">
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(item.key, item.quantity - 1)}
-                          className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-char hover:bg-cream-deep transition cursor-pointer"
-                          aria-label="Decrease quantity"
-                        >
-                          <Minus className="h-3.5 w-3.5" />
-                        </button>
-                        <span className="w-6 text-center font-mono text-sm font-bold tabular-nums">
-                          {item.quantity}
+                      {isGift ? (
+                        <span className="rounded-full bg-herb/15 px-2.5 py-0.5 text-[11px] font-bold text-herb">
+                          Qty: 1 (Free)
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(item.key, item.quantity + 1)}
-                          className="flex h-6 w-6 items-center justify-center rounded-full bg-ember text-cream hover:bg-ember-dark transition cursor-pointer"
-                          aria-label="Increase quantity"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      ) : (
+                        <div className="flex items-center gap-2 rounded-full border border-border-warm bg-cream px-1.5 py-1">
+                          <button
+                            type="button"
+                            onClick={() => updateQuantity(item.key, item.quantity - 1)}
+                            className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-char hover:bg-cream-deep transition cursor-pointer"
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus className="h-3.5 w-3.5" />
+                          </button>
+                          <span className="w-6 text-center font-mono text-sm font-bold tabular-nums">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateQuantity(item.key, item.quantity + 1)}
+                            className="flex h-6 w-6 items-center justify-center rounded-full bg-ember text-cream hover:bg-ember-dark transition cursor-pointer"
+                            aria-label="Increase quantity"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -1152,27 +1529,27 @@ function FulfilmentModal({ onClose }: { onClose: () => void }) {
               type="button"
               onClick={() => setLocalMode('PICKUP')}
               className={cn(
-                'flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer',
+                'flex min-w-0 min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer',
                 localMode === 'PICKUP'
                   ? 'bg-char text-cream shadow-sm'
                   : 'text-smoke hover:text-char'
               )}
             >
               <Store className="h-4 w-4 shrink-0 text-saffron" />
-              <span className="whitespace-nowrap">Pickup</span>
+              <span className="text-center leading-tight">Pickup</span>
             </button>
             <button
               type="button"
               onClick={() => setLocalMode('DELIVERY')}
               className={cn(
-                'flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer',
+                'flex min-w-0 min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer',
                 localMode === 'DELIVERY'
                   ? 'bg-char text-cream shadow-sm'
                   : 'text-smoke hover:text-char'
               )}
             >
               <Truck className="h-4 w-4 shrink-0 text-saffron" />
-              <span className="whitespace-nowrap">Delivery</span>
+              <span className="text-center leading-tight">Delivery</span>
             </button>
           </div>
 
@@ -1203,32 +1580,32 @@ function FulfilmentModal({ onClose }: { onClose: () => void }) {
             <label className="block text-xs font-bold uppercase tracking-wider text-smoke">
               When Do You Want It?
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setLocalTiming('ASAP')}
                 className={cn(
-                  'flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl border px-2.5 py-2.5 text-xs sm:text-sm font-semibold transition cursor-pointer',
+                  'flex min-w-0 min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl border px-2.5 py-2.5 text-xs sm:text-sm font-semibold transition cursor-pointer',
                   localTiming === 'ASAP'
                     ? 'border-ember bg-ember/10 text-ember'
                     : 'border-border-warm bg-white text-smoke hover:text-char'
                 )}
               >
                 <Clock className="h-4 w-4 shrink-0" />
-                <span className="whitespace-nowrap">ASAP</span>
+                <span className="text-center leading-tight">ASAP</span>
               </button>
               <button
                 type="button"
                 onClick={() => setLocalTiming('SCHEDULED')}
                 className={cn(
-                  'flex min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl border px-2.5 py-2.5 text-xs sm:text-sm font-semibold transition cursor-pointer',
+                  'flex min-w-0 min-h-[44px] items-center justify-center gap-1.5 sm:gap-2 rounded-xl border px-2.5 py-2.5 text-xs sm:text-sm font-semibold transition cursor-pointer',
                   localTiming === 'SCHEDULED'
                     ? 'border-ember bg-ember/10 text-ember'
                     : 'border-border-warm bg-white text-smoke hover:text-char'
                 )}
               >
                 <Clock className="h-4 w-4 shrink-0" />
-                <span className="whitespace-nowrap">Schedule Later</span>
+                <span className="text-center leading-tight">Schedule Later</span>
               </button>
             </div>
             {localTiming === 'SCHEDULED' && (
@@ -1247,6 +1624,94 @@ function FulfilmentModal({ onClose }: { onClose: () => void }) {
             className="w-full rounded-xl bg-ember py-3.5 font-display text-lg font-bold uppercase tracking-wide text-cream shadow-md transition hover:bg-ember-dark cursor-pointer"
           >
             Save &amp; Continue
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SpendRewardClaimModal({
+  reward,
+  onClaim,
+  onDismiss,
+}: {
+  reward: PublicSpendReward;
+  onClaim: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="spend-reward-modal-title"
+      data-testid="spend-reward-claim-modal"
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-char/75 p-4 backdrop-blur-[2px]"
+    >
+      <div className="fixed inset-0" onClick={onDismiss} aria-hidden="true" />
+      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border-2 border-herb/50 bg-cream shadow-2xl">
+        <div className="relative bg-char px-5 pt-5 pb-4 text-cream">
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Close free gift prompt"
+            className="absolute right-3.5 top-3.5 rounded-full bg-char-soft p-1.5 text-cream/75 hover:bg-ember hover:text-cream transition cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-herb px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-cream">
+            <Sparkles className="h-3.5 w-3.5" /> Free Gift Unlocked!
+          </span>
+          <h2
+            id="spend-reward-modal-title"
+            className="mt-2 font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide text-cream leading-tight"
+          >
+            {reward.title}
+          </h2>
+          <p className="mt-1 text-xs sm:text-sm text-cream/80">{reward.subtitle}</p>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div className="flex items-center gap-3 rounded-2xl border border-herb/40 bg-herb/10 p-3.5">
+            <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-char">
+              <Image
+                src={reward.rewardImageUrl || '/images/turkish-pizza.jpg'}
+                alt={reward.rewardProductName}
+                fill
+                className="object-cover"
+                sizes="56px"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-lg font-extrabold uppercase text-char leading-tight">
+                {reward.rewardProductName}
+              </p>
+              <p className="text-xs text-smoke">
+                Worth{' '}
+                <span className="line-through font-mono">
+                  {formatAUD(reward.rewardRegularPriceCents)}
+                </span>{' '}
+                · <strong className="text-herb">FREE today!</strong>
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="spend-reward-claim-btn"
+            onClick={onClaim}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-herb py-3.5 font-display text-lg font-extrabold uppercase tracking-wide text-cream shadow-md hover:opacity-95 transition cursor-pointer"
+          >
+            <Check className="h-5 w-5 stroke-[3]" />
+            Claim My Free {reward.rewardProductName}
+          </button>
+
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="w-full rounded-xl border border-border-warm bg-white py-2.5 text-xs font-bold uppercase tracking-wider text-smoke hover:text-char transition cursor-pointer"
+          >
+            No Thanks
           </button>
         </div>
       </div>

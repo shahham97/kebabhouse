@@ -19,6 +19,7 @@ import { formatAUD } from '@/lib/money';
 import {
   getActiveCoupons,
   getActiveDeals,
+  getActiveDealsWithPlans,
   getApprovedReviews,
   getBestSellers,
   getFeaturedCategories,
@@ -28,6 +29,7 @@ import {
   getStorefrontContext,
 } from '@/modules/storefront/queries';
 import { BestSellerGrid } from '@/components/storefront/MenuBrowser';
+import { HomeDealsCarousel } from '@/components/storefront/DealTriggerComponents';
 import { FeaturedCarouselSection } from '@/components/storefront/FeaturedCarouselSection';
 import { HomepagePromotionsSection } from '@/components/storefront/HomepagePromotionsSection';
 import { HeroFloatingShowcase } from '@/components/storefront/HeroFloatingShowcase';
@@ -77,6 +79,7 @@ export default async function HomePage() {
   const [
     ctx,
     deals,
+    dealsWithPlans,
     coupons,
     bestSellers,
     featuredCategories,
@@ -87,6 +90,7 @@ export default async function HomePage() {
   ] = await Promise.all([
     getStorefrontContext(),
     getActiveDeals(),
+    getActiveDealsWithPlans(),
     getActiveCoupons(),
     getBestSellers(),
     getFeaturedCategories(),
@@ -271,42 +275,7 @@ export default async function HomePage() {
               </Link>
             </div>
 
-            <div className="flex gap-4 overflow-x-auto pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible">
-              {deals.map((deal, idx) => (
-                <RevealOnScroll key={deal.id} delayMs={idx * 90} className="min-w-[280px] snap-start flex">
-                  <div className="card-lift flex w-full flex-col overflow-hidden rounded-2xl border border-border-warm bg-white shadow-sm">
-                    <div className="relative h-40 w-full bg-char overflow-hidden group">
-                      <Image
-                        src={deal.imageUrl || '/images/hsp-box.jpg'}
-                        alt={deal.name}
-                        fill
-                        className="object-cover transition-transform duration-500 group-hover:scale-105"
-                        sizes="(max-width: 768px) 80vw, 33vw"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-char/80 via-transparent to-transparent" />
-                      <span className="deal-shimmer absolute left-3 top-3 rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-char shadow">
-                        {deal.badgeText}
-                      </span>
-                      <span className="absolute bottom-3 right-3 rounded-xl bg-char/90 px-3 py-1 font-mono text-lg font-extrabold text-saffron tabular-nums">
-                        {formatAUD(deal.priceCents)}
-                      </span>
-                    </div>
-                    <div className="flex flex-1 flex-col p-4">
-                      <h3 className="font-display text-2xl font-bold uppercase tracking-wide text-char">
-                        {deal.name}
-                      </h3>
-                      <p className="mt-1 text-xs sm:text-sm text-smoke flex-1">{deal.description}</p>
-                      <Link
-                        href="/menu"
-                        className="btn-glow mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-char py-2.5 text-sm font-bold text-cream hover:bg-ember"
-                      >
-                        Order This Deal <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    </div>
-                  </div>
-                </RevealOnScroll>
-              ))}
-            </div>
+            <HomeDealsCarousel deals={dealsWithPlans} />
           </div>
         </section>
       )}

@@ -35,6 +35,16 @@ import {
   resolveLivePromoPriceCents,
   type HomepagePromotionItem,
 } from '@/lib/homepage-promotions';
+import {
+  resolveDealBuilderPlan,
+  validateAndAllocateDealBundle,
+  type DealBuilderConfigMap,
+  type DealCatalogCategory,
+} from '@/lib/deal-builder';
+import {
+  resolveSpendRewardStatus,
+  type SpendRewardConfig,
+} from '@/lib/spend-reward';
 import { resolveMealUpsellPriceOverrides } from '@/modules/meal-upsell/pricing';
 import type { Permission } from '@/config/permissions';
 
@@ -43,6 +53,9 @@ export interface CreateOrderItemInput {
   quantity: number;
   modifierOptionIds?: string[];
   notes?: string;
+  dealId?: string;
+  dealBundleId?: string;
+  isSpendReward?: boolean;
 }
 
 export interface CreateOrderInput {
@@ -72,6 +85,73 @@ export interface CreateOrderInput {
   items: CreateOrderItemInput[];
 }
 
+async function loadDealCatalogCategories(
+  tx: Tx,
+  storeId: string,
+  inventoryTrackingEnabled: boolean
+): Promise<DealCatalogCategory[]> {
+  const categories = await tx.category.findMany({
+    where: { storeId },
+    orderBy: { sortOrder: 'asc' },
+    include: {
+      products: {
+        where: { storeId, active: true },
+        orderBy: { sortOrder: 'asc' },
+        include: {
+          variants: {
+            where: { active: true },
+            orderBy: { sortOrder: 'asc' },
+            include: {
+              recipeLines: {
+                include: { inventoryItem: { select: { onHand: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  return categories.map((cat) => ({
+    id: cat.id,
+    name: cat.name,
+    slug: cat.slug,
+    products: cat.products.map((p) => ({
+      id: p.id,
+      name: p.name,
+      slug: p.slug,
+      description: p.description,
+      imageUrl: p.imageUrl,
+      categoryId: p.categoryId,
+      tags: Array.isArray(p.tagsJson) ? p.tagsJson.map((t) => String(t)) : [],
+      spicyLevel: p.spicyLevel,
+      isBestSeller: p.isBestSeller,
+      soldOut: p.soldOut,
+      variants: p.variants.map((v) => {
+        const avail = computeVariantAvailability({
+          active: v.active,
+          soldOut: v.soldOut || p.soldOut,
+          comingSoon: v.comingSoon,
+          recipeLines: inventoryTrackingEnabled
+            ? v.recipeLines.map((rl) => ({
+                quantity: Number(rl.quantity),
+                onHand: Number(rl.inventoryItem.onHand),
+              }))
+            : [],
+        });
+        return {
+          id: v.id,
+          name: v.name,
+          priceCents: v.priceCents,
+          isOrderable: avail.isOrderable,
+          soldOut: v.soldOut || p.soldOut,
+          active: v.active,
+        };
+      }),
+    })),
+  }));
+}
+
 async function resolveAndPriceItems(
   tx: Tx,
   storeId: string,
@@ -80,7 +160,12 @@ async function resolveAndPriceItems(
   inventoryTrackingEnabled = true,
   mealUpsellConfig?: MealUpsellPopupConfig,
   liveHomepagePromotions?: HomepagePromotionItem[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  options?: {
+    channel?: 'WEB' | 'TILL' | 'PHONE' | 'ADMIN';
+    dealBuilders?: DealBuilderConfigMap;
+    spendReward?: SpendRewardConfig;
+  }
 ): Promise<{
   pricedInputs: PricingLineInput[];
   maxPrepMinutes: number;
@@ -110,24 +195,49 @@ async function resolveAndPriceItems(
   const stations = await tx.station.findMany({ where: { storeId } });
   const stationMap = new Map(stations.map((s) => [s.id, s]));
 
-  // Load active paired upsell rules for any variants in this order
-  const activeUpsells = await tx.productUpsellRule.findMany({
-    where: {
-      storeId,
-      active: true,
-      offerVariantId: { in: variantIds },
-    },
-  });
+  // Partition raw items: deal bundles, explicit spend-reward items, and regular items
+  const bundleGroups = new Map<string, CreateOrderItemInput[]>();
+  const regularItems: CreateOrderItemInput[] = [];
+  const flaggedRewardItems: CreateOrderItemInput[] = [];
+
+  for (const raw of rawItems) {
+    if (raw.dealBundleId && raw.dealBundleId.trim()) {
+      const bKey = raw.dealBundleId.trim();
+      if (!raw.dealId || !raw.dealId.trim()) {
+        throw new ValidationError('Deal bundle items are missing a valid deal reference');
+      }
+      const list = bundleGroups.get(bKey) ?? [];
+      list.push(raw);
+      bundleGroups.set(bKey, list);
+    } else if (raw.isSpendReward) {
+      flaggedRewardItems.push(raw);
+    } else {
+      regularItems.push(raw);
+    }
+  }
+
+  // Load active paired upsell rules for any variants in this order (regular items only)
+  const regularVariantIds = [...new Set(regularItems.map((i) => i.variantId))];
+  const activeUpsells = regularVariantIds.length
+    ? await tx.productUpsellRule.findMany({
+        where: {
+          storeId,
+          active: true,
+          offerVariantId: { in: regularVariantIds },
+        },
+      })
+    : [];
 
   // Load server-validated Make-It-a-Meal upsell price overrides if enabled
-  const mealUpsellOverrides = mealUpsellConfig
-    ? await resolveMealUpsellPriceOverrides(tx, storeId, rawItems, variantMap, mealUpsellConfig)
-    : new Map<string, number>();
+  const mealUpsellOverrides =
+    mealUpsellConfig && regularItems.length > 0
+      ? await resolveMealUpsellPriceOverrides(tx, storeId, regularItems, variantMap, mealUpsellConfig)
+      : new Map<string, number>();
 
-  // Collect all productIds & categoryIds present in the order to verify upsell triggers server-side
+  // Collect all productIds & categoryIds present in regular items to verify upsell triggers server-side
   const presentProductIds = new Set<string>();
   const presentCategoryIds = new Set<string>();
-  for (const raw of rawItems) {
+  for (const raw of regularItems) {
     const v = variantMap.get(raw.variantId);
     if (v) {
       presentProductIds.add(v.productId);
@@ -139,45 +249,9 @@ async function resolveAndPriceItems(
   const pricedInputs: PricingLineInput[] = [];
   const stockItems: Array<{ variantId: string; quantity: number; modifierOptionIds: string[] }> = [];
 
-  for (const raw of rawItems) {
-    const v = variantMap.get(raw.variantId);
-    if (!v) throw new ValidationError('One or more selected menu items are unavailable');
-    if (v.product.minQuantity > 1 && raw.quantity < v.product.minQuantity) {
-      const unitLabel = v.product.pricingMode === 'PER_PERSON' ? 'people' : 'items';
-      throw new ValidationError(
-        `${v.product.name} requires a minimum of ${v.product.minQuantity} ${unitLabel}`
-      );
-    }
-    const avail = computeVariantAvailability({
-      active: v.active,
-      soldOut: v.soldOut || v.product.soldOut,
-      comingSoon: v.comingSoon,
-      recipeLines: inventoryTrackingEnabled
-        ? v.recipeLines.map((rl) => ({
-            quantity: Number(rl.quantity),
-            onHand: Number(rl.inventoryItem.onHand),
-          }))
-        : [],
-    });
-    if (!avail.isOrderable) {
-      throw new ValidationError(
-        `${v.product.name} (${v.name}) is currently ${avail.customerStatus === 'COMING_SOON' ? 'coming soon' : 'unavailable'}`
-      );
-    }
-
-    const stationId = resolveStationId({
-      variantStationId: v.stationId,
-      productStationId: v.product.stationId,
-      categoryStationId: v.product.category.defaultStationId,
-      storeDefaultStationId: defaultStationId,
-    });
-    const station = stationMap.get(stationId);
-    if (!station) throw new ConflictError('Configured kitchen station does not exist');
-
-    maxPrepMinutes = Math.max(maxPrepMinutes, v.prepMinutes);
-
+  const buildMods = (modifierOptionIds?: string[]) => {
     const groupSelectionCount = new Map<string, number>();
-    const mods = (raw.modifierOptionIds ?? [])
+    return (modifierOptionIds ?? [])
       .map((id) => modMap.get(id))
       .filter((m): m is NonNullable<typeof m> => !!m && !m.soldOut)
       .map((m) => {
@@ -195,6 +269,161 @@ async function resolveAndPriceItems(
           priceDeltaCents: effectivePriceDeltaCents,
         };
       });
+  };
+
+  const ensureOrderableVariant = (variantId: string) => {
+    const v = variantMap.get(variantId);
+    if (!v) throw new ValidationError('One or more selected menu items are unavailable');
+    const avail = computeVariantAvailability({
+      active: v.active,
+      soldOut: v.soldOut || v.product.soldOut,
+      comingSoon: v.comingSoon,
+      recipeLines: inventoryTrackingEnabled
+        ? v.recipeLines.map((rl) => ({
+            quantity: Number(rl.quantity),
+            onHand: Number(rl.inventoryItem.onHand),
+          }))
+        : [],
+    });
+    if (!avail.isOrderable) {
+      throw new ValidationError(
+        `${v.product.name} (${v.name}) is currently ${avail.customerStatus === 'COMING_SOON' ? 'coming soon' : 'unavailable'}`
+      );
+    }
+    const stationId = resolveStationId({
+      variantStationId: v.stationId,
+      productStationId: v.product.stationId,
+      categoryStationId: v.product.category.defaultStationId,
+      storeDefaultStationId: defaultStationId,
+    });
+    const station = stationMap.get(stationId);
+    if (!station) throw new ConflictError('Configured kitchen station does not exist');
+    maxPrepMinutes = Math.max(maxPrepMinutes, v.prepMinutes);
+    return { v, station };
+  };
+
+  // 1. Validate & price Deal Bundles first
+  if (bundleGroups.size > 0) {
+    const catalogCategories = await loadDealCatalogCategories(tx, storeId, inventoryTrackingEnabled);
+    const dealIds = [...new Set([...bundleGroups.values()].map((g) => g[0]!.dealId!.trim()))];
+    const channelFilter =
+      options?.channel === 'WEB'
+        ? ['WEB', 'BOTH']
+        : options?.channel === 'TILL'
+          ? ['TILL', 'BOTH']
+          : ['WEB', 'TILL', 'BOTH'];
+
+    const deals = await tx.deal.findMany({
+      where: {
+        storeId,
+        id: { in: dealIds },
+        active: true,
+        channels: { in: channelFilter },
+        AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gte: now } }] },
+        ],
+      },
+      include: {
+        items: {
+          include: {
+            variant: {
+              include: {
+                product: { select: { id: true, name: true, imageUrl: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const dealMap = new Map(deals.map((d) => [d.id, d]));
+
+    for (const [, bundleLines] of bundleGroups.entries()) {
+      const firstDealId = bundleLines[0]!.dealId!.trim();
+      if (bundleLines.some((l) => l.dealId?.trim() !== firstDealId)) {
+        throw new ValidationError('Deal bundle cannot mix items from different deals');
+      }
+      const deal = dealMap.get(firstDealId);
+      if (!deal) {
+        throw new ValidationError('One of the combo deals in your basket is no longer active');
+      }
+
+      const plan = resolveDealBuilderPlan(
+        deal,
+        options?.dealBuilders?.[deal.id],
+        catalogCategories
+      );
+
+      // Detect bundle multiplier (e.g. if the customer ordered 2 identical bundles)
+      const expectedSingleCount = plan.allSteps.reduce((s, st) => s + st.requiredQty, 0);
+      const totalIncomingUnits = bundleLines.reduce((s, l) => s + Math.max(1, Math.floor(l.quantity)), 0);
+      if (expectedSingleCount <= 0 || totalIncomingUnits % expectedSingleCount !== 0) {
+        throw new ValidationError(
+          `"${deal.name}" requires exactly ${expectedSingleCount} item(s) per deal bundle.`
+        );
+      }
+      const bundleMultiplier = totalIncomingUnits / expectedSingleCount;
+
+      const scaledSelections = bundleLines.map((l) => {
+        const qty = Math.max(1, Math.floor(l.quantity));
+        if (bundleMultiplier > 1 && qty % bundleMultiplier !== 0) {
+          throw new ValidationError(`Invalid bundle item quantity for "${deal.name}".`);
+        }
+        return {
+          variantId: l.variantId,
+          quantity: qty / bundleMultiplier,
+          modifierOptionIds: l.modifierOptionIds,
+          notes: l.notes,
+        };
+      });
+
+      const validation = validateAndAllocateDealBundle(plan, scaledSelections);
+      if (!validation.ok) {
+        throw new ValidationError(validation.error);
+      }
+
+      for (const line of validation.lines) {
+        const { v, station } = ensureOrderableVariant(line.variantId);
+        const mods = buildMods(line.modifierOptionIds);
+        const noteParts: string[] = [`[${deal.name}]`];
+        if (line.portionNote) noteParts.push(line.portionNote);
+        if (line.notes && !line.notes.includes(`[${deal.name}]`)) noteParts.push(line.notes);
+
+        const totalQty = line.quantity * bundleMultiplier;
+        pricedInputs.push({
+          productId: v.productId,
+          productName: v.product.name,
+          variantId: v.id,
+          variantName: v.name,
+          basePriceCents: line.allocatedUnitPriceCents,
+          taxCode: v.product.taxCode,
+          stationId: station.id,
+          stationName: station.name,
+          quantity: totalQty,
+          notes: noteParts.join(' · ').slice(0, 300),
+          modifiers: mods,
+        });
+
+        stockItems.push({
+          variantId: v.id,
+          quantity: totalQty,
+          modifierOptionIds: mods.map((m) => m.optionId),
+        });
+      }
+    }
+  }
+
+  // 2. Price standard (non-bundle) items
+  for (const raw of regularItems) {
+    const { v, station } = ensureOrderableVariant(raw.variantId);
+    if (v.product.minQuantity > 1 && raw.quantity < v.product.minQuantity) {
+      const unitLabel = v.product.pricingMode === 'PER_PERSON' ? 'people' : 'items';
+      throw new ValidationError(
+        `${v.product.name} requires a minimum of ${v.product.minQuantity} ${unitLabel}`
+      );
+    }
+
+    const mods = buildMods(raw.modifierOptionIds);
 
     // Apply server-validated paired upsell price if a qualifying trigger item is in the order
     let effectiveBasePriceCents = v.priceCents;
@@ -244,6 +473,115 @@ async function resolveAndPriceItems(
       quantity: raw.quantity,
       modifierOptionIds: mods.map((m) => m.optionId),
     });
+  }
+
+  // 3. Server-validated Spend-Threshold Free Reward item (WEB channel only, max 1 free unit)
+  const spendReward = options?.spendReward;
+  const spendRewardLive =
+    options?.channel === 'WEB' &&
+    Boolean(spendReward) &&
+    resolveSpendRewardStatus(spendReward!, now) === 'LIVE' &&
+    Boolean(spendReward!.rewardVariantId);
+
+  if (flaggedRewardItems.length > 0) {
+    const qualifyingSubtotalCents = pricedInputs.reduce((sum, line) => {
+      const modDelta = line.modifiers.reduce((ms, m) => ms + m.priceDeltaCents, 0);
+      return sum + Math.max(0, line.basePriceCents + modDelta) * Math.max(1, Math.floor(line.quantity));
+    }, 0);
+
+    let freeUnitGranted = false;
+    for (const raw of flaggedRewardItems) {
+      const { v, station } = ensureOrderableVariant(raw.variantId);
+      const qty = Math.max(1, Math.floor(raw.quantity));
+      const eligibleForFree =
+        spendRewardLive &&
+        !freeUnitGranted &&
+        v.id === spendReward!.rewardVariantId &&
+        qualifyingSubtotalCents >= spendReward!.minSpendCents;
+
+      if (!eligibleForFree) {
+        throw new ValidationError(
+          spendRewardLive && v.id === spendReward!.rewardVariantId
+            ? `Spend at least $${(spendReward!.minSpendCents / 100).toFixed(2)} to claim your free ${v.product.name}.`
+            : 'This free reward offer is no longer active.'
+        );
+      }
+
+      freeUnitGranted = true;
+      pricedInputs.push({
+        productId: v.productId,
+        productName: v.product.name,
+        variantId: v.id,
+        variantName: `${v.name} (FREE GIFT)`,
+        basePriceCents: 0,
+        taxCode: v.product.taxCode,
+        stationId: station.id,
+        stationName: station.name,
+        quantity: 1,
+        notes: `[FREE GIFT] ${spendReward!.title}`.slice(0, 300),
+        modifiers: [],
+      });
+      stockItems.push({
+        variantId: v.id,
+        quantity: 1,
+        modifierOptionIds: [],
+      });
+
+      // If more than 1 unit was passed on a flagged reward item, charge full price for the rest
+      if (qty > 1) {
+        pricedInputs.push({
+          productId: v.productId,
+          productName: v.product.name,
+          variantId: v.id,
+          variantName: v.name,
+          basePriceCents: v.priceCents,
+          taxCode: v.product.taxCode,
+          stationId: station.id,
+          stationName: station.name,
+          quantity: qty - 1,
+          notes: raw.notes?.trim() || '',
+          modifiers: [],
+        });
+        stockItems.push({
+          variantId: v.id,
+          quantity: qty - 1,
+          modifierOptionIds: [],
+        });
+      }
+    }
+  } else if (spendRewardLive && spendReward!.rewardVariantId) {
+    // Also support auto-discounting 1 matching unflagged item if cart already meets threshold
+    const matchIdx = pricedInputs.findIndex(
+      (line) =>
+        line.variantId === spendReward!.rewardVariantId &&
+        line.basePriceCents > 0 &&
+        !(line.notes ?? '').startsWith('[')
+    );
+    if (matchIdx >= 0) {
+      const targetLine = pricedInputs[matchIdx]!;
+      const qualifyingSubtotalWithoutOne =
+        pricedInputs.reduce((sum, line) => {
+          const modDelta = line.modifiers.reduce((ms, m) => ms + m.priceDeltaCents, 0);
+          return sum + Math.max(0, line.basePriceCents + modDelta) * Math.max(1, Math.floor(line.quantity));
+        }, 0) - targetLine.basePriceCents;
+
+      if (qualifyingSubtotalWithoutOne >= spendReward!.minSpendCents) {
+        const freeLine: PricingLineInput = {
+          ...targetLine,
+          variantName: `${targetLine.variantName} (FREE GIFT)`,
+          basePriceCents: 0,
+          quantity: 1,
+          notes: `[FREE GIFT] ${spendReward!.title}`.slice(0, 300),
+          modifiers: [],
+        };
+        if (targetLine.quantity > 1) {
+          pricedInputs[matchIdx] = { ...targetLine, quantity: targetLine.quantity - 1 };
+          pricedInputs.push(freeLine);
+        } else {
+          pricedInputs[matchIdx] = freeLine;
+        }
+      }
+    }
   }
 
   return { pricedInputs, maxPrepMinutes, stockItems };
@@ -356,7 +694,12 @@ export async function createOrder(input: CreateOrderInput) {
       inventoryTrackingEnabled,
       featureConfig.mealUpsellPopup,
       input.channel === 'WEB' ? featureConfig.homepagePromotions : undefined,
-      pricingNow
+      pricingNow,
+      {
+        channel: input.channel,
+        dealBuilders: featureConfig.dealBuilders,
+        spendReward: featureConfig.spendReward,
+      }
     );
 
     // Coupon check

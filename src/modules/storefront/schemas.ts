@@ -27,6 +27,9 @@ export const placeWebOrderSchema = z.object({
         quantity: z.coerce.number().int().min(1).max(200),
         modifierOptionIds: z.array(z.string()).default([]),
         notes: z.string().max(300).optional(),
+        dealId: z.string().trim().max(80).optional(),
+        dealBundleId: z.string().trim().max(120).optional(),
+        isSpendReward: z.boolean().optional(),
       })
     )
     .min(1, 'Your basket is empty'),
